@@ -1,3 +1,84 @@
+# BiliMusic Android
+
+基于 [HanversionOvO/BiliMusic](https://github.com/HanversionOvO/BiliMusic) 改进的 Bilibili 音乐播放器，重点适配 Android，并提供 Windows 11 x64 版本。感谢原项目作者及贡献者，原项目 README 完整保留在本文后半部分。
+
+[项目仓库](https://github.com/Van-Echo/BiliMusic-Android) · [下载最新版本](https://github.com/Van-Echo/BiliMusic-Android/releases/latest)
+
+## 本项目做了哪些改进
+
+### Android 界面与播放体验
+
+- 使用 Capacitor 增加 Android 客户端，适配移动端布局、底部导航、列表、设置和播放详情页。
+- 将播放详情页底部的播放模式、上一首、播放/暂停、下一首、喜欢按钮整体居中，改善触摸操作。
+- 优化进度条拖动：拖动时预览目标时间，松手后提交跳转，避免持续触发加载；扩大触摸区域并处理手势取消。
+- 增加 Android 后台播放服务及系统媒体控制，支持通知栏、锁屏播放卡片、进度与上一首/下一首操作。
+- 修复锁屏卡片海报加载：异步获取封面、缓存图片，处理 Bilibili 图片请求头及旧请求覆盖问题。
+
+### 长音频与分 P 播放修复
+
+- 将分 P 合集按总时长显示为连续进度，拖到任意位置时自动定位对应分 P 和分 P 内的播放时间。
+- 播放到单个分 P 末尾时继续下一 P，并按合集总进度恢复播放位置；Android 与桌面端共用此逻辑。
+- 修复 Android WebView 对音频 Range 响应重复跳过字节的问题，保留服务器的 206 状态及范围头，解决拖动后停住或加载失败的问题。
+- 为进度定位、原生范围流和播放场景补充回归测试与验证记录。
+
+### Android WebDAV 与坚果云同步
+
+- Android 使用原生 HTTP 客户端执行 WebDAV 请求，解决浏览器跨域限制导致的“Failed to fetch”。
+- 支持连接测试、UTF-8 Basic 认证、目录创建、JSON 读写和 ETag 条件写入。
+- 修复坚果云首次同步时应用目录尚不存在导致的 HTTP 409：先创建目录，再重新读取并同步；同步逻辑同时修复桌面端。
+- 目录创建失败或服务器持续报错时保留错误状态，避免把失败误判为空资料库。补充前端、Electron 和 Android 原生回归测试。
+
+## 下载与安装
+
+当前版本：[v1.0.5](https://github.com/Van-Echo/BiliMusic-Android/releases/tag/v1.0.5)。本项目 Release 提供以下两个文件：
+
+| 平台 | 文件 | 使用方式 |
+| --- | --- | --- |
+| Android 7.0 及以上 | [BiliMusic-1.0.5-release.apk](https://github.com/Van-Echo/BiliMusic-Android/releases/download/v1.0.5/BiliMusic-1.0.5-release.apk) | 下载后安装；使用正式 release 签名 |
+| Windows 11 x64 | [BiliMusic-1.0.5-Win11-x64.zip](https://github.com/Van-Echo/BiliMusic-Android/releases/download/v1.0.5/BiliMusic-1.0.5-Win11-x64.zip) | 完整解压后运行 BiliMusic.exe |
+
+后续版本请到本仓库 Releases 下载。下方原项目 README 的下载和更新说明保留原文，请以此处说明为准。
+
+## 开发与构建
+
+需要 Node.js 24；Android 构建另外需要 JDK 21、Android SDK 36 和 Android Build Tools 36.0.0。
+
+```sh
+npm ci
+npm run dev
+```
+
+Android 同步与构建（Windows）：
+
+```powershell
+npm run android:sync
+./android/gradlew.bat -p android :app:assembleRelease
+```
+
+正式签名通过本地 `android/keystore.properties` 配置 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`，其中 `storeFile` 相对于 `android` 目录。密钥和密码文件不入库；未配置签名时仅生成未签名 release APK。
+
+Windows x64 ZIP：
+
+```powershell
+npm run build
+npx electron-builder --win zip --x64 --publish never '-c.win.artifactName=BiliMusic-${version}-Win11-${arch}.${ext}'
+```
+
+回归检查：
+
+```powershell
+node --experimental-strip-types --test tests/playbackTimeline.test.ts
+node --experimental-vm-modules --test tests/webdavWeb.test.mjs tests/webdavElectron.test.mjs
+./android/gradlew.bat -p android :app:testDebugUnitTest
+```
+
+详见 [播放回归记录](tests/playback-regressions.md) 与 [WebDAV 回归记录](tests/webdav-regressions.md)。
+
+---
+
+# 原项目README
+
+
 <div align="center">
   <img src="./src/assets/icon.png" width="112" height="112" alt="BiliMusic Logo" />
   <h1>BiliMusic</h1>
@@ -67,6 +148,7 @@
 - [技术架构](#-技术架构)
 - [快速开始](#-快速开始)
 - [桌面端构建](#-桌面端构建)
+- [Android](#-android)
 - [HarmonyOS PC](#-harmonyos-pc)
 - [项目结构](#-项目结构)
 - [数据持久化](#-数据持久化)
@@ -310,6 +392,53 @@ release/
 - macOS: DMG 与 ZIP。
 - Linux: AppImage 与 DEB。
 
+## Android
+
+Android 工程位于：
+
+```text
+android
+```
+
+基于 Capacitor 8 复用 Web 前端。与桌面端 `webRequest.onBeforeSendHeaders` 对应，
+Android 端在 `MainActivity` 中通过 `shouldInterceptRequest` 拦截所有 B 站请求
+（API、图片 CDN、音频 CDN），注入 Referer / Origin / 桌面 UA 并伪造 CORS 头，
+解决 WebView 无法自定义请求头导致的 403 与跨域问题。
+
+### 环境要求
+
+- JDK 17
+- Android SDK（含 platform 36、build-tools 36）
+
+### 常用命令
+
+```bash
+npm run android:sync     # 构建前端并同步到 Android 工程
+npm run android:debug    # 构建 debug APK
+npm run android:run      # 构建并安装到已连接的设备
+npm run android:release  # 构建 release APK
+```
+
+APK 输出在：
+
+```text
+android/app/build/outputs/apk/
+```
+
+### Android 专项行为
+
+| 场景         | 处理                                                     |
+| ------------ | -------------------------------------------------------- |
+| 请求代理     | `MainActivity.shouldInterceptRequest` 拦截 B 站域名并换头 |
+| 音频 CDN     | 跟随 CDN 重定向、透传 Range（支持 seek）                  |
+| 风控规避     | 桌面 Chrome UA 替换 WebView 默认 UA                       |
+| 歌词 API     | 无 electronAPI 时渲染层直连 oiapi.net                     |
+| 后台播放     | `MediaPlaybackService` 前台媒体服务，锁屏/通知栏控制       |
+| 通知栏       | MediaSession + MediaStyle 通知（播放/暂停/上下曲）         |
+| 底部导航     | 推荐 / 最近 / 喜欢 / 下载 / 歌单 / 设置 六 Tab            |
+| 专注模式     | 播放详情页 Wake Lock 保持屏幕常亮                         |
+| 字体         | Poppins / Righteous 本地打包，无外网依赖                  |
+
 ## HarmonyOS PC
 
 鸿蒙 PC Electron 工程位于：
@@ -377,6 +506,9 @@ Build -> Build Hap(s)/APP(s) -> Build Hap(s)
 | `npm run preview`         | 预览前端构建产物           |
 | `npm run electron:start`  | 构建后启动 Electron        |
 | `npm run electron:build`  | 打包桌面安装包             |
+| `npm run android:sync`    | 构建并同步 Android 资源    |
+| `npm run android:debug`   | 构建 Android debug APK     |
+| `npm run android:run`     | 构建并安装到 Android 设备  |
 | `npm run harmony:prepare` | 构建并同步鸿蒙资源         |
 | `npm run harmony:build`   | 同步资源并尝试构建 HAP     |
 
@@ -404,6 +536,7 @@ BiliMusic
 │  ├─ prepare-harmony.mjs    同步 HarmonyOS app 资源
 │  └─ build-harmony.mjs      尝试调用 Hvigor 构建 HAP
 ├─ platform/HarmonyOS/       HarmonyOS PC Electron 工程
+├─ android/                  Android Capacitor 工程
 ├─ dist/                     前端构建产物
 ├─ dist-electron/            Electron 构建产物
 └─ release/                  桌面端安装包输出

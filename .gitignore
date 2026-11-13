@@ -6,6 +6,10 @@ dist
 dist-electron
 release
 node_modules
+/.idea/
+/.playwright-cli/
+/output/
+/android/*.jks
 
 dev.log
 
@@ -35,3 +39,14 @@ platform/HarmonyOS/oh_modules
 /platform/HarmonyOS/web_engine/src/main/resources/rawfile
 /platform/HarmonyOS/web_engine/src/main/resources/resfile
 /platform/HarmonyOS/dependencies
+
+# Android 平台
+/android/local.properties
+/android/.idea
+/android/**/.gradle
+/android/**/build
+/android/app/src/main/assets/capacitor.config.json
+/android/captures
+/android/.cxx
+/android/keystore.properties
+/android/*.keystore
