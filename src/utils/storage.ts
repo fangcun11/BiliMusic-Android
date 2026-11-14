@@ -7,9 +7,30 @@ const PLAYLISTS_KEY = 'bilimusic_playlists'
 const PLAYLIST_TOMBSTONES_KEY = 'bilimusic_playlists_deleted'
 const FAVORITE_TOMBSTONES_KEY = 'bilimusic_favorites_deleted'
 const SETTINGS_KEY = 'bilimusic_settings'
+const SEARCH_HISTORY_KEY = 'bilimusic_search_history'
 export const PLAYLISTS_CHANGED_EVENT = 'bilimusic:playlists-changed'
 export const FAVORITES_CHANGED_EVENT = 'bilimusic:favorites-changed'
 export const SETTINGS_CHANGED_EVENT = 'bilimusic:settings-changed'
+
+export function loadSearchHistory(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(readStoredItem(SEARCH_HISTORY_KEY) || '[]')
+    if (!Array.isArray(parsed)) return []
+    return [...new Set(parsed.filter((item): item is string => typeof item === 'string')
+      .map(item => item.trim()).filter(Boolean))].slice(0, 10)
+  } catch { return [] }
+}
+
+export function addSearchHistory(keyword: string): string[] {
+  const normalized = keyword.trim()
+  const history = loadSearchHistory()
+  if (!normalized) return history
+  const next = [normalized, ...history.filter(item => item !== normalized)].slice(0, 10)
+  try {
+    writeStoredItem(SEARCH_HISTORY_KEY, JSON.stringify(next))
+  } catch { /* Keep searching if persistent storage is unavailable. */ }
+  return next
+}
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   sidebarState: 'auto',

@@ -4,6 +4,8 @@
  * 已验证的 API 接口，通过浏览器 Cookie 认证访问 B 站接口
  */
 
+import { requestBiliJson } from '@/utils/biliRequest'
+
 const BILI_API = 'https://api.bilibili.com'
 
 // B站图片地址统一转 https：http:// 的 hdslb 图在渲染进程会加载失败
@@ -21,20 +23,13 @@ interface BiliFetchOptions {
 }
 
 async function biliFetch<T>(path: string, options: BiliFetchOptions = {}): Promise<T> {
-  const { credentials = 'include', params } = options
+  const { params } = options
   const url = new URL(`${BILI_API}${path}`)
   if (params) {
     Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, String(v)))
   }
 
-  const resp = await fetch(url.toString(), {
-    credentials,
-    headers: {
-      Referer: 'https://www.bilibili.com',
-    },
-  })
-
-  const data = await resp.json()
+  const data = await requestBiliJson(url.toString())
   if (data.code !== 0) {
     throw new BiliApiError(data.code, data.message, path)
   }
@@ -129,24 +124,28 @@ function getMixinKey(orig: string): string {
 }
 
 let wbiKeysCache: { imgKey: string; subKey: string; ts: number } | null = null
+let wbiKeysRequest: Promise<{ imgKey: string; subKey: string }> | null = null
 
 // 从 nav 接口取 wbi img_key/sub_key（每日轮换，缓存 6 小时）
 async function getWbiKeys(): Promise<{ imgKey: string; subKey: string }> {
   if (wbiKeysCache && Date.now() - wbiKeysCache.ts < 6 * 3600 * 1000) {
     return { imgKey: wbiKeysCache.imgKey, subKey: wbiKeysCache.subKey }
   }
-  // 不能用 biliFetch：未登录时 nav 返回 code -101 会抛错，但 wbi_img 仍有效
-  const resp = await fetch(`${BILI_API}/x/web-interface/nav`, {
-    credentials: 'include',
-    headers: { Referer: 'https://www.bilibili.com' },
-  })
-  const json = await resp.json()
-  const imgUrl: string = json?.data?.wbi_img?.img_url || ''
-  const subUrl: string = json?.data?.wbi_img?.sub_url || ''
-  const imgKey = imgUrl.slice(imgUrl.lastIndexOf('/') + 1).split('.')[0]
-  const subKey = subUrl.slice(subUrl.lastIndexOf('/') + 1).split('.')[0]
-  wbiKeysCache = { imgKey, subKey, ts: Date.now() }
-  return { imgKey, subKey }
+  if (wbiKeysRequest) return wbiKeysRequest
+  wbiKeysRequest = (async () => {
+    // 未登录时 nav 的 code 为 -101，但仍可使用其 wbi_img。
+    const json = await requestBiliJson(`${BILI_API}/x/web-interface/nav`)
+    const imgUrl: string = json?.data?.wbi_img?.img_url || ''
+    const subUrl: string = json?.data?.wbi_img?.sub_url || ''
+    const imgKey = imgUrl.slice(imgUrl.lastIndexOf('/') + 1).split('.')[0]
+    const subKey = subUrl.slice(subUrl.lastIndexOf('/') + 1).split('.')[0]
+    if (!/^[a-f\d]{32}$/i.test(imgKey) || !/^[a-f\d]{32}$/i.test(subKey)) {
+      throw new Error('暂时无法获取 B 站搜索签名，请稍后重试')
+    }
+    wbiKeysCache = { imgKey, subKey, ts: Date.now() }
+    return { imgKey, subKey }
+  })()
+  try { return await wbiKeysRequest } finally { wbiKeysRequest = null }
 }
 
 // 对参数做 WBI 签名，返回拼好的 query 字符串（含 wts、w_rid）
@@ -179,6 +178,7 @@ export async function getNavInfo(): Promise<UserInfo> {
 // ===== 搜索 =====
 
 export interface SearchResult {
+  mid?: number
   bvid: string
   aid: number
   title: string
@@ -213,11 +213,7 @@ export async function searchVideo(
     page,
     page_size: pageSize,
   })
-  const resp = await fetch(`${BILI_API}/x/web-interface/wbi/search/type?${query}`, {
-    credentials: 'include',
-    headers: { Referer: 'https://www.bilibili.com' },
-  })
-  const data = await resp.json()
+  const data = await requestBiliJson(`${BILI_API}/x/web-interface/wbi/search/type?${query}`)
   if (data.code !== 0) {
     throw new BiliApiError(data.code, data.message, '/x/web-interface/wbi/search/type')
   }
@@ -257,11 +253,7 @@ export async function searchUser(
     page,
     page_size: pageSize,
   })
-  const resp = await fetch(`${BILI_API}/x/web-interface/wbi/search/type?${query}`, {
-    credentials: 'include',
-    headers: { Referer: 'https://www.bilibili.com' },
-  })
-  const data = await resp.json()
+  const data = await requestBiliJson(`${BILI_API}/x/web-interface/wbi/search/type?${query}`)
   if (data.code !== 0) {
     throw new BiliApiError(data.code, data.message, '/x/web-interface/wbi/search/type')
   }
@@ -285,26 +277,69 @@ export interface SpaceVideo {
 export interface SpaceArcSearchData {
   list: { vlist: SpaceVideo[] }
   page: { pn: number; ps: number; count: number }
+  source?: 'space' | 'search'
+  hasMore?: boolean
 }
 
+const spaceVideoCache = new Map<string, { data: SpaceArcSearchData; expires: number }>()
+const spaceVideoRequests = new Map<string, Promise<SpaceArcSearchData>>()
+const spaceSearchFallback = new Map<number, number>()
+
 // UP主 投稿列表：/x/space/wbi/arc/search 同样需 WBI 签名
-// 渲染进程（完整 Chromium 指纹 + Cookie）可绕过该接口的 -352 风控
+// Android API 走原生传输，保留空间页 Referer 和原始 WBI 签名。
 export async function getUserVideos(
   mid: number,
   page = 1,
   pageSize = 30,
   order: 'pubdate' | 'click' = 'pubdate',
+  authorName?: string,
 ): Promise<SpaceArcSearchData> {
-  const query = await encodeWbi({ mid, pn: page, ps: pageSize, order, platform: 'web' })
-  const resp = await fetch(`${BILI_API}/x/space/wbi/arc/search?${query}`, {
-    credentials: 'include',
-    headers: { Referer: `https://space.bilibili.com/${mid}/video` },
-  })
-  const data = await resp.json()
-  if (data.code !== 0) {
-    throw new BiliApiError(data.code, data.message, '/x/space/wbi/arc/search')
-  }
-  return data.data as SpaceArcSearchData
+  const key = `${mid}:${page}:${pageSize}:${order}:${authorName || ''}`
+  const cached = spaceVideoCache.get(key)
+  if (cached && cached.expires > Date.now()) return cached.data
+  const pending = spaceVideoRequests.get(key)
+  if (pending) return pending
+  const request = (async () => {
+    const searchOwnUploads = async (): Promise<SpaceArcSearchData> => {
+      const data = await searchVideo(authorName!, page, 20)
+      const videos = (data.result || []).filter(video => Number(video.mid) === mid)
+      return {
+        list: { vlist: videos.map(video => ({
+          bvid: video.bvid, aid: video.aid, title: video.title, pic: video.pic,
+          length: video.duration, play: video.play, created: video.pubdate,
+          description: video.description, author: video.author,
+        })) },
+        page: { pn: page, ps: 20, count: videos.length },
+        source: 'search', hasMore: page < data.numPages,
+      }
+    }
+    let result: SpaceArcSearchData
+    if (authorName && (spaceSearchFallback.get(mid) || 0) > Date.now()) {
+      result = await searchOwnUploads()
+    } else {
+      try {
+        const query = await encodeWbi({ mid, pn: page, ps: pageSize, order, platform: 'web' })
+        const data = await requestBiliJson(`${BILI_API}/x/space/wbi/arc/search?${query}`, `https://space.bilibili.com/${mid}/video`)
+        if (data.code !== 0) throw new BiliApiError(data.code, data.message, '/x/space/wbi/arc/search')
+        result = data.data as SpaceArcSearchData
+      } catch (error) {
+        const failure = error as { status?: number; code?: number }
+        // 只对投稿接口的限流/风控回退，不把认证或权限失败伪装成成功。
+        if (!authorName || page !== 1 || !([412, 429].includes(failure.status || 0) || [-352, -412, -509].includes(failure.code || 0))) throw error
+        result = await searchOwnUploads()
+        spaceSearchFallback.delete(mid)
+        spaceSearchFallback.set(mid, Date.now() + 5 * 60 * 1000)
+        if (spaceSearchFallback.size > 32) spaceSearchFallback.delete(spaceSearchFallback.keys().next().value!)
+      }
+    }
+    // 返回主页或快速重入时复用已成功加载的分页，避免连续触发空间接口的请求限制。
+    spaceVideoCache.delete(key)
+    spaceVideoCache.set(key, { data: result, expires: Date.now() + 5 * 60 * 1000 })
+    if (spaceVideoCache.size > 32) spaceVideoCache.delete(spaceVideoCache.keys().next().value!)
+    return result
+  })()
+  spaceVideoRequests.set(key, request)
+  try { return await request } finally { spaceVideoRequests.delete(key) }
 }
 
 // ===== 视频详情 =====

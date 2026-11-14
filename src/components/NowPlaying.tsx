@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -33,6 +33,7 @@ export default function NowPlaying() {
   const { expanded, close } = useNowPlaying()
   const { settings } = useAppSettings()
   const track = player.currentTrack
+  const panelRef = useRef<HTMLDivElement>(null)
   const lyrics = useLyrics(track, expanded && settings.showLyrics)
   const duration = liveDuration || track?.duration || 0
   const [fullscreen, setFullscreen] = useState(false)
@@ -44,6 +45,20 @@ export default function NowPlaying() {
   const [commentsTotal, setCommentsTotal] = useState(0)
   const [commentsError, setCommentsError] = useState('')
   const [commentsLoadingMore, setCommentsLoadingMore] = useState(false)
+
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!expanded || !panel) return
+    const trigger = document.activeElement
+    // 打开覆盖层后移入焦点，键盘不再操作被遮住的底部按钮。
+    panel.focus({ preventScroll: true })
+    return () => {
+      if (trigger instanceof HTMLElement && trigger.isConnected
+        && (panel.contains(document.activeElement) || document.activeElement === document.body)) {
+        trigger.focus({ preventScroll: true })
+      }
+    }
+  }, [expanded, Boolean(track)])
 
   useEffect(() => {
     if (!expanded) return
@@ -196,6 +211,10 @@ export default function NowPlaying() {
     <AnimatePresence>
       {expanded && track && (
         <motion.div
+          ref={panelRef}
+          tabIndex={-1}
+          role="region"
+          aria-label="播放详情"
           key="now-playing"
           className={`now-playing ${mobile ? 'now-playing--mobile' : ''} ${fullscreen ? 'is-fullscreen' : ''} ${fullscreen && !controlsVisible ? 'is-immersive-idle' : ''}`}
           initial={{ opacity: 0, scale: 1.015 }}

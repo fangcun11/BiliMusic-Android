@@ -117,12 +117,12 @@ function shuffleArray<T>(arr: T[]): T[] {
 }
 
 function shouldIgnoreSpaceShortcut(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return true
-  const tagName = target.tagName.toLowerCase()
-  if (['input', 'textarea', 'select', 'button'].includes(tagName)) return true
-  const role = target.getAttribute('role')
-  return Boolean(role && ['button', 'textbox', 'searchbox', 'slider', 'switch', 'combobox'].includes(role))
+  if (!(target instanceof Element)) return false
+  if (target instanceof HTMLElement && target.isContentEditable) return true
+  if (target.closest('input, textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"]')) return true
+  // 播放详情内的空格始终控制播放，避免激活刚点击过的收起、喜欢等按钮。
+  if (target.closest('.now-playing')) return false
+  return Boolean(target.closest('button, [role="button"], [role="slider"], [role="switch"]'))
 }
 
 function getArtworkType(url: string): string | undefined {
@@ -226,6 +226,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       pendingSeekRef.current = null
       setLoadingAudio(false)
       setIsPlaying(false)
+      showToast('音频连接或解码失败，请重试或切换网络')
     }
 
     audio.addEventListener('timeupdate', onTimeUpdate)
@@ -415,12 +416,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
         // 记录最近播放
         addRecentTrack({ ...currentTrack!, coverUrl: source.coverUrl || currentTrack!.coverUrl })
-      } catch {
+      } catch (error) {
         if (!cancelled) {
           // 降级：直接用原始信息触发 play（无音频源，标记为不可播放）
           setIsPlaying(false)
           setLoadingAudio(false)
           partLoadingRef.current = false
+          showToast(error instanceof Error ? error.message : '音频加载失败，请重试')
         }
       }
     }
@@ -762,9 +764,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || event.code !== 'Space' || shouldIgnoreSpaceShortcut(event.target)) return
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey
+        || event.code !== 'Space' || shouldIgnoreSpaceShortcut(event.target)) return
       event.preventDefault()
-      togglePlay()
+      if (!event.repeat) togglePlay()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)

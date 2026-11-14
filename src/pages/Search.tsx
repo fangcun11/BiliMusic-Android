@@ -1,9 +1,10 @@
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
-import { ArrowLeft, ChevronRight, Loader2, Music, Play, Search, Sparkles, UserRound, Users, Video, X } from 'lucide-react'
+import { ArrowLeft, ChevronRight, History, Loader2, Music, Play, Search, Sparkles, UserRound, Users, Video, X } from 'lucide-react'
 import { useState, useCallback, useRef, useEffect, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { usePlayer } from '@/contexts/PlayerContext'
 import TrackActions from '@/components/TrackActions'
+import { addSearchHistory, loadSearchHistory } from '@/utils/storage'
 import {
   searchVideo,
   searchUsers,
@@ -96,6 +97,7 @@ export default function SearchPage() {
   const [searchType, setSearchType] = useState<SearchType>('video')
   const [resultType, setResultType] = useState<SearchType>('video')
   const [isFocused, setIsFocused] = useState(false)
+  const [searchHistory, setSearchHistory] = useState(loadSearchHistory)
   const [hasSearched, setHasSearched] = useState(false)
   const [results, setResults] = useState<SearchItem[]>([])
   const [userResults, setUserResults] = useState<UserResult[]>([])
@@ -113,8 +115,13 @@ export default function SearchPage() {
   const pageRootRef = useRef<HTMLDivElement>(null)
   const sentinelRef = useRef<HTMLDivElement>(null)
   const loadingMoreRef = useRef(false)
+  const requestRef = useRef(0)
 
   const clearSearch = useCallback(() => {
+    ++requestRef.current
+    setLoading(false)
+    loadingMoreRef.current = false
+    setLoadingMore(false)
     setQuery('')
     setHasSearched(false)
     setResults([])
@@ -132,6 +139,11 @@ export default function SearchPage() {
   const executeSearch = useCallback(async (keyword: string, type: SearchType) => {
     if (!keyword.trim()) return
     const normalizedKeyword = keyword.trim()
+    setSearchHistory(addSearchHistory(normalizedKeyword))
+    setIsFocused(false)
+    const request = ++requestRef.current
+    loadingMoreRef.current = false
+    setLoadingMore(false)
     setLoading(true)
     setError(null)
     setLoadMoreError(null)
@@ -140,16 +152,20 @@ export default function SearchPage() {
     setResults([])
     setUserResults([])
     pageRef.current = 1
+    totalPagesRef.current = 0
+    setTotalResults(0)
     currentQueryRef.current = normalizedKeyword
 
     try {
       if (type === 'video') {
         const data = await searchVideo(normalizedKeyword, 1)
+        if (request !== requestRef.current) return
         setResults(data.items)
         setTotalResults(data.totalResults)
         totalPagesRef.current = data.totalPages
       } else {
         const data = await searchUsers(normalizedKeyword, 1)
+        if (request !== requestRef.current) return
         setUserResults(data.items)
         setTotalResults(data.totalResults)
         totalPagesRef.current = data.totalPages
@@ -157,9 +173,9 @@ export default function SearchPage() {
       setResultType(type)
       setHasSearched(true)
     } catch (e: any) {
-      setError(e.message || '搜索失败')
+      if (request === requestRef.current) setError(e.message || '搜索失败')
     } finally {
-      setLoading(false)
+      if (request === requestRef.current) setLoading(false)
     }
   }, [])
 
@@ -179,6 +195,8 @@ export default function SearchPage() {
     if (query.trim()) {
       executeSearch(query.trim(), type)
     } else {
+      ++requestRef.current
+      setLoading(false)
       setHasSearched(false)
     }
   }, [searchType, query, executeSearch])
@@ -186,6 +204,11 @@ export default function SearchPage() {
   const openArtistSpace = useCallback(async (artistName: string) => {
     const normalizedArtist = artistName.trim()
     if (!normalizedArtist) return
+    setSearchHistory(addSearchHistory(normalizedArtist))
+    setIsFocused(false)
+    const request = ++requestRef.current
+    loadingMoreRef.current = false
+    setLoadingMore(false)
 
     setQuery(normalizedArtist)
     setSearchType('user')
@@ -204,6 +227,7 @@ export default function SearchPage() {
 
     try {
       const data = await searchUsers(normalizedArtist, 1)
+      if (request !== requestRef.current) return
       const normalizedLower = normalizedArtist.toLowerCase()
       const best = data.items.find(user => user.name.trim() === normalizedArtist)
         || data.items.find(user => user.name.toLowerCase().includes(normalizedLower))
@@ -215,10 +239,12 @@ export default function SearchPage() {
       setHasSearched(true)
       if (best) setSelectedUser({ mid: best.mid, name: best.name, avatar: best.avatar })
     } catch (e: any) {
-      setError(e.message || '搜索作者失败')
-      setHasSearched(true)
+      if (request === requestRef.current) {
+        setError(e.message || '搜索作者失败')
+        setHasSearched(true)
+      }
     } finally {
-      setLoading(false)
+      if (request === requestRef.current) setLoading(false)
     }
   }, [])
 
@@ -231,15 +257,17 @@ export default function SearchPage() {
 
   const loadMore = useCallback(async () => {
     const loadedCount = resultType === 'video' ? results.length : userResults.length
-    const hasMore = !reachedEnd && (pageRef.current < totalPagesRef.current || loadedCount > 0 || (totalResults > 0 && loadedCount < totalResults))
+    const hasMore = !reachedEnd && (pageRef.current < totalPagesRef.current || (totalResults > 0 && loadedCount < totalResults))
     if (loading || loadingMore || loadingMoreRef.current || !currentQueryRef.current || !hasMore) return
     loadingMoreRef.current = true
+    const request = requestRef.current
     setLoadingMore(true)
     setLoadMoreError(null)
     try {
       const nextPage = pageRef.current + 1
       if (resultType === 'video') {
         const data = await searchVideo(currentQueryRef.current, nextPage)
+        if (request !== requestRef.current) return
         pageRef.current = nextPage
         totalPagesRef.current = data.items.length === 0 ? nextPage : data.totalPages
         setTotalResults(data.totalResults)
@@ -247,6 +275,7 @@ export default function SearchPage() {
         setResults(prev => [...prev, ...data.items])
       } else {
         const data = await searchUsers(currentQueryRef.current, nextPage)
+        if (request !== requestRef.current) return
         pageRef.current = nextPage
         totalPagesRef.current = data.items.length === 0 ? nextPage : data.totalPages
         setTotalResults(data.totalResults)
@@ -254,10 +283,12 @@ export default function SearchPage() {
         setUserResults(prev => [...prev, ...data.items])
       }
     } catch (e: any) {
-      setLoadMoreError(e?.message || '加载更多失败')
+      if (request === requestRef.current) setLoadMoreError(e?.message || '加载更多失败')
     } finally {
-      loadingMoreRef.current = false
-      setLoadingMore(false)
+      if (request === requestRef.current) {
+        loadingMoreRef.current = false
+        setLoadingMore(false)
+      }
     }
   }, [loading, loadingMore, reachedEnd, resultType, results.length, totalResults, userResults.length])
 
@@ -269,8 +300,8 @@ export default function SearchPage() {
     const scrollRoot = getScrollParent(sentinel)
     const loadedCount = resultType === 'video' ? results.length : userResults.length
     const canLoadMore = () => {
-      const hasMore = !reachedEnd && (pageRef.current < totalPagesRef.current || loadedCount > 0 || (totalResults > 0 && loadedCount < totalResults))
-      return hasMore && !loading && !loadingMore && !loadingMoreRef.current
+      const hasMore = !reachedEnd && (pageRef.current < totalPagesRef.current || (totalResults > 0 && loadedCount < totalResults))
+      return hasMore && !loading && !loadingMore && !loadingMoreRef.current && !loadMoreError
     }
     const checkNearBottom = () => {
       if (!canLoadMore()) return
@@ -323,7 +354,7 @@ export default function SearchPage() {
       window.clearInterval(interval)
       if (raf) window.cancelAnimationFrame(raf)
     }
-  }, [hasSearched, selectedUser, loading, loadingMore, loadMore, reachedEnd, resultType, results.length, totalResults, userResults.length])
+  }, [hasSearched, selectedUser, loading, loadingMore, loadMore, loadMoreError, reachedEnd, resultType, results.length, totalResults, userResults.length])
 
   const hasAnyResults = resultType === 'video' ? results.length > 0 : userResults.length > 0
   const loadedCount = resultType === 'video' ? results.length : userResults.length
@@ -344,38 +375,60 @@ export default function SearchPage() {
           </div>
         </div>
 
-        <div
-          className={`apple-search-input-shell ${isFocused ? 'is-focused' : ''} ${loading ? 'is-loading' : ''}`}
+        <div className="apple-search-field"
+          onFocusCapture={() => setIsFocused(true)}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setIsFocused(false)
+          }}
         >
-          <div className="apple-search-input-icon">
-            {loading ? <Loader2 size={20} className="spin" /> : <Search size={20} />}
+          <div className={`apple-search-input-shell ${isFocused ? 'is-focused' : ''} ${loading ? 'is-loading' : ''}`}>
+            <div className="apple-search-input-icon">
+              {loading ? <Loader2 size={20} className="spin" /> : <Search size={20} />}
+            </div>
+            <input
+              type="text"
+              aria-label="搜索关键词"
+              autoComplete="off"
+              placeholder={searchType === 'video' ? '歌曲、艺人、视频' : 'UP 主、音乐人、频道'}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onClick={() => setIsFocused(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleSearch()
+                if (e.key === 'Escape') setIsFocused(false)
+              }}
+            />
+            <AnimatePresence>
+              {query && (
+                <motion.button
+                  key="clear"
+                  type="button"
+                  className="apple-search-clear"
+                  onClick={clearSearch}
+                  initial={{ opacity: 0, scale: 0.72 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.72 }}
+                  whileTap={{ scale: 0.9 }}
+                  title="清空"
+                >
+                  <X size={15} />
+                </motion.button>
+              )}
+            </AnimatePresence>
           </div>
-          <input
-            type="text"
-            placeholder={searchType === 'video' ? '歌曲、艺人、视频' : 'UP 主、音乐人、频道'}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onFocus={() => setIsFocused(true)}
-            onBlur={() => setTimeout(() => setIsFocused(false), 120)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-          />
-          <AnimatePresence>
-            {query && (
-              <motion.button
-                key="clear"
-                type="button"
-                className="apple-search-clear"
-                onClick={clearSearch}
-                initial={{ opacity: 0, scale: 0.72 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.72 }}
-                whileTap={{ scale: 0.9 }}
-                title="清空"
-              >
-                <X size={15} />
-              </motion.button>
-            )}
-          </AnimatePresence>
+          {isFocused && searchHistory.length > 0 && (
+            <section className="apple-search-history" aria-label="最近搜索">
+              <p><History size={14} aria-hidden="true" />最近搜索</p>
+              <div className="apple-search-history__items">
+                {searchHistory.map(keyword => (
+                  <button key={keyword} type="button" title={keyword}
+                    onClick={() => { setQuery(keyword); executeSearch(keyword, searchType) }}>
+                    {keyword}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
 
         <LayoutGroup>
@@ -401,7 +454,7 @@ export default function SearchPage() {
         )}
       </AnimatePresence>
 
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="sync" initial={false}>
         {selectedUser ? (
           <motion.div key="user-space" initial={{ opacity: 0, x: 28 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -18 }} transition={{ duration: 0.28 }}>
             <UserSpaceView user={selectedUser} onBack={() => setSelectedUser(null)} />
@@ -583,53 +636,76 @@ function UserSpaceView({ user, onBack }: { user: SelectedUser; onBack: () => voi
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
   const [total, setTotal] = useState(0)
+  const [hasMore, setHasMore] = useState(false)
+  const [source, setSource] = useState<'space' | 'search'>('space')
   const pageRef = useRef(1)
   const sentinelRef = useRef<HTMLDivElement>(null)
+  const requestRef = useRef(0)
+  const loadingMoreRef = useRef(false)
   const player = usePlayer()
 
   const load = useCallback(async () => {
+    const request = ++requestRef.current
+    loadingMoreRef.current = false
+    setLoadingMore(false)
+    setLoadMoreError(null)
     setLoading(true)
     setError(null)
     pageRef.current = 1
     try {
-      const data = await getUserVideos(user.mid, 1, 30)
+      const data = await getUserVideos(user.mid, 1, 30, user.name)
+      if (request !== requestRef.current) return
       setVideos(data.items)
       setTotal(data.total)
+      setHasMore(data.hasMore)
+      setSource(data.source || 'space')
     } catch (e: any) {
-      setError(e.message || '加载失败')
+      if (request === requestRef.current) setError(e.message || '加载失败')
     } finally {
-      setLoading(false)
+      if (request === requestRef.current) setLoading(false)
     }
-  }, [user.mid])
+  }, [user.mid, user.name])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load(); return () => { ++requestRef.current } }, [load])
 
   const loadMore = useCallback(async () => {
-    if (loadingMore || videos.length === 0 || videos.length >= total) return
+    if (loading || loadingMoreRef.current || !hasMore) return
+    const request = requestRef.current
+    loadingMoreRef.current = true
     setLoadingMore(true)
+    setLoadMoreError(null)
     try {
       const nextPage = pageRef.current + 1
-      const data = await getUserVideos(user.mid, nextPage, 30)
+      const data = await getUserVideos(user.mid, nextPage, 30, user.name)
+      if (request !== requestRef.current) return
       pageRef.current = nextPage
-      setVideos(prev => [...prev, ...data.items])
-    } catch {
-      // 追加失败不影响已经加载的投稿。
+      setVideos(prev => {
+        const seen = new Set(prev.map(video => video.bvid))
+        return [...prev, ...data.items.filter(video => !seen.has(video.bvid))]
+      })
+      setHasMore(data.hasMore)
+    } catch (error) {
+      if (request === requestRef.current) setLoadMoreError(error instanceof Error ? error.message : '加载更多失败')
     } finally {
-      setLoadingMore(false)
+      if (request === requestRef.current) {
+        loadingMoreRef.current = false
+        setLoadingMore(false)
+      }
     }
-  }, [loadingMore, videos.length, total, user.mid])
+  }, [loading, hasMore, user.mid, user.name])
 
   useEffect(() => {
     const sentinel = sentinelRef.current
     if (!sentinel) return
     const observer = new IntersectionObserver(
-      (entries) => { if (entries[0].isIntersecting) loadMore() },
+      (entries) => { if (entries[0].isIntersecting && !loadMoreError && source === 'space') loadMore() },
       { rootMargin: '240px' },
     )
     observer.observe(sentinel)
     return () => observer.disconnect()
-  }, [loadMore, videos.length])
+  }, [loadMore, videos.length, loadMoreError, source])
 
   const toTrack = useCallback((v: UpVideo): Track => ({
     id: v.bvid,
@@ -660,7 +736,9 @@ function UserSpaceView({ user, onBack }: { user: SelectedUser; onBack: () => voi
         <div className="apple-user-info">
           <p>UP 主空间</p>
           <h2>{user.name}</h2>
-          {total > 0 && <span>共 {total.toLocaleString()} 个投稿</span>}
+          {source === 'search'
+            ? <span>投稿接口暂不可用，显示搜索到的本人投稿（已加载 {videos.length} 条）</span>
+            : total > 0 && <span>共 {total.toLocaleString()} 个投稿</span>}
         </div>
         {videos.length > 0 && (
           <motion.button
@@ -699,8 +777,22 @@ function UserSpaceView({ user, onBack }: { user: SelectedUser; onBack: () => voi
               <Loader2 size={22} className="spin" />
             </div>
           )}
-          {videos.length >= total && videos.length > 0 && (
-            <div className="apple-search-end">已加载全部 {total.toLocaleString()} 个投稿</div>
+          {loadMoreError && (
+            <div className="apple-search-end">
+              <button type="button" className="apple-search-retry" onClick={loadMore}>
+                {loadMoreError}，点击重试
+              </button>
+            </div>
+          )}
+          {hasMore && !loadingMore && !loadMoreError && source === 'search' && (
+            <div className="apple-search-end">
+              <button type="button" className="apple-search-retry" onClick={loadMore}>继续加载更多</button>
+            </div>
+          )}
+          {!hasMore && videos.length > 0 && (
+            <div className="apple-search-end">
+              {source === 'search' ? `已到搜索结果末尾，共加载 ${videos.length} 条` : `已加载全部 ${total.toLocaleString()} 个投稿`}
+            </div>
           )}
         </>
       )}

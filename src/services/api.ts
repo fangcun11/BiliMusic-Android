@@ -331,9 +331,9 @@ function parseLength(len: string): number {
   return 0
 }
 
-export async function getUserVideos(mid: number, page = 1, pageSize = 30): Promise<{ items: UpVideo[]; total: number }> {
+export async function getUserVideos(mid: number, page = 1, pageSize = 30, authorName?: string): Promise<{ items: UpVideo[]; total: number; source?: 'space' | 'search'; hasMore: boolean }> {
   const { getUserVideos: rendererUserVideos } = await import('@/services/bilibiliApi')
-  const data = await rendererUserVideos(mid, page, pageSize)
+  const data = await rendererUserVideos(mid, page, pageSize, 'pubdate', authorName)
   const items = (data.list?.vlist || []).map((v) => ({
     bvid: v.bvid,
     title: v.title?.replace(/<[^>]+>/g, '') || '',
@@ -342,7 +342,8 @@ export async function getUserVideos(mid: number, page = 1, pageSize = 30): Promi
     play: v.play || 0,
     created: v.created || 0,
   }))
-  return { items, total: data.page?.count || 0 }
+  const total = data.page?.count || 0
+  return { items, total, source: data.source, hasMore: data.hasMore ?? page * pageSize < total }
 }
 
 // ===== 个性化推荐 =====
