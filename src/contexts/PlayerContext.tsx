@@ -120,9 +120,9 @@ function shouldIgnoreSpaceShortcut(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
   if (target instanceof HTMLElement && target.isContentEditable) return true
   if (target.closest('input, textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"]')) return true
-  // 播放详情内的空格始终控制播放，避免激活刚点击过的收起、喜欢等按钮。
-  if (target.closest('.now-playing')) return false
-  return Boolean(target.closest('button, [role="button"], [role="slider"], [role="switch"]'))
+  // 普通按钮和滑条上的空格也控制播放；切回窗口时仍可能保留这些控件的焦点。
+  // 设置开关、复选框等保留自身的空格操作。
+  return Boolean(target.closest('[role="switch"], [role="checkbox"], [role="radio"], [role="listbox"], [role="menu"]'))
 }
 
 function getArtworkType(url: string): string | undefined {
@@ -462,9 +462,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const togglePlay = useCallback(() => {
     if (!currentTrack) return
-    if (isPlaying) {
+    const audio = audioRef.current
+    // play() 会先改变 paused，随后才兑现 Promise；快速按键不能依赖尚未更新的 UI 状态。
+    const shouldPause = partLoadingRef.current
+      ? shouldAutoplayRef.current
+      : audio ? !audio.paused : shouldAutoplayRef.current
+    if (shouldPause) {
       shouldAutoplayRef.current = false
-      audioRef.current?.pause()
+      audio?.pause()
       setIsPlaying(false)
     } else {
       shouldAutoplayRef.current = true
@@ -472,9 +477,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setIsPlaying(true)
         return
       }
-      audioRef.current?.play().then(() => setIsPlaying(true)).catch(() => {})
+      audio?.play().then(() => {
+        if (audioRef.current === audio && shouldAutoplayRef.current && !audio.paused) setIsPlaying(true)
+      }).catch(() => {
+        if (audioRef.current === audio && shouldAutoplayRef.current && !partLoadingRef.current && audio.paused) setIsPlaying(false)
+      })
     }
-  }, [currentTrack, isPlaying])
+  }, [currentTrack])
 
   const next = useCallback(() => {
     const displayQueue = isShuffled ? shuffledQueueRef.current : queue
@@ -764,14 +773,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey
+      if (!currentTrack || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey
         || event.code !== 'Space' || shouldIgnoreSpaceShortcut(event.target)) return
       event.preventDefault()
       if (!event.repeat) togglePlay()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [togglePlay])
+  }, [currentTrack, togglePlay])
 
   useEffect(() => {
     if (!('mediaSession' in navigator)) return

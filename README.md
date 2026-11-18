@@ -13,6 +13,7 @@
 - 优化进度条拖动：拖动时预览目标时间，松手后提交跳转，避免持续触发加载；扩大触摸区域并处理手势取消。
 - 增加 Android 后台播放服务及系统媒体控制，支持通知栏、锁屏播放卡片、进度与上一首/下一首操作。
 - 修复锁屏卡片海报加载：异步获取封面、缓存图片，处理 Bilibili 图片请求头及旧请求覆盖问题。
+- 修复设置页深色模式标题仍为黑色的问题，分区标题、箭头与边框统一跟随主题颜色。
 
 ### 搜索与桌面键盘操作
 
@@ -20,7 +21,8 @@
 - 修复重复搜索时的加载界面卡住和过期请求覆盖结果；复用有效的签名信息与投稿列表，减少重复请求。
 - UP 主投稿接口持续受限时，回退到按 UID 严格筛选的本人视频搜索，并在界面标明来源；该模式下投稿列表可能不完整。
 - Android 与 Windows 搜索框获得焦点时显示最近 10 条搜索记录，支持点击搜索、去重排序和本地持久保存。
-- 修复 Windows 播放详情页空格键误触按钮的问题：打开详情后移入焦点，空格播放/暂停，Enter 保留按钮操作，输入框可正常输入空格。
+- 修复 Windows 空格键在底部栏按钮、侧栏或窗口切回后失效的问题；普通按钮与滑条上的空格控制播放/暂停，输入框和设置开关保留自身操作，Enter 保留按钮操作。
+- 播放切换读取音频实际状态，避免快速按键时界面状态滞后，以及旧播放回调覆盖用户的暂停操作。
 
 ### 长音频与分 P 播放修复
 
@@ -38,12 +40,12 @@
 
 ## 下载与安装
 
-当前版本：[v1.0.6](https://github.com/Van-Echo/BiliMusic-Android/releases/tag/v1.0.6)。本项目 Release 提供以下两个文件：
+当前版本：[v1.0.7](https://github.com/Van-Echo/BiliMusic-Android/releases/tag/v1.0.7)。本项目 Release 提供以下两个文件：
 
 | 平台 | 文件 | 使用方式 |
 | --- | --- | --- |
-| Android 7.0 及以上 | [BiliMusic-1.0.6-release.apk](https://github.com/Van-Echo/BiliMusic-Android/releases/download/v1.0.6/BiliMusic-1.0.6-release.apk) | 下载后安装；使用正式 release 签名，可覆盖安装旧版 |
-| Windows 11 x64 | [BiliMusic-1.0.6-Win11-x64.zip](https://github.com/Van-Echo/BiliMusic-Android/releases/download/v1.0.6/BiliMusic-1.0.6-Win11-x64.zip) | 完整解压后运行 BiliMusic.exe |
+| Android 7.0 及以上 | [BiliMusic-1.0.7-release.apk](https://github.com/Van-Echo/BiliMusic-Android/releases/download/v1.0.7/BiliMusic-1.0.7-release.apk) | 下载后安装；使用正式 release 签名，可覆盖安装旧版 |
+| Windows 11 x64 | [BiliMusic-1.0.7-Win11-x64.zip](https://github.com/Van-Echo/BiliMusic-Android/releases/download/v1.0.7/BiliMusic-1.0.7-Win11-x64.zip) | 完整解压后运行 BiliMusic.exe |
 
 后续版本请到本仓库 Releases 下载。下方原项目 README 的下载和更新说明保留原文，请以此处说明为准。
 
