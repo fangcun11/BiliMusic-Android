@@ -5,14 +5,11 @@ import {
   Pause,
   SkipBack,
   SkipForward,
-  Shuffle,
-  Repeat,
   Heart,
-  ListPlus,
+  FolderPlus,
   Volume2,
   VolumeX,
   ListMusic,
-  Mic,
   Music,
   Maximize2,
 } from 'lucide-react'
@@ -20,6 +17,7 @@ import { usePlayer, usePlayerProgress } from '@/contexts/PlayerContext'
 import { useNowPlaying } from '@/contexts/NowPlayingContext'
 import { useAddToPlaylist } from '@/contexts/AddToPlaylistContext'
 import { useIsMobile } from '@/hooks/useIsMobile'
+import { usePlaybackMode } from '@/hooks/usePlaybackMode'
 import PlayQueue from '@/components/PlayQueue'
 import PlayerSlider from '@/components/PlayerSlider'
 
@@ -42,19 +40,25 @@ export default function PlayerBar() {
   const { open } = useNowPlaying()
   const { openAddToPlaylist } = useAddToPlaylist()
   const [queueOpen, setQueueOpen] = useState(false)
+  const mode = usePlaybackMode()
   const isMobile = useIsMobile()
   const trackDuration = duration || player.currentTrack?.duration || 0
   const remaining = Math.max(trackDuration - progress, 0)
 
   if (isMobile) {
     return (
-      <MobilePlayerBar
-        player={player}
-        progress={progress}
-        trackDuration={trackDuration}
-        onOpen={open}
-        onSeek={setProgress}
-      />
+      <>
+        <MobilePlayerBar
+          player={player}
+          progress={progress}
+          trackDuration={trackDuration}
+          onOpen={open}
+          onSeek={setProgress}
+          onOpenQueue={() => setQueueOpen(open => !open)}
+          queueOpen={queueOpen}
+        />
+        <PlayQueue open={queueOpen} onClose={() => setQueueOpen(false)} />
+      </>
     )
   }
 
@@ -241,20 +245,10 @@ export default function PlayerBar() {
         {player.currentTrack && (
           <>
             <IconButton
-              ariaLabel="添加至歌单"
+              ariaLabel="添加到歌单"
               onClick={() => openAddToPlaylist(player.currentTrack!)}
             >
-              <ListPlus size={18} />
-            </IconButton>
-            <IconButton
-              active={Boolean(player.currentTrack.isLiked)}
-              ariaLabel="喜欢"
-              onClick={() => player.toggleLike(player.currentTrack!.id)}
-            >
-              <Heart
-                size={18}
-                fill={player.currentTrack.isLiked ? 'currentColor' : 'none'}
-              />
+              <FolderPlus size={18} />
             </IconButton>
           </>
         )}
@@ -274,11 +268,11 @@ export default function PlayerBar() {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 22 }}>
           <TransportButton
-            active={player.isShuffled}
-            onClick={() => player.setIsShuffled(!player.isShuffled)}
-            ariaLabel="随机播放"
+            active={mode.active}
+            onClick={mode.cycle}
+            ariaLabel={mode.label}
           >
-            <Shuffle size={18} />
+            <mode.Icon size={18} />
           </TransportButton>
           <TransportButton onClick={player.prev} ariaLabel="上一首">
             <SkipBack size={21} />
@@ -292,37 +286,12 @@ export default function PlayerBar() {
             <SkipForward size={21} />
           </TransportButton>
           <TransportButton
-            active={player.repeatMode !== 'none'}
-            onClick={() => {
-              const modes = ['none', 'all', 'one'] as const
-              const idx = modes.indexOf(player.repeatMode)
-              player.setRepeatMode(modes[(idx + 1) % 3])
-            }}
-            ariaLabel="循环模式"
+            active={Boolean(player.currentTrack?.isLiked)}
+            onClick={() => { if (player.currentTrack) player.toggleLike(player.currentTrack.id) }}
+            ariaLabel={player.currentTrack?.isLiked ? '取消喜欢' : '喜欢'}
+            disabled={!player.currentTrack}
           >
-            <span style={{ position: 'relative', display: 'flex' }}>
-              <Repeat size={18} />
-              {player.repeatMode === 'one' && (
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: -7,
-                    right: -9,
-                    minWidth: 12,
-                    height: 12,
-                    borderRadius: 8,
-                    background: 'rgba(0, 0, 0, 0.75)',
-                    color: '#fff',
-                    fontSize: 8,
-                    fontWeight: 800,
-                    lineHeight: '12px',
-                    textAlign: 'center',
-                  }}
-                >
-                  1
-                </span>
-              )}
-            </span>
+            <Heart size={18} fill={player.currentTrack?.isLiked ? 'currentColor' : 'none'} />
           </TransportButton>
         </div>
 
@@ -353,38 +322,12 @@ export default function PlayerBar() {
           flexShrink: 0,
         }}
       >
-        <IconButton ariaLabel="歌词麦克风">
-          <Mic size={18} />
-        </IconButton>
-
         <IconButton
           active={queueOpen}
           ariaLabel="播放队列"
           onClick={() => setQueueOpen(o => !o)}
         >
           <ListMusic size={18} />
-          {player.queue.length > 0 && (
-            <span
-              style={{
-                position: 'absolute',
-                top: 4,
-                right: 2,
-                minWidth: 15,
-                height: 15,
-                padding: '0 3px',
-                borderRadius: 999,
-                background: '#ff375f',
-                color: '#fff',
-                border: '2px solid var(--color-background)',
-                fontSize: 9,
-                fontWeight: 800,
-                lineHeight: '11px',
-                textAlign: 'center',
-              }}
-            >
-              {player.queue.length}
-            </span>
-          )}
         </IconButton>
 
         <div
@@ -427,6 +370,7 @@ function PlayButton({ isPlaying, loading, onClick }: { isPlaying: boolean; loadi
   return (
     <motion.button
       type="button"
+      aria-label={isPlaying ? '暂停' : '播放'}
       onClick={onClick}
       disabled={loading}
       whileHover={{ scale: loading ? 1 : 1.06, backgroundColor: 'var(--player-hover)' }}
@@ -473,18 +417,22 @@ function TransportButton({
   active = false,
   onClick,
   ariaLabel,
+  disabled = false,
 }: {
   children: ReactNode
   active?: boolean
   onClick: () => void
   ariaLabel: string
+  disabled?: boolean
 }) {
   return (
     <motion.button
       type="button"
       aria-label={ariaLabel}
+      title={ariaLabel}
+      disabled={disabled}
       onClick={onClick}
-        whileHover={{ y: -1, color: active ? '#ff375f' : 'var(--player-text)' }}
+      whileHover={{ y: -1, color: active ? '#ff375f' : 'var(--player-text)' }}
       whileTap={{ scale: 0.9 }}
       transition={{ duration: 0.18 }}
       style={{
@@ -520,6 +468,7 @@ function IconButton({
     <motion.button
       type="button"
       aria-label={ariaLabel}
+      title={ariaLabel}
       onClick={onClick}
       whileHover={{
         scale: 1.04,
@@ -582,12 +531,16 @@ function MobilePlayerBar({
   trackDuration,
   onOpen,
   onSeek,
+  onOpenQueue,
+  queueOpen,
 }: {
   player: ReturnType<typeof usePlayer>
   progress: number
   trackDuration: number
   onOpen: () => void
   onSeek: (value: number) => void
+  onOpenQueue: () => void
+  queueOpen: boolean
 }) {
   const sliderVars = {
     '--track-bg': 'var(--player-track-bg)',
@@ -618,7 +571,7 @@ function MobilePlayerBar({
           "'SF Pro Display', '-apple-system', BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif",
       } as CSSProperties}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+      <div className="mobile-player-controls" style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
         <motion.button
           type="button"
           onClick={() => { if (player.currentTrack) onOpen() }}
@@ -717,6 +670,9 @@ function MobilePlayerBar({
         <TransportButton onClick={player.next} ariaLabel="下一首">
           <SkipForward size={20} />
         </TransportButton>
+        <IconButton active={queueOpen} ariaLabel="播放队列" onClick={onOpenQueue}>
+          <ListMusic size={19} />
+        </IconButton>
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, ...sliderVars } as CSSProperties}>

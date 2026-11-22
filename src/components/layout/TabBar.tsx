@@ -10,26 +10,24 @@ import {
   Settings,
   type LucideIcon,
 } from 'lucide-react'
+import { useAppSettings } from '@/hooks/useAppSettings'
+import { MOBILE_TABS, normalizeMobileTabs, type MobileTabId } from '@/utils/mobileTabs'
 
-interface TabItem {
-  icon: LucideIcon
-  label: string
-  path: string
-  exact?: boolean
+const icons: Record<MobileTabId, LucideIcon> = {
+  recommend: Compass, search: Search, recent: Clock, favorites: Heart,
+  playlists: ListMusic, downloads: Download, settings: Settings,
 }
 
-const tabs: TabItem[] = [
-  { icon: Compass, label: '推荐', path: '/recommend' },
-  { icon: Search, label: '搜索', path: '/search' },
-  { icon: Clock, label: '最近', path: '/recent' },
-  { icon: Heart, label: '喜欢', path: '/favorites' },
-  { icon: ListMusic, label: '歌单', path: '/playlists', exact: true },
-  { icon: Settings, label: '设置', path: '/settings' },
-]
-
 export default function TabBar() {
+  const { settings } = useAppSettings()
+  const selected = normalizeMobileTabs(settings.mobileTabs)
+  const tabs = MOBILE_TABS.filter(tab => selected.includes(tab.id))
+  const compact = tabs.length >= 6
   return (
     <nav
+      className="mobile-tabbar"
+      aria-label="底部导航"
+      data-count={tabs.length}
       style={{
         flexShrink: 0,
         display: 'flex',
@@ -45,11 +43,13 @@ export default function TabBar() {
           "'SF Pro Display', '-apple-system', BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif",
       }}
     >
-      {tabs.map(({ icon: Icon, label, path, exact }) => (
+      {tabs.map(({ id, label, path }) => {
+        const Icon = icons[id]
+        return (
         <NavLink
           key={path}
           to={path}
-          end={exact}
+          end={id === 'playlists'}
           style={{ textDecoration: 'none', flex: 1, minWidth: 0 }}
         >
           {({ isActive }) => (
@@ -67,7 +67,7 @@ export default function TabBar() {
               }}
             >
               <Icon
-                size={21}
+                size={compact ? 20 : 22}
                 strokeWidth={isActive ? 2.3 : 2}
                 style={{ display: 'flex' }}
                 fill={isActive && label === '喜欢' ? 'currentColor' : 'none'}
@@ -77,6 +77,7 @@ export default function TabBar() {
                   fontSize: 10,
                   fontWeight: isActive ? 650 : 500,
                   lineHeight: 1,
+                  whiteSpace: 'nowrap',
                 }}
               >
                 {label}
@@ -99,7 +100,7 @@ export default function TabBar() {
             </motion.div>
           )}
         </NavLink>
-      ))}
+      )})}
     </nav>
   )
 }

@@ -3,10 +3,11 @@ import type { Track, RepeatMode } from '@/types'
 import { extractAudio, extractAudioPart } from '@/services/api'
 import type { PartAudioSource, TrackSource } from '@/services/bilibiliApi'
 import { locatePlaybackPosition, timelineDuration } from '@/utils/playbackTimeline'
-import { addRecentTrack, toggleFavoriteTrack, loadFavoriteTracks } from '@/utils/storage'
+import { addRecentTrack, toggleFavoriteTrack, loadFavoriteTracks, FAVORITES_CHANGED_EVENT } from '@/utils/storage'
 import { syncMediaState, stopMediaService, onMediaCommand, onMediaSeek } from '@/utils/mediaBridge'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
 import { useAppSettings } from '@/hooks/useAppSettings'
+import { getDownloadedSource } from '@/services/downloads'
 
 // 移动端：APP 内音量恒为最大（用户用系统音量键调节）
 const IS_MOBILE = isMobilePlatform()
@@ -39,6 +40,7 @@ interface PlayerActions {
   moveInQueue: (fromIndex: number, toIndex: number) => void
   playNow: (track: Track) => void
   playNext: (track: Track) => void
+  playTracksNext: (tracks: Track[]) => void
   clearQueue: () => void
   toggleLike: (trackId: string) => void
   playAll: (tracks: Track[]) => void
@@ -116,6 +118,13 @@ function shuffleArray<T>(arr: T[]): T[] {
   return a
 }
 
+function insertTracksAfter(queue: Track[], tracks: Track[], anchorId?: string): Track[] {
+  const movedIds = new Set(tracks.map(track => track.id))
+  const rest = queue.filter(track => !movedIds.has(track.id))
+  const at = rest.findIndex(track => track.id === anchorId) + 1
+  return [...rest.slice(0, at), ...tracks, ...rest.slice(at)]
+}
+
 function shouldIgnoreSpaceShortcut(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
   if (target instanceof HTMLElement && target.isContentEditable) return true
@@ -157,10 +166,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [isShuffled, setIsShuffled] = useState(() => restoredRef.current.isShuffled)
   const [queue, setQueue] = useState<Track[]>(() => restoredRef.current.queue)
   const [loadingAudio, setLoadingAudio] = useState(false)
+  const [playbackRequest, setPlaybackRequest] = useState(0)
   const [toast, setToast] = useState<string | null>(null)
 
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const shuffledQueueRef = useRef<Track[]>([])
+  const shuffleInsertionRef = useRef<{ anchorId?: string; trackIds: string[] } | null>(null)
   const currentIndexRef = useRef(restoredRef.current.currentIndex)
   const shouldAutoplayRef = useRef(Boolean(restoredRef.current.currentTrack && restoredRef.current.wasPlaying))
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -288,7 +299,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setLoadingAudio(true)
     audio.pause()
     try {
-      const partSource = initialSource || await extractAudioPart(source.bvid, parts?.[partIndex].cid ?? source.cid)
+      const cid = parts?.[partIndex].cid ?? source.cid
+      const partSource = initialSource || source.localParts?.[cid] || await extractAudioPart(source.bvid, cid)
       if (!isCurrent()) return
       partIndexRef.current = partIndex
       partOffsetRef.current = offset
@@ -357,6 +369,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         currentIndexRef.current = nextIdx
         shouldAutoplayRef.current = true
         setCurrentTrack(displayQueue[nextIdx])
+        setPlaybackRequest(request => request + 1)
         setProgress(0)
         setIsPlaying(true)
         return
@@ -370,6 +383,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         currentIndexRef.current = nextIdx
         shouldAutoplayRef.current = true
         setCurrentTrack(displayQueue[nextIdx])
+        setPlaybackRequest(request => request + 1)
         setProgress(0)
         setIsPlaying(true)
       }
@@ -396,7 +410,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const fallback = currentTrack!.aid && currentTrack!.cid
           ? { aid: currentTrack!.aid, cid: currentTrack!.cid }
           : undefined
-        const source = await extractAudio(currentTrack!.bvid || currentTrack!.id, fallback)
+        const source = await getDownloadedSource(currentTrack!.id)
+          || await extractAudio(currentTrack!.bvid || currentTrack!.id, fallback)
         if (cancelled) return
         const targetProgress = progress > 0 ? progress : 0
         sourceRef.current = source
@@ -435,7 +450,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       pendingSeekRef.current = null
       partLoadingRef.current = false
     }
-  }, [currentTrack?.id, currentTrack?.bvid, loadPart])
+  }, [currentTrack?.id, currentTrack?.bvid, loadPart, playbackRequest])
 
   // ended 事件
   useEffect(() => {
@@ -448,6 +463,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const play = useCallback((track: Track) => {
     shouldAutoplayRef.current = true
     setCurrentTrack(track)
+    setPlaybackRequest(request => request + 1)
     setProgress(0)
     const displayQueue = isShuffled ? shuffledQueueRef.current : queue
     const idx = displayQueue.findIndex(t => t.id === track.id)
@@ -460,30 +476,43 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setIsPlaying(false)
   }, [])
 
+  // 系统媒体命令是明确的播放/暂停，不能依据异步 UI 状态再做 toggle。
+  const resume = useCallback(() => {
+    if (!currentTrack) {
+      if (queue[0]) play(queue[0])
+      return
+    }
+    shouldAutoplayRef.current = true
+    if (partLoadingRef.current) {
+      setIsPlaying(true)
+      return
+    }
+    const audio = audioRef.current
+    // 合集全部结束后点播放，应重播整首，不能只重播最后一个分 P。
+    if (audio?.ended && sourceRef.current?.parts) {
+      void loadPart(0, 0)
+      return
+    }
+    audio?.play().then(() => {
+      if (audioRef.current === audio && shouldAutoplayRef.current && !audio.paused) setIsPlaying(true)
+    }).catch(() => {
+      if (audioRef.current === audio && shouldAutoplayRef.current && !partLoadingRef.current && audio.paused) setIsPlaying(false)
+    })
+  }, [currentTrack, loadPart, play, queue])
+
   const togglePlay = useCallback(() => {
-    if (!currentTrack) return
+    if (!currentTrack) { resume(); return }
     const audio = audioRef.current
     // play() 会先改变 paused，随后才兑现 Promise；快速按键不能依赖尚未更新的 UI 状态。
     const shouldPause = partLoadingRef.current
       ? shouldAutoplayRef.current
       : audio ? !audio.paused : shouldAutoplayRef.current
     if (shouldPause) {
-      shouldAutoplayRef.current = false
-      audio?.pause()
-      setIsPlaying(false)
+      pause()
     } else {
-      shouldAutoplayRef.current = true
-      if (partLoadingRef.current) {
-        setIsPlaying(true)
-        return
-      }
-      audio?.play().then(() => {
-        if (audioRef.current === audio && shouldAutoplayRef.current && !audio.paused) setIsPlaying(true)
-      }).catch(() => {
-        if (audioRef.current === audio && shouldAutoplayRef.current && !partLoadingRef.current && audio.paused) setIsPlaying(false)
-      })
+      resume()
     }
-  }, [currentTrack])
+  }, [currentTrack, pause, resume])
 
   const next = useCallback(() => {
     const displayQueue = isShuffled ? shuffledQueueRef.current : queue
@@ -493,6 +522,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     currentIndexRef.current = nextIdx
     shouldAutoplayRef.current = true
     setCurrentTrack(displayQueue[nextIdx])
+    setPlaybackRequest(request => request + 1)
     setProgress(0)
     setIsPlaying(true)
   }, [isShuffled, queue])
@@ -505,6 +535,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     currentIndexRef.current = prevIdx
     shouldAutoplayRef.current = true
     setCurrentTrack(displayQueue[prevIdx])
+    setPlaybackRequest(request => request + 1)
     setProgress(0)
     setIsPlaying(true)
   }, [isShuffled, queue])
@@ -538,34 +569,24 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setVolumeState(v)
   }, [])
 
-  const addToQueue = useCallback((track: Track) => {
-    const exists = queue.some(t => t.id === track.id)
-    setQueue(prev => {
-      if (prev.some(t => t.id === track.id)) return prev
-      const newQueue = [...prev, track]
-      if (!currentTrack) {
-        shouldAutoplayRef.current = true
-        setCurrentTrack(track)
-        currentIndexRef.current = 0
-      }
-      return newQueue
-    })
-    showToast(exists ? '已在播放列表中' : '已加入播放列表')
-  }, [queue, currentTrack, showToast])
-
   const addTracksToQueue = useCallback((tracks: Track[]) => {
+    if (!tracks.length) return
+    const favoriteIds = new Set(loadFavoriteTracks().map(track => track.id))
     setQueue(prev => {
-      const existingIds = new Set(prev.map(t => t.id))
-      const newTracks = tracks.filter(t => !existingIds.has(t.id))
-      const newQueue = [...prev, ...newTracks]
-      if (!currentTrack && newQueue.length > 0) {
-        shouldAutoplayRef.current = true
-        setCurrentTrack(newQueue[0])
-        currentIndexRef.current = 0
+      const existingIds = new Set(prev.map(track => track.id))
+      const added: Track[] = []
+      for (const track of tracks) {
+        if (existingIds.has(track.id)) continue
+        existingIds.add(track.id)
+        added.push({ ...track, isLiked: favoriteIds.has(track.id) })
       }
-      return newQueue
+      return added.length ? [...prev, ...added] : prev
     })
-  }, [currentTrack])
+    const hasNewTracks = tracks.some(track => !queue.some(item => item.id === track.id))
+    showToast(hasNewTracks ? '已加入播放队列' : '歌曲已在播放队列中')
+  }, [queue, showToast])
+
+  const addToQueue = useCallback((track: Track) => addTracksToQueue([track]), [addTracksToQueue])
 
   // 队列变更后把 currentIndexRef 重新对齐到当前曲目（避免 next/prev 错位）
   const resyncIndex = useCallback((nextQueue: Track[]) => {
@@ -611,24 +632,36 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     shouldAutoplayRef.current = true
     setQueue(prev => [track, ...prev.filter(t => t.id !== track.id)])
     setCurrentTrack(track)
+    setPlaybackRequest(request => request + 1)
     setProgress(0)
     currentIndexRef.current = 0
     setIsPlaying(true)
   }, [])
 
-  // 下一首播放：把曲目插入到当前曲目之后（不在队列则新增；无播放则等同立即播放）
+  const playTracksNext = useCallback((tracks: Track[]) => {
+    const anchorId = currentTrack?.id
+    const likedIds = new Set(loadFavoriteTracks().map(track => track.id))
+    const incoming = new Map<string, Track>()
+    for (const track of tracks) {
+      if (track.id === anchorId || incoming.has(track.id)) continue
+      incoming.set(track.id, { ...track, isLiked: likedIds.has(track.id) })
+    }
+    const selected = [...incoming.values()]
+    if (!selected.length) {
+      showToast('所选歌曲已在播放')
+      return
+    }
+    shuffleInsertionRef.current = { anchorId, trackIds: [...incoming.keys()] }
+    setQueue(prev => insertTracksAfter(prev, selected, anchorId))
+    showToast(`已安排 ${selected.length} 首接下来播放`)
+  }, [currentTrack?.id, showToast])
+
+  // 单曲“下一首”在空闲时保留原先的立即播放行为。
   const playNext = useCallback((track: Track) => {
+    if (track.id === currentTrack?.id) return
     if (!currentTrack) { playNow(track); return }
-    setQueue(prev => {
-      const without = prev.filter(t => t.id !== track.id)
-      const curIdx = without.findIndex(t => t.id === currentTrack.id)
-      const insertAt = curIdx >= 0 ? curIdx + 1 : without.length
-      const next = [...without.slice(0, insertAt), track, ...without.slice(insertAt)]
-      resyncIndex(next)
-      return next
-    })
-    showToast('已设为下一首播放')
-  }, [currentTrack, resyncIndex, showToast, playNow])
+    playTracksNext([track])
+  }, [currentTrack, playNow, playTracksNext])
 
   const clearQueue = useCallback(() => {
     shouldAutoplayRef.current = false
@@ -642,22 +675,43 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const toggleLike = useCallback((trackId: string) => {
-    const track = queue.find(t => t.id === trackId) || currentTrack
+    const track = queue.find(t => t.id === trackId) || (currentTrack?.id === trackId ? currentTrack : null)
     if (track) {
       toggleFavoriteTrack(track)
     }
-    setCurrentTrack(prev => prev && prev.id === trackId ? { ...prev, isLiked: !prev.isLiked } : prev)
-    setQueue(prev => prev.map(t => t.id === trackId ? { ...t, isLiked: !t.isLiked } : t))
   }, [queue, currentTrack])
+
+  useEffect(() => {
+    const syncFavorites = () => {
+      const ids = new Set(loadFavoriteTracks().map(track => track.id))
+      const sync = (track: Track) => Boolean(track.isLiked) === ids.has(track.id) ? track : { ...track, isLiked: ids.has(track.id) }
+      setCurrentTrack(track => track ? sync(track) : null)
+      setQueue(tracks => {
+        const next = tracks.map(sync)
+        return next.some((track, index) => track !== tracks[index]) ? next : tracks
+      })
+    }
+    syncFavorites()
+    window.addEventListener(FAVORITES_CHANGED_EVENT, syncFavorites)
+    return () => window.removeEventListener(FAVORITES_CHANGED_EVENT, syncFavorites)
+  }, [currentTrack?.id, playbackRequest])
 
   const playAll = useCallback((tracks: Track[]) => {
     if (tracks.length === 0) return
-    const favs = loadFavoriteTracks()
-    const favIds = new Set(favs.map(t => t.id))
-    const synced = tracks.map(t => ({ ...t, isLiked: favIds.has(t.id) }))
+    const favoriteIds = new Set(loadFavoriteTracks().map(track => track.id))
+    const seen = new Set<string>()
+    const synced: Track[] = []
+    for (const track of tracks) {
+      if (seen.has(track.id)) continue
+      seen.add(track.id)
+      synced.push({ ...track, isLiked: favoriteIds.has(track.id) })
+    }
+    shuffleInsertionRef.current = null
+    shuffledQueueRef.current = [synced[0]]
     setQueue(synced)
     shouldAutoplayRef.current = true
     setCurrentTrack(synced[0])
+    setPlaybackRequest(request => request + 1)
     currentIndexRef.current = 0
     setProgress(0)
     setIsPlaying(true)
@@ -669,13 +723,32 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     currentIndexRef.current = index
     shouldAutoplayRef.current = true
     setCurrentTrack(displayQueue[index])
+    setPlaybackRequest(request => request + 1)
     setProgress(0)
     setIsPlaying(true)
   }, [isShuffled, queue])
 
-  // 更新 shuffledQueueRef
+  // 保留已排好的随机顺序。追加、收藏或删除歌曲时，不打散已安排的下一首。
   useEffect(() => {
-    shuffledQueueRef.current = isShuffled ? shuffleArray(queue) : queue
+    const placement = shuffleInsertionRef.current
+    shuffleInsertionRef.current = null
+    if (!isShuffled) {
+      shuffledQueueRef.current = []
+      return
+    }
+    const tracksById = new Map(queue.map(track => [track.id, track]))
+    const remaining = new Map(tracksById)
+    const ordered = shuffledQueueRef.current.flatMap(track => {
+      const latest = remaining.get(track.id)
+      remaining.delete(track.id)
+      return latest ? [latest] : []
+    })
+    ordered.push(...shuffleArray([...remaining.values()]))
+    const scheduled = placement?.trackIds.flatMap(id => {
+      const track = tracksById.get(id)
+      return track ? [track] : []
+    })
+    shuffledQueueRef.current = scheduled?.length ? insertTracksAfter(ordered, scheduled, placement?.anchorId) : ordered
   }, [queue, isShuffled])
 
   useEffect(() => {
@@ -684,8 +757,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       return
     }
     const displayQueue = isShuffled ? shuffledQueueRef.current : queue
-    const index = displayQueue.findIndex(track => track.id === currentTrack.id)
-    currentIndexRef.current = index >= 0 ? index : 0
+    currentIndexRef.current = displayQueue.findIndex(track => track.id === currentTrack.id)
   }, [currentTrack?.id, isShuffled, queue])
 
   useEffect(() => {
@@ -756,12 +828,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Android 通知栏/锁屏控制命令（与 Electron 托盘命令同级）
     return onMediaCommand((command) => {
-      if (command === 'play' && !isPlaying) togglePlay()
-      if (command === 'pause' && isPlaying) togglePlay()
+      if (command === 'play') resume()
+      if (command === 'pause') pause()
       if (command === 'next') next()
       if (command === 'prev') prev()
     })
-  }, [isPlaying, next, prev, togglePlay])
+  }, [next, pause, prev, resume])
 
   useEffect(() => {
     return window.electronAPI?.onTrayPlayerCommand?.((command) => {
@@ -773,24 +845,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (!currentTrack || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey
+      if ((!currentTrack && !queue.length) || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey
         || event.code !== 'Space' || shouldIgnoreSpaceShortcut(event.target)) return
       event.preventDefault()
       if (!event.repeat) togglePlay()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [currentTrack, togglePlay])
+  }, [currentTrack, queue.length, togglePlay])
 
   useEffect(() => {
     if (!('mediaSession' in navigator)) return
 
-    setMediaSessionAction('play', () => {
-      if (!isPlaying) togglePlay()
-    })
-    setMediaSessionAction('pause', () => {
-      if (isPlaying) togglePlay()
-    })
+    setMediaSessionAction('play', resume)
+    setMediaSessionAction('pause', pause)
     setMediaSessionAction('stop', pause)
     setMediaSessionAction('nexttrack', next)
     setMediaSessionAction('previoustrack', prev)
@@ -819,7 +887,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       'seekforward',
       'seekto',
     ])
-  }, [handleSetProgress, isPlaying, next, pause, prev, togglePlay])
+  }, [handleSetProgress, next, pause, prev, resume])
 
   useEffect(() => {
     if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return
@@ -887,6 +955,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     moveInQueue,
     playNow,
     playNext,
+    playTracksNext,
     clearQueue,
     toggleLike,
     playAll,
@@ -896,7 +965,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     currentTrack, isPlaying, volume, isMuted, repeatMode, isShuffled, queue, loadingAudio,
     play, pause, togglePlay, next, prev, handleSetVolume, setIsMuted, setRepeatMode, setIsShuffled,
     addToQueue, addTracksToQueue, removeFromQueue, removeMultipleFromQueue, moveInQueue,
-    playNow, playNext, clearQueue, toggleLike, playAll, playFromQueue, showToast,
+    playNow, playNext, playTracksNext, clearQueue, toggleLike, playAll, playFromQueue, showToast,
   ])
 
   // 进度高频更新（timeupdate ~4Hz）独立成 context，仅 PlayerBar/NowPlaying 订阅

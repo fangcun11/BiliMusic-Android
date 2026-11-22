@@ -484,6 +484,77 @@ body {
   background: var(--color-primary-light);
 }
 
+.track-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.track-actions > button {
+  flex-shrink: 0;
+}
+
+.track-list-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.track-list-actions > button,
+.queue-save-playlist {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-foreground);
+  background: var(--color-card);
+  white-space: nowrap;
+  font: 700 12px/1 var(--font-body);
+  cursor: pointer;
+}
+
+.track-list-actions > button:first-child {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: white;
+}
+
+.track-list-actions > button:hover:not(:disabled), .queue-save-playlist:hover { filter: brightness(0.94); }
+.track-list-actions > button:disabled { opacity: 0.6; cursor: default; }
+.apple-search-results > .track-list-actions { margin-bottom: 12px; }
+
+.mobile-player-controls { gap: clamp(2px, 1.2vw, 8px); }
+.mobile-player-controls > button:not(:first-child) { flex-shrink: 0; }
+
+.play-queue-panel {
+  right: 24px;
+  bottom: 96px;
+  width: min(480px, calc(100vw - 48px));
+  max-height: 65dvh;
+}
+
+.play-queue-panel--mobile {
+  right: 8px;
+  left: 8px;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  width: auto;
+  max-height: 75dvh;
+}
+
+.play-queue-actions { padding: 8px 16px; border-bottom: 1px solid var(--queue-divider); }
+.play-queue-leading { width: 22px; display: grid; place-items: center; flex-shrink: 0; }
+.play-queue-row { gap: 10px; }
+.play-queue-panel--mobile .play-queue-leading { width: 16px; }
+.play-queue-panel--mobile .play-queue-row { gap: 6px; --queue-button-width: 28px; --queue-button-height: 36px; }
+.play-queue-panel--mobile .play-queue-row .track-actions { gap: 0; }
+.play-queue-panel--mobile .play-queue-row .track-action-button { width: 28px; height: 36px; }
+
 .add-playlist-backdrop {
   position: fixed;
   inset: 0;
@@ -520,13 +591,6 @@ body {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 13px;
-}
-
-.add-playlist-popover__head p {
-  color: #ff375f;
-  font-size: 12px;
-  font-weight: 850;
-  margin-bottom: 3px;
 }
 
 .add-playlist-popover__head h3 {
@@ -643,13 +707,6 @@ body {
 .add-playlist-list button>svg {
   color: #30d158;
   flex: 0 0 auto;
-}
-
-.add-playlist-empty {
-  padding: 22px 10px;
-  color: var(--color-muted);
-  text-align: center;
-  font-size: 13px;
 }
 
 /* ===== Typography Utilities ===== */
@@ -1091,6 +1148,7 @@ body {
 
 .apple-search-error {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 12px 14px;
@@ -1347,8 +1405,7 @@ body {
     linear-gradient(100deg, rgba(251, 114, 153, 0.16), rgba(61, 186, 232, 0.08));
 }
 
-.apple-user-back,
-.apple-user-play {
+.apple-user-back {
   position: relative;
   z-index: 1;
   border: 0;
@@ -1414,20 +1471,6 @@ body {
   font-size: var(--text-caption);
   font-weight: 650;
   margin-top: 4px;
-}
-
-.apple-user-play {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 18px;
-  border-radius: var(--radius-full);
-  color: var(--color-on-primary);
-  background: var(--color-primary);
-  font-size: 13px;
-  font-weight: 800;
-  box-shadow: 0 10px 24px rgba(251, 114, 153, 0.28);
 }
 
 .apple-search-empty,
@@ -1655,10 +1698,6 @@ body {
     padding: 18px;
   }
 
-  .apple-user-play {
-    width: 100%;
-    justify-content: center;
-  }
 }
 
 /* ===== Apple Music Inspired Now Playing ===== */
@@ -2200,26 +2239,6 @@ body {
   margin-inline: auto;
   padding: 0;
   gap: clamp(6px, 3vw, 18px);
-}
-
-.now-playing-repeat {
-  position: relative;
-  display: flex;
-}
-
-.now-playing-repeat span {
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  min-width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: #ff375f;
-  color: #fff;
-  font-size: 9px;
-  font-weight: 900;
-  line-height: 13px;
-  text-align: center;
 }
 
 .now-playing-volume {
@@ -3066,6 +3085,7 @@ body {
 .am-action {
   min-height: 40px;
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   justify-content: center;
   gap: 9px;
@@ -3115,6 +3135,7 @@ body {
 
 .am-section__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 0 3px;
@@ -3168,6 +3189,7 @@ body {
   color: var(--color-foreground);
   font-size: 24px;
   line-height: 1.2;
+  white-space: nowrap;
   font-weight: 850;
   letter-spacing: 0;
 }
@@ -3359,6 +3381,9 @@ body {
 .am-track-row__main,
 .am-track-row__duration,
 .am-track-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   position: relative;
   z-index: 1;
 }
@@ -3689,6 +3714,50 @@ body {
 }
 
 /* 折叠式设置分区（移动端默认收起） */
+.mobile-tabbar { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); min-height: 58px; }
+.mobile-tabbar[data-count="1"] > a { flex: 0 1 160px !important; margin-inline: auto; }
+.mobile-tabbar > a { display: flex; justify-content: center; min-height: 58px; }
+.mobile-tabbar > a > div { width: 100%; }
+.settings-tab-options { padding: 12px 16px; color: var(--color-foreground); }
+.settings-tab-options > p { margin-bottom: 8px; font-size: 12px; color: var(--color-muted-foreground); }
+.settings-tab-option { display: flex; justify-content: space-between; align-items: center; min-height: 48px; gap: 16px; border-bottom: 1px solid var(--color-border); cursor: pointer; }
+.settings-tab-option:last-child { border: 0; }
+.settings-tab-option span { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.settings-tab-option small { color: var(--color-muted-foreground); font-size: 11px; }
+.settings-tab-option input { width: 20px; height: 20px; accent-color: var(--color-primary); }
+.download-location { font-size: 12px; color: var(--color-muted-foreground); }
+.local-library-heading, .local-library-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.local-library-heading h1 { color: var(--color-foreground); font-size: 24px; font-weight: 750; }
+.local-library-heading p { color: var(--color-muted-foreground); font-size: 12px; margin-top: 4px; }
+.local-library-icon { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; border: 0; border-radius: 12px; color: var(--color-muted-foreground); background: var(--glass-bg); cursor: pointer; }
+.local-library-icon:hover { color: var(--color-primary); }
+.local-library-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--glass-bg); }
+.local-library-tabs button { border: 0; border-radius: 10px; padding: 9px 12px; color: var(--color-muted-foreground); background: transparent; font: inherit; font-size: 12px; cursor: pointer; }
+.local-library-tabs button[aria-selected="true"] { color: var(--color-primary); background: var(--color-card); }
+.local-library-toolbar { flex-wrap: wrap; }
+.local-library-list { border: 1px solid var(--color-border); border-radius: 18px; overflow: hidden; background: var(--glass-bg); }
+.local-library-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 220px) auto; gap: 16px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--color-border); }
+.local-library-row:last-child { border-bottom: 0; }
+.local-library-song { min-width: 0; display: flex; align-items: center; gap: 12px; background: transparent; color: var(--color-foreground); border: 0; text-align: left; font: inherit; cursor: pointer; }
+.local-library-song:disabled { cursor: default; }
+.local-library-cover { display: grid; place-items: center; width: 52px; height: 52px; flex-shrink: 0; border-radius: 10px; overflow: hidden; background: var(--color-border); color: var(--color-primary); position: relative; }
+.local-library-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.local-library-song-text { min-width: 0; }
+.local-library-song-text strong { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.local-library-song-text > span { display: block; color: var(--color-muted-foreground); font-size: 12px; margin-top: 3px; }
+.local-library-status { min-width: 0; color: var(--color-muted-foreground); font-size: 11px; }
+.local-library-status progress { width: 100%; height: 5px; accent-color: var(--color-primary); display: block; margin-top: 8px; }
+.local-library-status p { color: var(--color-destructive); margin-top: 5px; overflow-wrap: anywhere; }
+.local-library-actions { display: flex; align-items: center; gap: 3px; }
+@media (max-width: 720px) {
+  .local-library-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 12px; }
+  .local-library-song { grid-column: 1; grid-row: 1; }
+  .local-library-status { grid-column: 1; grid-row: 2; padding-left: 64px; }
+  .local-library-actions { grid-column: 2; grid-row: 1 / span 2; }
+  .local-library-toolbar { gap: 6px; }
+  .local-library-tabs button { padding-inline: 10px; }
+}
+
 .settings-group {
   border-radius: 18px;
   background: var(--glass-bg);
@@ -3738,14 +3807,14 @@ body {
 
 /* 桌面端还原为常开外观 */
 @media (min-width: 721px) {
-  .settings-group__head {
+  .settings-group:not(.settings-group--mobile) .settings-group__head {
     pointer-events: none;
     padding-bottom: 4px;
   }
-  .settings-group__chevron {
+  .settings-group:not(.settings-group--mobile) .settings-group__chevron {
     display: none;
   }
-  .settings-group .settings-panel {
+  .settings-group:not(.settings-group--mobile) .settings-panel {
     display: block !important;
     padding: 0 16px 16px;
   }
@@ -4211,13 +4280,14 @@ body {
 .playlist-editbar {
   min-height: 42px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin-top: -8px;
   padding: 0 3px;
 }
 
-.playlist-editbar>div {
+.playlist-editbar__count {
   flex: 1;
   min-width: 0;
 }
@@ -4249,9 +4319,15 @@ body {
   border: 1px solid var(--glass-border);
   font-size: 13px;
   font-weight: 750;
+  white-space: nowrap;
 }
 
-.playlist-editbar button:hover,
+.playlist-editbar button:disabled {
+  opacity: 0.62;
+  cursor: default;
+}
+
+.playlist-editbar button:hover:not(:disabled),
 .playlist-select-button:hover {
   color: var(--color-primary);
   transform: translateY(-1px);
@@ -4277,6 +4353,48 @@ body {
 
 .playlist-editbar__danger {
   color: var(--color-destructive) !important;
+}
+
+.playlist-editbar__operations {
+  display: flex;
+  align-items: center;
+  flex: 0 0 100%;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.playlist-editbar__more { position: relative; }
+
+.playlist-editbar__menu {
+  position: absolute;
+  z-index: 10;
+  inset: calc(100% + 6px) auto auto 0;
+  display: grid;
+  gap: 2px;
+  min-width: 154px;
+  padding: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-md);
+}
+
+.playlist-editbar .playlist-editbar__menu button {
+  justify-content: flex-start;
+  min-height: 38px;
+  border-color: transparent;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.playlist-editbar .playlist-editbar__menu button:hover { background: var(--glass-bg); }
+
+@media (max-width: 480px) {
+  .playlist-editbar.is-editing { gap: 6px; }
+  .playlist-editbar.is-editing button { gap: 4px; padding-inline: 8px; font-size: 12px; }
+  .playlist-editbar__operations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .playlist-editbar__more > button { width: 100%; }
+  .playlist-editbar__menu { right: 0; left: auto; }
 }
 
 .playlist-select-button {
@@ -4364,6 +4482,13 @@ body {
   .am-track-row__duration {
     display: none;
   }
+
+  .am-section__head h2 { font-size: 20px; }
+  .track-action-button { width: 28px; height: 36px; }
+  .track-actions { gap: 0; }
+  .am-track-row__actions, .apple-search-actions { opacity: 1; transform: none; }
+  .apple-user-hero > .track-list-actions { flex-basis: 100%; flex-wrap: wrap; }
+  .apple-user-hero > .track-list-actions > button { flex: 1; padding-inline: 8px; }
 
   .settings-row {
     align-items: flex-start;

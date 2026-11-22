@@ -1,5 +1,6 @@
 import type { AppSettings, Playlist, Tombstone, Track } from '@/types'
 import { readStoredItem, writeStoredItem } from '@/utils/persistentStorage'
+import { DEFAULT_MOBILE_TABS, normalizeMobileTabs } from '@/utils/mobileTabs'
 
 const RECENT_KEY = 'bilimusic_recent'
 const FAVORITES_KEY = 'bilimusic_favorites'
@@ -33,10 +34,11 @@ export function addSearchHistory(keyword: string): string[] {
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
+  mobileTabs: [...DEFAULT_MOBILE_TABS],
   sidebarState: 'auto',
   playQuality: '高品质',
   downloadQuality: '高品质',
-  downloadDir: 'D:\\Music\\biliMusic',
+  downloadDir: '',
   autoPlay: true,
   showLyrics: true,
 }
@@ -75,7 +77,19 @@ export function saveFavoriteTracks(tracks: Track[]) {
   try {
     localStorage.setItem(FAVORITES_KEY, JSON.stringify(tracks))
     window.dispatchEvent(new CustomEvent(FAVORITES_CHANGED_EVENT))
-  } catch { /* ignore */ }
+    return true
+  } catch { return false }
+}
+
+export function addFavoriteTracks(tracks: Track[]): number {
+  const favorites = loadFavoriteTracks()
+  const likedAt = new Date().toISOString()
+  const added = collectNewTracks(tracks, favorites).map(track => ({ ...track, isLiked: true, likedAt }))
+  if (!added.length) return 0
+  const addedIds = new Set(added.map(track => track.id))
+  if (!saveFavoriteTracks([...added, ...favorites])) throw Error('保存喜欢列表失败，请重试')
+  saveFavoriteTombstones(loadFavoriteTombstones().filter(item => !addedIds.has(item.id)))
+  return added.length
 }
 
 export function toggleFavoriteTrack(track: Track): Track[] {
@@ -161,23 +175,34 @@ export function savePlaylists(playlists: Playlist[]) {
   try {
     localStorage.setItem(PLAYLISTS_KEY, JSON.stringify(playlists))
     notifyPlaylistsChanged()
+    return true
   } catch {
-    // ignore
+    return false
   }
 }
 
-export function createPlaylist(input: { name: string; description?: string; coverUrl?: string }): Playlist {
+function collectNewTracks(tracks: Track[], existing: Track[] = []): Track[] {
+  const seen = new Set(existing.map(track => track.id))
+  return tracks.filter(track => {
+    if (seen.has(track.id)) return false
+    seen.add(track.id)
+    return true
+  })
+}
+
+export function createPlaylist(input: { name: string; description?: string; coverUrl?: string; tracks?: Track[] }): Playlist {
   const now = new Date().toISOString()
+  const tracks = collectNewTracks(input.tracks ?? [])
   const playlist: Playlist = {
     id: createId(),
     name: input.name.trim(),
     description: input.description?.trim() || '',
-    coverUrl: input.coverUrl?.trim() || '',
-    tracks: [],
+    coverUrl: input.coverUrl?.trim() || tracks[0]?.coverUrl || '',
+    tracks,
     createdAt: now,
     updatedAt: now,
   }
-  savePlaylists([playlist, ...loadPlaylists()])
+  if (!savePlaylists([playlist, ...loadPlaylists()]) && input.tracks) throw Error('保存歌单失败，请重试')
   return playlist
 }
 
@@ -195,29 +220,29 @@ export function deletePlaylist(id: string): void {
   savePlaylists(loadPlaylists().filter(p => p.id !== id))
 }
 
-export function addTrackToPlaylist(playlistId: string, track: Track): Playlist | null {
+export function addTracksToPlaylist(playlistId: string, tracks: Track[]): number {
   const playlists = loadPlaylists()
-  let updatedPlaylist: Playlist | null = null
-  const updated = playlists.map((playlist) => {
-    if (playlist.id !== playlistId) return playlist
-    const exists = playlist.tracks.some(t => t.id === track.id)
-    updatedPlaylist = {
-      ...playlist,
-      coverUrl: playlist.coverUrl || track.coverUrl,
-      tracks: exists ? playlist.tracks : [...playlist.tracks, track],
-      updatedAt: new Date().toISOString(),
-    }
-    return updatedPlaylist
-  })
-  if (updatedPlaylist) savePlaylists(updated)
-  return updatedPlaylist
+  const playlist = playlists.find(item => item.id === playlistId)
+  if (!playlist) throw Error('该歌单已不存在，请选择其他歌单')
+  const added = collectNewTracks(tracks, playlist.tracks)
+  if (!added.length) return 0
+
+  const updated: Playlist = {
+    ...playlist,
+    coverUrl: playlist.coverUrl || added[0].coverUrl,
+    tracks: [...playlist.tracks, ...added],
+    updatedAt: new Date().toISOString(),
+  }
+  if (!savePlaylists(playlists.map(item => item.id === playlistId ? updated : item))) throw Error('保存歌单失败，请重试')
+  return added.length
 }
 
 export function loadAppSettings(): AppSettings {
   try {
     const raw = readStoredItem(SETTINGS_KEY)
     if (!raw) return DEFAULT_APP_SETTINGS
-    return { ...DEFAULT_APP_SETTINGS, ...JSON.parse(raw) }
+    const parsed = JSON.parse(raw)
+    return { ...DEFAULT_APP_SETTINGS, ...parsed, mobileTabs: normalizeMobileTabs(parsed.mobileTabs) }
   } catch {
     return DEFAULT_APP_SETTINGS
   }
@@ -234,6 +259,7 @@ export function saveAppSettings(settings: AppSettings) {
 
 export function updateAppSettings(patch: Partial<AppSettings>): AppSettings {
   const next = { ...loadAppSettings(), ...patch }
+  next.mobileTabs = normalizeMobileTabs(next.mobileTabs)
   saveAppSettings(next)
   return next
 }

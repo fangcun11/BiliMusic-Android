@@ -160,6 +160,7 @@ export function TrackListRow({
   onPlay,
   leading,
   extra,
+  hideActions,
 }: {
   track: Track
   index?: number
@@ -168,6 +169,7 @@ export function TrackListRow({
   onPlay: () => void
   leading?: React.ReactNode
   extra?: React.ReactNode
+  hideActions?: boolean
 }) {
   return (
     <motion.div
@@ -192,9 +194,10 @@ export function TrackListRow({
         <p>{track.artist}</p>
       </div>
       <span className="am-track-row__duration">{formatDuration(track.duration)}</span>
-      <div className="am-track-row__actions">
-        {extra || <TrackActions track={track} size={15} />}
-      </div>
+      {!hideActions && <div className="am-track-row__actions">
+        <TrackActions track={track} size={15} />
+        {extra}
+      </div>}
     </motion.div>
   )
 }

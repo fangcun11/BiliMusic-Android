@@ -40,6 +40,8 @@ export default function PlaylistDialog({
     >
       <motion.div
         className="playlist-dialog"
+        role="dialog"
+        aria-label={isEdit ? '编辑歌单' : '新建歌单'}
         initial={{ opacity: 0, y: 18, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 18, scale: 0.97 }}
@@ -61,7 +63,7 @@ export default function PlaylistDialog({
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') submit() }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) submit() }}
             placeholder="例如：深夜循环"
             autoFocus
           />

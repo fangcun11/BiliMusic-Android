@@ -1,8 +1,9 @@
+import { usePlaybackMode } from '@/hooks/usePlaybackMode'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import {
-  ChevronDown, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, ArrowRight,
+  ChevronDown, Play, Pause, SkipBack, SkipForward,
   Heart, Volume2, VolumeX, Search, Music, Loader2, X, MessageCircle, ExternalLink, ThumbsUp, RefreshCw,
   Maximize2, Minimize2,
 } from 'lucide-react'
@@ -12,6 +13,7 @@ import { useAppSettings } from '@/hooks/useAppSettings'
 import { useLyrics } from '@/hooks/useLyrics'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
 import PlayerSlider from '@/components/PlayerSlider'
+import DownloadButton from '@/components/DownloadButton'
 import LyricsView from '@/components/LyricsView'
 import type { LyricCandidate } from '@/services/lyrics'
 import { getVideoComments, type VideoComment } from '@/services/api'
@@ -97,35 +99,7 @@ export default function NowPlaying() {
   const [lyricsMode, setLyricsMode] = useState(false)
   const mobile = isMobilePlatform()
 
-  // ===== 移动端播放模式：随机+循环合并按钮 =====
-  // 循环：顺序 → 随机 → 列表循环 → 单曲循环 → 顺序，切换时 toast 提示
-  const cyclePlayMode = () => {
-    let message: string
-    if (!player.isShuffled && player.repeatMode === 'none') {
-      player.setIsShuffled(true)
-      message = '随机播放'
-    } else if (player.isShuffled) {
-      player.setIsShuffled(false)
-      player.setRepeatMode('all')
-      message = '列表循环'
-    } else if (player.repeatMode === 'all') {
-      player.setRepeatMode('one')
-      message = '单曲循环'
-    } else {
-      player.setRepeatMode('none')
-      message = '顺序播放'
-    }
-    player.showToast(message)
-  }
-
-  const closeToTray = () => {
-    if (window.electronAPI?.close) {
-      window.electronAPI.close()
-    } else {
-      // WebView 无托盘可退：与左上角一致，收起播放页
-      close()
-    }
-  }
+  const mode = usePlaybackMode()
 
   const openArtistSpace = () => {
     if (!track?.artist.trim()) return
@@ -265,6 +239,7 @@ export default function NowPlaying() {
               </motion.button>
             )}
             <div className="now-playing-top__actions" style={noDrag}>
+              <DownloadButton track={track} size={18} className="now-playing-close" />
               <motion.button
                 type="button"
                 className="now-playing-close"
@@ -290,7 +265,7 @@ export default function NowPlaying() {
               <motion.button
                 type="button"
                 className="now-playing-close"
-                onClick={closeToTray}
+                onClick={close}
                 title="关闭播放页"
                 whileHover={{ y: 1, backgroundColor: 'rgba(255,255,255,0.18)' }}
                 whileTap={{ scale: 0.92 }}
@@ -368,16 +343,9 @@ export default function NowPlaying() {
                     </motion.button>
                   )}
                   {!mobile && (
-                    <motion.button
-                      type="button"
-                      className={`now-playing-heart now-playing-ui ${track.isLiked ? 'is-liked' : ''}`}
-                      onClick={() => player.toggleLike(track.id)}
-                      whileHover={{ scale: 1.08 }}
-                      whileTap={{ scale: 0.88 }}
-                      title="喜欢"
-                    >
-                      <Heart size={22} fill={track.isLiked ? 'currentColor' : 'none'} />
-                    </motion.button>
+                    <RoundIcon active={commentsOpen} onClick={toggleComments} title="查看评论">
+                      <MessageCircle size={22} />
+                    </RoundIcon>
                   )}
                 </div>
               </div>
@@ -424,87 +392,35 @@ export default function NowPlaying() {
                   </div>
                 )}
                 <div className="now-playing-control-cluster">
-                  {mobile ? (
-                    // 移动端 5 键：模式 / 上一首 / 播放(居中) / 下一首 / 喜欢
-                    // 模式按钮四态：顺序→随机→列表循环→单曲循环，图标独立
-                    <>
-                      <RoundIcon
-                        active={player.isShuffled || player.repeatMode !== 'none'}
-                        onClick={cyclePlayMode}
-                        title="播放模式"
-                      >
-                        {player.isShuffled ? <Shuffle size={20} />
-                          : player.repeatMode === 'one' ? <Repeat1 size={20} />
-                          : player.repeatMode === 'all' ? <Repeat size={20} />
-                          : <ArrowRight size={20} />}
-                      </RoundIcon>
-                      <RoundIcon onClick={player.prev} title="上一首">
-                        <SkipBack size={27} />
-                      </RoundIcon>
-                      <motion.button
-                        type="button"
-                        className="now-playing-play"
-                        onClick={player.togglePlay}
-                        disabled={player.loadingAudio}
-                        whileHover={{ scale: player.loadingAudio ? 1 : 1.045 }}
-                        whileTap={{ scale: player.loadingAudio ? 1 : 0.94 }}
-                      >
-                        {player.loadingAudio
-                          ? <Loader2 size={27} className="spin" />
-                          : player.isPlaying ? <Pause size={30} fill="currentColor" /> : <Play size={30} fill="currentColor" style={{ marginLeft: 3 }} />}
-                      </motion.button>
-                      <RoundIcon onClick={player.next} title="下一首">
-                        <SkipForward size={27} />
-                      </RoundIcon>
-                      <RoundIcon
-                        active={Boolean(track.isLiked)}
-                        onClick={() => player.toggleLike(track.id)}
-                        title={track.isLiked ? '取消喜欢' : '喜欢'}
-                      >
-                        <Heart size={20} fill={track.isLiked ? 'currentColor' : 'none'} />
-                      </RoundIcon>
-                    </>
-                  ) : (
-                    <>
-                      <RoundIcon active={player.isShuffled} onClick={() => player.setIsShuffled(!player.isShuffled)} title="随机播放">
-                        <Shuffle size={20} />
-                      </RoundIcon>
-                      <RoundIcon onClick={player.prev} title="上一首">
-                        <SkipBack size={27} />
-                      </RoundIcon>
-                      <motion.button
-                        type="button"
-                        className="now-playing-play"
-                        onClick={player.togglePlay}
-                        disabled={player.loadingAudio}
-                        whileHover={{ scale: player.loadingAudio ? 1 : 1.045 }}
-                        whileTap={{ scale: player.loadingAudio ? 1 : 0.94 }}
-                      >
-                        {player.loadingAudio
-                          ? <Loader2 size={27} className="spin" />
-                          : player.isPlaying ? <Pause size={30} fill="currentColor" /> : <Play size={30} fill="currentColor" style={{ marginLeft: 3 }} />}
-                      </motion.button>
-                      <RoundIcon onClick={player.next} title="下一首">
-                        <SkipForward size={27} />
-                      </RoundIcon>
-                      <RoundIcon
-                        active={player.repeatMode !== 'none'}
-                        onClick={() => {
-                          const modes = ['none', 'all', 'one'] as const
-                          player.setRepeatMode(modes[(modes.indexOf(player.repeatMode) + 1) % 3])
-                        }}
-                        title="循环模式"
-                      >
-                        <span className="now-playing-repeat">
-                          <Repeat size={20} />
-                          {player.repeatMode === 'one' && <span>1</span>}
-                        </span>
-                      </RoundIcon>
-                      <RoundIcon active={commentsOpen} onClick={toggleComments} title="查看评论">
-                        <MessageCircle size={20} />
-                      </RoundIcon>
-                    </>
-                  )}
+                  <RoundIcon active={mode.active} onClick={mode.cycle} title={mode.label}>
+                    <mode.Icon size={20} />
+                  </RoundIcon>
+                  <RoundIcon onClick={player.prev} title="上一首">
+                    <SkipBack size={27} />
+                  </RoundIcon>
+                  <motion.button
+                    type="button"
+                    className="now-playing-play"
+                    aria-label={player.isPlaying ? '暂停' : '播放'}
+                    onClick={player.togglePlay}
+                    disabled={player.loadingAudio}
+                    whileHover={{ scale: player.loadingAudio ? 1 : 1.045 }}
+                    whileTap={{ scale: player.loadingAudio ? 1 : 0.94 }}
+                  >
+                    {player.loadingAudio
+                      ? <Loader2 size={27} className="spin" />
+                      : player.isPlaying ? <Pause size={30} fill="currentColor" /> : <Play size={30} fill="currentColor" style={{ marginLeft: 3 }} />}
+                  </motion.button>
+                  <RoundIcon onClick={player.next} title="下一首">
+                    <SkipForward size={27} />
+                  </RoundIcon>
+                  <RoundIcon
+                    active={Boolean(track.isLiked)}
+                    onClick={() => player.toggleLike(track.id)}
+                    title={track.isLiked ? '取消喜欢' : '喜欢'}
+                  >
+                    <Heart size={20} fill={track.isLiked ? 'currentColor' : 'none'} />
+                  </RoundIcon>
                 </div>
               </div>
             </motion.section>
@@ -767,6 +683,7 @@ function RoundIcon({ children, active, onClick, title }: { children: ReactNode; 
       className={`now-playing-round ${active ? 'is-active' : ''}`}
       onClick={onClick}
       title={title}
+      aria-label={title}
       whileHover={{ scale: 1.08, y: -1 }}
       whileTap={{ scale: 0.9 }}
     >

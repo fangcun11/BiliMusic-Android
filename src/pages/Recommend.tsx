@@ -1,11 +1,11 @@
+import TrackListActions from '@/components/TrackListActions'
 import { useEffect, useState, useCallback } from 'react'
-import { Flame, Loader2, Play, RefreshCw, Sparkles } from 'lucide-react'
+import { Flame, Loader2, RefreshCw, Sparkles } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { getMusicCenterRank, getNewSongs, type MusicSong } from '@/services/api'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
 import type { Track } from '@/types'
 import {
-  ActionButton,
   EmptyLibrary,
   FeaturedGrid,
   FeaturedTrackCard,
@@ -69,11 +69,6 @@ export default function Recommend() {
     player.playNow(songToTrack(song))
   }, [player])
 
-  const handlePlayAll = useCallback((songs: MusicSong[]) => {
-    if (songs.length === 0) return
-    player.playAll(songs.slice(0, 30).map(songToTrack))
-  }, [player])
-
   const heroSong = rankSongs[0] || newSongs[0]
   const featured = newSongs.slice(0, 3)
   const rankList = rankSongs.slice(0, 18)
@@ -88,12 +83,6 @@ export default function Recommend() {
           subtitle="来自 B站音乐中心的热歌与新歌，用更接近 Apple Music 的方式呈现。"
           image={heroSong?.coverUrl}
           tone="red"
-          action={(
-            <ActionButton onClick={() => handlePlayAll(rankSongs.length ? rankSongs : newSongs)} disabled={loading || (!rankSongs.length && !newSongs.length)}>
-              <Play size={17} fill="currentColor" />
-              播放推荐
-            </ActionButton>
-          )}
         />
       )}
 
@@ -105,12 +94,7 @@ export default function Recommend() {
         <MusicSection
           title="热歌榜"
           icon={<Flame size={22} />}
-          action={(
-            <ActionButton onClick={() => handlePlayAll(rankSongs)} disabled={loading || !rankSongs.length}>
-              <Play size={15} fill="currentColor" />
-              播放推荐
-            </ActionButton>
-          )}
+          action={<TrackListActions tracks={rankList.map(songToTrack)} />}
         >
           <TrackList>
             {rankList.map((song, index) => {
@@ -130,7 +114,7 @@ export default function Recommend() {
         </MusicSection>
       ) : (
         <>
-          <MusicSection title="新歌速递" icon={<Sparkles size={22} />}>
+          <MusicSection title="新歌速递" icon={<Sparkles size={22} />} action={<TrackListActions tracks={featured.map(songToTrack)} />}>
             <FeaturedGrid>
               {featured.map((song, index) => {
                 const track = songToTrack(song)
@@ -147,7 +131,7 @@ export default function Recommend() {
             </FeaturedGrid>
           </MusicSection>
 
-          <MusicSection title="热歌榜" icon={<Flame size={22} />}>
+          <MusicSection title="热歌榜" icon={<Flame size={22} />} action={<TrackListActions tracks={rankList.map(songToTrack)} />}>
             <TrackList>
               {rankList.map((song, index) => {
                 const track = songToTrack(song)

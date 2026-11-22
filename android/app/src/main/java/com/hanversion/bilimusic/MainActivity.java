@@ -28,6 +28,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(MediaBridgePlugin.class);
         registerPlugin(WebdavPlugin.class);
+        registerPlugin(DownloadsPlugin.class);
         super.onCreate(savedInstanceState);
     }
 
@@ -58,6 +59,13 @@ public class MainActivity extends BridgeActivity {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             String url = request.getUrl().toString();
+            if ("localhost".equals(request.getUrl().getHost()) && request.getUrl().getPath().startsWith("/__downloads/")) {
+                String range = null;
+                for (Map.Entry<String, String> header : request.getRequestHeaders().entrySet()) {
+                    if ("Range".equalsIgnoreCase(header.getKey())) range = header.getValue();
+                }
+                return DownloadsPlugin.openLocal(view.getContext(), request.getUrl().getLastPathSegment(), range);
+            }
             if (isBiliUrl(url)) {
                 try {
                     return proxyRequest(request, url);

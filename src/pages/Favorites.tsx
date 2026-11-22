@@ -1,11 +1,10 @@
+import TrackListActions from '@/components/TrackListActions'
 import { useState, useCallback, useEffect } from 'react'
-import { Heart, Play, X } from 'lucide-react'
+import { Heart, X } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
-import AddToPlaylistButton from '@/components/AddToPlaylistButton'
 import { loadFavoriteTracks, removeFavoriteTrack, FAVORITES_CHANGED_EVENT } from '@/utils/storage'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
 import {
-  ActionButton,
   EmptyLibrary,
   MusicHero,
   MusicPageShell,
@@ -31,17 +30,8 @@ export default function Favorites() {
     setTracks(removeFavoriteTrack(trackId)) // 记墓碑，确保同步不复活
   }, [])
 
-  const handlePlayAll = useCallback(() => {
-    if (tracks.length > 0) player.playAll(tracks)
-  }, [tracks, player])
-
   const heroImage = tracks[0]?.coverUrl
-  const heroActions = tracks.length > 0 && (
-    <ActionButton onClick={handlePlayAll}>
-      <Play size={17} fill="currentColor" />
-      播放全部
-    </ActionButton>
-  )
+  const heroActions = <TrackListActions tracks={tracks} />
 
   return (
     <MusicPageShell>
@@ -71,7 +61,6 @@ export default function Favorites() {
                 onPlay={() => player.playNow(track)}
                 extra={(
                   <div className="am-extra-actions">
-                    <AddToPlaylistButton track={track} size={15} />
                     <button className="am-icon-danger" onClick={(e) => { e.stopPropagation(); handleRemove(track.id) }} title="取消收藏">
                       <X size={16} />
                     </button>

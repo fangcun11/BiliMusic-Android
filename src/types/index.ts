@@ -35,6 +35,7 @@ export type RepeatMode = 'none' | 'one' | 'all'
 export type SidebarState = 'expanded' | 'collapsed' | 'auto'
 
 export interface AppSettings {
+  mobileTabs: import('@/utils/mobileTabs').MobileTabId[]
   sidebarState: SidebarState
   playQuality: '标准' | '高品质' | '无损'
   downloadQuality: '标准' | '高品质' | '无损'

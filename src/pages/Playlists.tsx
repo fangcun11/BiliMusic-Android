@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import TrackListActions from '@/components/TrackListActions'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
-import { CheckSquare, ListMusic, Music, Pencil, Play, Plus, Square, Trash2, X } from 'lucide-react'
+import { CheckSquare, Download, Ellipsis, FolderPlus, Heart, ListMusic, ListPlus, Loader2, Music, Pencil, Play, Plus, SkipForward, Square, Trash2, X } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
-import AddToPlaylistButton from '@/components/AddToPlaylistButton'
+import { useAddToPlaylist } from '@/contexts/AddToPlaylistContext'
 import PlaylistDialog from '@/components/PlaylistDialog'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
+import { canDownload, startDownload } from '@/services/downloads'
 import {
   EmptyLibrary,
   MusicHero,
@@ -15,6 +17,7 @@ import {
   TrackListRow,
 } from '@/components/AppleMusicPage'
 import {
+  addFavoriteTracks,
   createPlaylist,
   deletePlaylist,
   getPlaylist,
@@ -27,7 +30,7 @@ import type { Playlist } from '@/types'
 
 export default function Playlists() {
   const { playlistId } = useParams()
-  return playlistId ? <PlaylistDetail playlistId={playlistId} /> : <PlaylistOverview />
+  return playlistId ? <PlaylistDetail key={playlistId} playlistId={playlistId} /> : <PlaylistOverview />
 }
 
 function PlaylistOverview() {
@@ -124,7 +127,12 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
   const [editing, setEditing] = useState(false)
   const [metaEditing, setMetaEditing] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [downloadProgress, setDownloadProgress] = useState<{ processed: number; total: number } | null>(null)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const moreRef = useRef<HTMLDivElement>(null)
+  const moreButtonRef = useRef<HTMLButtonElement>(null)
   const player = usePlayer()
+  const { openAddTracksToPlaylist } = useAddToPlaylist()
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -138,7 +146,26 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
     }
   }, [playlistId])
 
+  useEffect(() => {
+    if (!moreOpen) return
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !moreRef.current?.contains(event.target)) setMoreOpen(false)
+    }
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setMoreOpen(false)
+      moreButtonRef.current?.focus()
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('keydown', dismissOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('keydown', dismissOnEscape)
+    }
+  }, [moreOpen])
+
   const tracks = playlist?.tracks || []
+  const selectedTracks = [...new Map(tracks.filter(track => selectedIds.has(track.id)).map(track => [track.id, track])).values()]
   const heroImage = playlist?.coverUrl || tracks[0]?.coverUrl
   const mobile = isMobilePlatform()
   const updatedText = useMemo(() => {
@@ -167,11 +194,56 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
   }
 
   const removeSelected = () => {
-    if (selectedIds.size === 0) return
-    const updated = removeTracksFromPlaylist(playlist.id, [...selectedIds])
+    if (!selectedTracks.length) return
+    const updated = removeTracksFromPlaylist(playlist.id, selectedTracks.map(track => track.id))
     setPlaylist(updated)
+    finishEditing()
+  }
+
+  const finishEditing = () => {
+    setMoreOpen(false)
     setSelectedIds(new Set())
     setEditing(false)
+  }
+
+  const likeSelected = () => {
+    try {
+      const count = addFavoriteTracks(selectedTracks)
+      player.showToast(count ? `已将 ${count} 首加入我喜欢` : '选中的歌曲已全部喜欢')
+    } catch (error) {
+      player.showToast(error instanceof Error ? error.message : '保存喜欢列表失败，请重试')
+    }
+  }
+
+  const runMoreAction = (action: () => void) => {
+    setMoreOpen(false)
+    moreButtonRef.current?.focus()
+    action()
+  }
+
+  const downloadSelected = async () => {
+    const batch = selectedTracks
+    if (!batch.length || downloadProgress || !canDownload()) return
+    let queued = 0
+    let failed = 0
+    setDownloadProgress({ processed: 0, total: batch.length })
+    try {
+      for (const [index, track] of batch.entries()) {
+        try {
+          if (await startDownload(track)) queued++
+        } catch {
+          failed++
+        }
+        setDownloadProgress({ processed: index + 1, total: batch.length })
+      }
+      const skipped = batch.length - queued - failed
+      const result = [`已加入下载 ${queued} 首`]
+      if (skipped) result.push(`跳过 ${skipped} 首`)
+      if (failed) result.push(`${failed} 首未能加入`)
+      player.showToast(result.join('，'))
+    } finally {
+      setDownloadProgress(null)
+    }
   }
 
   const removeOne = (trackId: string) => {
@@ -193,24 +265,17 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
     })
   }
 
-  const allSelected = tracks.length > 0 && selectedIds.size === tracks.length
+  const allSelected = tracks.length > 0 && tracks.every(track => selectedIds.has(track.id))
   const toggleAll = () => {
     setSelectedIds(allSelected ? new Set() : new Set(tracks.map(track => track.id)))
   }
 
   const toggleEditing = () => {
-    setEditing(prev => {
-      if (prev) setSelectedIds(new Set())
-      return !prev
-    })
+    if (editing) finishEditing()
+    else setEditing(true)
   }
 
-  const playAllAction = tracks.length > 0 && (
-    <button className="am-action am-action--primary" onClick={() => player.playAll(tracks)}>
-      <Play size={15} fill="currentColor" />
-      播放全部
-    </button>
-  )
+  const playAllAction = <TrackListActions tracks={tracks} />
 
   return (
     <MusicPageShell>
@@ -254,8 +319,8 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
       ) : (
         <MusicSection title="歌曲" icon={<Music size={22} />} action={mobile ? playAllAction : undefined}>
           <div className={`playlist-editbar ${editing ? 'is-editing' : ''}`}>
-            <div>
-              <span>{editing ? `已选择 ${selectedIds.size} 首` : `${tracks.length} 首歌曲`}</span>
+            <div className="playlist-editbar__count">
+              <span>{editing ? `已选择 ${selectedTracks.length} 首` : `${tracks.length} 首歌曲`}</span>
             </div>
             {editing && (
               <button type="button" onClick={toggleAll}>
@@ -263,15 +328,49 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
                 {allSelected ? '取消全选' : '全选'}
               </button>
             )}
-            {editing && selectedIds.size > 0 && (
-              <button type="button" className="playlist-editbar__danger" onClick={removeSelected}>
-                <Trash2 size={16} />
-                移出歌单
-              </button>
-            )}
             <button type="button" className="playlist-editbar__primary" onClick={toggleEditing}>
               {editing ? '完成' : '选择'}
             </button>
+            {editing && (selectedTracks.length > 0 || downloadProgress) && (
+              <div className="playlist-editbar__operations" role="group" aria-label="选中歌曲的操作">
+                <button type="button" onClick={downloadSelected} disabled={!selectedTracks.length || Boolean(downloadProgress) || !canDownload()}
+                  title={canDownload() ? '下载选中的歌曲' : '请在 Android 或 Windows 客户端中下载'}>
+                  {downloadProgress ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
+                  {downloadProgress ? `准备下载 ${downloadProgress.processed}/${downloadProgress.total}` : '下载'}
+                </button>
+                <button type="button" disabled={!selectedTracks.length} onClick={() => openAddTracksToPlaylist(selectedTracks, `${playlist.name}精选`, '添加到歌单')}>
+                  <FolderPlus size={16} />添加到歌单
+                </button>
+                <button type="button" disabled={!selectedTracks.length} onClick={() => player.addTracksToQueue(selectedTracks)}>
+                  <ListPlus size={16} />加入播放队列
+                </button>
+                <div className="playlist-editbar__more" ref={moreRef}>
+                  <button type="button" ref={moreButtonRef} aria-expanded={moreOpen} disabled={!selectedTracks.length}
+                    onClick={() => setMoreOpen(open => !open)}>
+                    <Ellipsis size={16} />更多
+                  </button>
+                  {moreOpen && selectedTracks.length > 0 && (
+                    <div className="playlist-editbar__menu" role="group" aria-label="更多多选操作">
+                      <button type="button" onClick={() => runMoreAction(() => player.playTracksNext(selectedTracks))}>
+                        <SkipForward size={16} />接下来播放
+                      </button>
+                      <button type="button" title="用选中的歌曲替换队列并开始播放" onClick={() => runMoreAction(() => {
+                        player.playAll(selectedTracks)
+                        finishEditing()
+                      })}>
+                        <Play size={16} />播放选中
+                      </button>
+                      <button type="button" onClick={() => runMoreAction(likeSelected)}>
+                        <Heart size={16} />批量喜欢
+                      </button>
+                      <button type="button" className="playlist-editbar__danger" onClick={() => runMoreAction(removeSelected)}>
+                        <Trash2 size={16} />移出歌单
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
           <TrackList>
             {tracks.map((track, index) => (
@@ -292,15 +391,11 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
                     {selectedIds.has(track.id) ? <CheckSquare size={17} /> : <Square size={17} />}
                   </button>
                 ) : undefined}
-                extra={(
-                  <div className="am-extra-actions">
-                    <AddToPlaylistButton track={track} size={15} />
-                    {!editing && (
-                      <button className="am-icon-danger" onClick={(e) => { e.stopPropagation(); removeOne(track.id) }} title="移出歌单">
-                        <X size={16} />
-                      </button>
-                    )}
-                  </div>
+                hideActions={editing}
+                extra={!editing && (
+                  <button className="am-icon-danger" onClick={(e) => { e.stopPropagation(); removeOne(track.id) }} title="移出歌单">
+                    <X size={16} />
+                  </button>
                 )}
               />
             ))}

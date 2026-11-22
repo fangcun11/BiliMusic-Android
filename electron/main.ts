@@ -6,6 +6,7 @@ import { registerBiliApiHandlers } from './biliApi'
 import { registerLyricsApiHandlers } from './lyricsApi'
 import { initUpdates, getActiveRendererRoot } from './updater'
 import { registerWebdavHandlers } from './webdav'
+import { registerDownloadHandlers, localDownloadResponse } from './downloads'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -15,7 +16,7 @@ const isHarmonyOS = (process.platform as string) === 'openharmony'
 // Chromium 的 CORS 策略拦截（file:// 为不透明源）导致页面空白。自定义标准安全协议
 // 提供合法 origin，模块脚本与相对资源即可正常加载。须在 app ready 之前注册。
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ])
 
 // Chrome MCP 远程调试（开发时使用）
@@ -620,9 +621,10 @@ ipcMain.handle('shell:open-external', (_event, url: string) => {
 
 app.whenReady().then(() => {
   // 生产环境注册 app:// 协议，映射到打包后的 dist 目录（asar 内 file:// 读取透明支持）
-  if (!process.env.VITE_DEV_SERVER_URL) {
+  {
     protocol.handle('app', async (request) => {
       const { pathname } = new URL(request.url)
+      if (pathname.startsWith('/__downloads/')) return localDownloadResponse(request)
       // 渲染层根目录可能是包内 dist 或已生效的 OTA asar（net.fetch 透明读 asar 内部）
       const filePath = path.join(getActiveRendererRoot(), decodeURIComponent(pathname))
       try {
@@ -638,6 +640,7 @@ app.whenReady().then(() => {
   registerBiliApiHandlers()
   registerLyricsApiHandlers()
   registerWebdavHandlers()
+  registerDownloadHandlers()
   // 更新模块须在创建窗口前初始化：bootReconcile 先定下生效的渲染层根目录，供 app:// 加载
   initUpdates({
     window: () => mainWindow,

@@ -14,6 +14,15 @@
 - 增加 Android 后台播放服务及系统媒体控制，支持通知栏、锁屏播放卡片、进度与上一首/下一首操作。
 - 修复锁屏卡片海报加载：异步获取封面、缓存图片，处理 Bilibili 图片请求头及旧请求覆盖问题。
 - 修复设置页深色模式标题仍为黑色的问题，分区标题、箭头与边框统一跟随主题颜色。
+- 设置里可自定义 Android 底部栏，7 个入口按需显示，设置始终保留。底栏支持打开播放队列。
+
+### 下载、歌单与播放队列
+
+- 双端支持从歌曲列表和播放详情下载音频，在本地列表查看任务、重试或删除。下载完成后可离线播放，支持合集分 P 跳转。Android 保存到 `Music/BiliMusic/`，Windows 可在设置中选择下载目录。
+- 歌曲列表可单首入队，或将当前已加载的歌曲全部追加到队尾。“播放全部”会用该列表替换播放队列并立即播放。
+- UP 主投稿列表和播放队列可保存到已有歌单，也可当场新建。UP 主投稿会读取剩余分页，解析失败时保留原歌单。
+- 歌单多选支持下载、添加到歌单、加入播放队列、接下来播放、播放选中、批量喜欢及移出歌单。插播按歌单顺序安排，支持随机模式。
+- 统一桌面播放模式与喜欢按钮，并为播放队列歌曲增加喜欢和下载。桌面播放详情右上角的 X 收起详情页。
 
 ### 搜索与桌面键盘操作
 
@@ -30,6 +39,7 @@
 - 播放到单个分 P 末尾时继续下一 P，并按合集总进度恢复播放位置；Android 与桌面端共用此逻辑。
 - 修复 Android WebView 对音频 Range 响应重复跳过字节的问题，保留服务器的 206 状态及范围头，解决拖动后停住或加载失败的问题。
 - 为进度定位、原生范围流和播放场景补充回归测试与验证记录。
+- 修复播完后点击同一首无法重播、合集只重播末 P，以及系统媒体控制在连续播放和暂停时可能漏掉暂停的问题。
 
 ### Android WebDAV 与坚果云同步
 
@@ -40,12 +50,12 @@
 
 ## 下载与安装
 
-当前版本：[v1.0.7](https://github.com/Van-Echo/BiliMusic-Android/releases/tag/v1.0.7)。本项目 Release 提供以下两个文件：
+当前版本为 [v1.0.9](https://github.com/Van-Echo/BiliMusic-Android/releases/tag/v1.0.9)。
 
 | 平台 | 文件 | 使用方式 |
 | --- | --- | --- |
-| Android 7.0 及以上 | [BiliMusic-1.0.7-release.apk](https://github.com/Van-Echo/BiliMusic-Android/releases/download/v1.0.7/BiliMusic-1.0.7-release.apk) | 下载后安装；使用正式 release 签名，可覆盖安装旧版 |
-| Windows 11 x64 | [BiliMusic-1.0.7-Win11-x64.zip](https://github.com/Van-Echo/BiliMusic-Android/releases/download/v1.0.7/BiliMusic-1.0.7-Win11-x64.zip) | 完整解压后运行 BiliMusic.exe |
+| Android 7.0 及以上 | [BiliMusic-1.0.9-release.apk](https://github.com/Van-Echo/BiliMusic-Android/releases/download/v1.0.9/BiliMusic-1.0.9-release.apk) | 下载后安装，沿用正式签名，可覆盖安装旧版 |
+| Windows 11 x64 | [BiliMusic-1.0.9-Win11-x64.zip](https://github.com/Van-Echo/BiliMusic-Android/releases/download/v1.0.9/BiliMusic-1.0.9-Win11-x64.zip) | 完整解压后运行 BiliMusic.exe |
 
 后续版本请到本仓库 Releases 下载。下方原项目 README 的下载和更新说明保留原文，请以此处说明为准。
 
@@ -77,12 +87,11 @@ npx electron-builder --win zip --x64 --publish never '-c.win.artifactName=BiliMu
 回归检查：
 
 ```powershell
-node --experimental-strip-types --test tests/playbackTimeline.test.ts
-node --experimental-vm-modules --test tests/biliRequest.test.mjs tests/bilibiliApi.test.mjs tests/webdavWeb.test.mjs tests/webdavElectron.test.mjs
+node --experimental-vm-modules --test tests/*.test.mjs tests/*.test.ts
 ./android/gradlew.bat -p android :app:testDebugUnitTest
 ```
 
-详见 [播放回归记录](tests/playback-regressions.md)、[WebDAV 回归记录](tests/webdav-regressions.md)、[Android 搜索回归记录](tests/android-search-regressions.md) 与 [桌面键盘回归记录](tests/desktop-player-keyboard.md)。
+详见 [播放回归记录](tests/playback-regressions.md)、[下载与播放控制回归记录](tests/downloads-regressions.md)、[WebDAV 回归记录](tests/webdav-regressions.md)、[Android 搜索回归记录](tests/android-search-regressions.md) 与 [桌面键盘回归记录](tests/desktop-player-keyboard.md)。
 
 ---
 

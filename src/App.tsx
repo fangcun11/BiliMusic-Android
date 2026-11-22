@@ -16,6 +16,7 @@ import Favorites from '@/pages/Favorites'
 import Playlists from '@/pages/Playlists'
 import Downloads from '@/pages/Downloads'
 import Settings from '@/pages/Settings'
+import { useDownloadManager } from '@/hooks/useDownloads'
 
 function GlobalLoginDialog() {
   const { showLogin, setShowLogin, checkLogin } = useAuth()
@@ -32,6 +33,7 @@ function GlobalLoginDialog() {
 }
 
 export default function App() {
+  useDownloadManager()
   // 渲染层成功挂载后回报主进程：确认当前（可能是 OTA 热补丁的）渲染包可用，避免下次启动误回滚
   useEffect(() => {
     window.electronAPI?.notifyRendererReady?.()

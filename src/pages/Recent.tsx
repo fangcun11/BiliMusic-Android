@@ -1,5 +1,6 @@
+import TrackListActions from '@/components/TrackListActions'
 import { useState, useCallback } from 'react'
-import { Clock, Play, Trash2 } from 'lucide-react'
+import { Clock, Trash2 } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { loadRecentTracks, saveRecentTracks } from '@/utils/storage'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
@@ -25,17 +26,10 @@ export default function Recent() {
     setTracks([])
   }, [])
 
-  const handlePlayAll = useCallback(() => {
-    if (tracks.length > 0) player.playAll(tracks)
-  }, [tracks, player])
-
   const heroImage = tracks[0]?.coverUrl
   const heroActions = tracks.length > 0 && (
     <>
-      <ActionButton onClick={handlePlayAll}>
-        <Play size={17} fill="currentColor" />
-        播放全部
-      </ActionButton>
+      <TrackListActions tracks={tracks} />
       <ActionButton onClick={handleClear} tone="subtle">
         <Trash2 size={16} />
         清空

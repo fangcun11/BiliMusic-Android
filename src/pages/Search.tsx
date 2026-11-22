@@ -1,8 +1,10 @@
+import TrackListActions from '@/components/TrackListActions'
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
-import { ArrowLeft, ChevronRight, History, Loader2, Music, Play, Search, Sparkles, UserRound, Users, Video, X } from 'lucide-react'
+import { ArrowLeft, ChevronRight, FolderPlus, History, Loader2, Music, Play, Search, Sparkles, UserRound, Users, Video, X } from 'lucide-react'
 import { useState, useCallback, useRef, useEffect, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { usePlayer } from '@/contexts/PlayerContext'
+import { useAddToPlaylist } from '@/contexts/AddToPlaylistContext'
 import TrackActions from '@/components/TrackActions'
 import { addSearchHistory, loadSearchHistory } from '@/utils/storage'
 import {
@@ -479,16 +481,19 @@ export default function SearchPage() {
                 ))}
               </motion.div>
             ) : (
-              <motion.div className="apple-search-list" variants={listMotion}>
-                {results.map((result) => (
-                  <VideoRow
-                    key={result.bvid || result.aid}
-                    track={searchItemToTrack(result)}
-                    subtitle={`${result.author} · ${formatCount(result.play)}播放`}
-                    durationText={result.duration}
-                  />
-                ))}
-              </motion.div>
+              <>
+                <TrackListActions tracks={results.map(searchItemToTrack)} />
+                <motion.div className="apple-search-list" variants={listMotion}>
+                  {results.map((result) => (
+                    <VideoRow
+                      key={result.bvid || result.aid}
+                      track={searchItemToTrack(result)}
+                      subtitle={`${result.author} · ${formatCount(result.play)}播放`}
+                      durationText={result.duration}
+                    />
+                  ))}
+                </motion.div>
+              </>
             )}
 
             {!hasAnyResults && (
@@ -632,6 +637,8 @@ function UserCard({ user, onEnter }: { user: UserResult; onEnter: () => void }) 
 }
 
 function UserSpaceView({ user, onBack }: { user: SelectedUser; onBack: () => void }) {
+  const { openAddTracksToPlaylist } = useAddToPlaylist()
+  const { showToast } = usePlayer()
   const [videos, setVideos] = useState<UpVideo[]>([])
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -644,10 +651,14 @@ function UserSpaceView({ user, onBack }: { user: SelectedUser; onBack: () => voi
   const sentinelRef = useRef<HTMLDivElement>(null)
   const requestRef = useRef(0)
   const loadingMoreRef = useRef(false)
-  const player = usePlayer()
+  const collectingRef = useRef<AbortController | null>(null)
+  const [collectingCount, setCollectingCount] = useState<number | null>(null)
 
   const load = useCallback(async () => {
     const request = ++requestRef.current
+    collectingRef.current?.abort()
+    collectingRef.current = null
+    setCollectingCount(null)
     loadingMoreRef.current = false
     setLoadingMore(false)
     setLoadMoreError(null)
@@ -668,10 +679,16 @@ function UserSpaceView({ user, onBack }: { user: SelectedUser; onBack: () => voi
     }
   }, [user.mid, user.name])
 
-  useEffect(() => { load(); return () => { ++requestRef.current } }, [load])
+  useEffect(() => {
+    load()
+    return () => {
+      ++requestRef.current
+      collectingRef.current?.abort()
+    }
+  }, [load])
 
   const loadMore = useCallback(async () => {
-    if (loading || loadingMoreRef.current || !hasMore) return
+    if (loading || loadingMoreRef.current || collectingRef.current || !hasMore) return
     const request = requestRef.current
     loadingMoreRef.current = true
     setLoadingMore(true)
@@ -680,6 +697,7 @@ function UserSpaceView({ user, onBack }: { user: SelectedUser; onBack: () => voi
       const nextPage = pageRef.current + 1
       const data = await getUserVideos(user.mid, nextPage, 30, user.name)
       if (request !== requestRef.current) return
+      if ((data.source || 'space') !== source) throw Error('投稿来源发生变化，请返回 UP 主空间后重试')
       pageRef.current = nextPage
       setVideos(prev => {
         const seen = new Set(prev.map(video => video.bvid))
@@ -694,7 +712,7 @@ function UserSpaceView({ user, onBack }: { user: SelectedUser; onBack: () => voi
         setLoadingMore(false)
       }
     }
-  }, [loading, hasMore, user.mid, user.name])
+  }, [loading, hasMore, source, user.mid, user.name])
 
   useEffect(() => {
     const sentinel = sentinelRef.current
@@ -719,10 +737,42 @@ function UserSpaceView({ user, onBack }: { user: SelectedUser; onBack: () => voi
     isLiked: false,
   }), [user.name])
 
-  const playAll = useCallback(() => {
-    if (videos.length === 0) return
-    player.playAll(videos.map(toTrack))
-  }, [videos, player, toTrack])
+  const createPlaylistFromResults = async () => {
+    if (collectingRef.current) {
+      collectingRef.current.abort()
+      collectingRef.current = null
+      setCollectingCount(null)
+      return
+    }
+    if (loadingMoreRef.current || !videos.length) return
+
+    const collection = new AbortController()
+    collectingRef.current = collection
+    const collected = new Map(videos.map(video => [video.bvid, video]))
+    let page = pageRef.current
+    let more = hasMore
+    try {
+      while (more) {
+        setCollectingCount(collected.size)
+        const data = await getUserVideos(user.mid, ++page, 30, user.name)
+        if (collection.signal.aborted) return
+        if ((data.source || 'space') !== source) throw Error('投稿来源发生变化，请返回 UP 主空间后重试')
+        const count = collected.size
+        for (const video of data.items) if (!collected.has(video.bvid)) collected.set(video.bvid, video)
+        // 回退搜索会按 UID 过滤，空页也可能还有后续结果。
+        if (source === 'space' && data.hasMore && collected.size === count) throw Error('本页没有新的投稿，请重试')
+        more = data.hasMore
+      }
+      openAddTracksToPlaylist([...collected.values()].map(toTrack), `${user.name}的投稿`)
+    } catch (error) {
+      if (!collection.signal.aborted) showToast(error instanceof Error ? error.message : '读取投稿失败，请重试')
+    } finally {
+      if (collectingRef.current === collection) {
+        collectingRef.current = null
+        setCollectingCount(null)
+      }
+    }
+  }
 
   return (
     <section className="apple-user-space">
@@ -740,18 +790,13 @@ function UserSpaceView({ user, onBack }: { user: SelectedUser; onBack: () => voi
             ? <span>投稿接口暂不可用，显示搜索到的本人投稿（已加载 {videos.length} 条）</span>
             : total > 0 && <span>共 {total.toLocaleString()} 个投稿</span>}
         </div>
-        {videos.length > 0 && (
-          <motion.button
-            type="button"
-            className="apple-user-play"
-            onClick={playAll}
-            whileHover={{ scale: 1.025 }}
-            whileTap={{ scale: 0.96 }}
-          >
-            <Play size={17} fill="currentColor" />
-            播放全部
-          </motion.button>
-        )}
+        <TrackListActions tracks={videos.map(toTrack)}>
+          <button type="button" onClick={createPlaylistFromResults} disabled={loadingMore && collectingCount === null}
+            title={collectingCount === null ? '把全部投稿加入歌单' : `已读取 ${collectingCount} 首，点击取消`}>
+            {collectingCount === null ? <FolderPlus size={16} /> : <Loader2 size={16} className="spin" />}
+            {collectingCount === null ? '创建为歌单' : `取消读取（${collectingCount}）`}
+          </button>
+        </TrackListActions>
       </motion.div>
 
       {loading ? (

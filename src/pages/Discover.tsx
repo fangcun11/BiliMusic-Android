@@ -1,10 +1,10 @@
+import TrackListActions from '@/components/TrackListActions'
 import { useEffect, useState, useCallback } from 'react'
-import { Disc3, Loader2, Play, RefreshCw, TrendingUp } from 'lucide-react'
+import { Disc3, Loader2, RefreshCw, TrendingUp } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { getMusicRanking, type VideoInfo } from '@/services/api'
 import type { Track } from '@/types'
 import {
-  ActionButton,
   EmptyLibrary,
   FeaturedGrid,
   FeaturedTrackCard,
@@ -52,11 +52,6 @@ export default function Discover() {
     }
   }
 
-  const handlePlayAll = useCallback(() => {
-    const playlist = tracks.slice(0, 12).map(videoToTrack)
-    if (playlist.length > 0) player.playAll(playlist)
-  }, [tracks, player])
-
   const handlePlayOne = useCallback((video: VideoInfo) => {
     player.playNow(videoToTrack(video))
   }, [player])
@@ -73,12 +68,7 @@ export default function Discover() {
         subtitle="精选热门音乐投稿，用 Apple Music 式的节奏探索今天值得播放的内容。"
         image={heroImage}
         tone="pink"
-        action={(
-          <ActionButton onClick={handlePlayAll} disabled={loading || tracks.length === 0}>
-            <Play size={17} fill="currentColor" />
-            播放全部
-          </ActionButton>
-        )}
+        action={<TrackListActions tracks={tracks.map(videoToTrack)} />}
       />
 
       {loading ? (
@@ -91,7 +81,7 @@ export default function Discover() {
         />
       ) : (
         <>
-          <MusicSection title="精选推荐" icon={<TrendingUp size={22} />}>
+          <MusicSection title="精选推荐" icon={<TrendingUp size={22} />} action={<TrackListActions tracks={featured.map(videoToTrack)} />}>
             <FeaturedGrid>
               {featured.map((video, index) => {
                 const track = videoToTrack(video)
@@ -108,7 +98,7 @@ export default function Discover() {
             </FeaturedGrid>
           </MusicSection>
 
-          <MusicSection title="热门排行榜" icon={<Disc3 size={22} />}>
+          <MusicSection title="热门排行榜" icon={<Disc3 size={22} />} action={<TrackListActions tracks={list.map(videoToTrack)} />}>
             <TrackList>
               {list.map((video, index) => {
                 const track = videoToTrack(video)

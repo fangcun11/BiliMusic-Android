@@ -477,10 +477,12 @@ export interface PlayUrlData {
 export async function getPlayUrl(
   bvid: string,
   cid: number,
+  aid?: string | number,
 ): Promise<PlayUrlData> {
+  const identity: Record<string, string | number> = aid ? { avid: aid } : { bvid }
   return biliFetch('/x/player/playurl', {
     params: {
-      bvid,
+      ...identity,
       cid,
       qn: 0,
       fnver: 0,
@@ -606,6 +608,7 @@ export async function getFavoriteFolders(mid: number): Promise<{ count: number; 
 // ===== 完整流程：搜索 → 详情 → 音频 =====
 
 export interface TrackSource {
+  localParts?: Record<number, PartAudioSource>
   bvid: string
   aid: number
   cid: number

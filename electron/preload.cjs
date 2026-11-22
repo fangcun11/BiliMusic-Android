@@ -64,6 +64,13 @@ const persistentStorage = {
 }
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  downloads: {
+    list: () => ipcRenderer.invoke('downloads:list'),
+    enqueue: (input) => ipcRenderer.invoke('downloads:enqueue', input),
+    remove: (input) => ipcRenderer.invoke('downloads:remove', input),
+    openDirectory: (input) => ipcRenderer.invoke('downloads:open-directory', input),
+    chooseDirectory: (input) => ipcRenderer.invoke('downloads:choose-directory', input),
+  },
   minimize: () => ipcRenderer.send('window:minimize'),
   maximize: () => ipcRenderer.send('window:maximize'),
   close: () => ipcRenderer.send('window:close'),

@@ -118,6 +118,7 @@ export type UpdaterEvent =
 declare global {
   interface Window {
     electronAPI: {
+      downloads?: import('./downloads').DownloadsApi
       minimize: () => void
       maximize: () => void
       close: () => void

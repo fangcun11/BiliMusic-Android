@@ -20,18 +20,22 @@ import {
   Settings as SettingsIcon,
   Sun,
   UserRound,
+  PanelBottom,
 } from 'lucide-react'
+import { MOBILE_TABS, normalizeMobileTabs } from '@/utils/mobileTabs'
 import { ActionButton, MusicHero, MusicPageShell } from '@/components/AppleMusicPage'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
 import { webdavConfigure, webdavGetConfig, webdavTest } from '@/utils/webdavWeb'
 import { useTheme } from '@/hooks/useTheme'
 import { useAppSettings } from '@/hooks/useAppSettings'
 import { useAuth } from '@/contexts/AuthContext'
+import { usePlayer } from '@/contexts/PlayerContext'
 import { createPlaylistsExport, importPlaylistsFromText } from '@/utils/storage'
 import { runSync, forceUpload, forceDownload, getLastSync, SYNC_STATE_EVENT, WEBDAV_CONFIGURED_EVENT, type SyncResult } from '@/utils/sync'
 import type { AppSettings, SidebarState, ThemeMode } from '@/types'
 
 export default function Settings() {
+  const { showToast } = usePlayer()
   const { mode, setMode } = useTheme()
   const { settings, setAppSettings } = useAppSettings()
   const { isLoggedIn, username, avatar, logout, setShowLogin } = useAuth()
@@ -155,9 +159,13 @@ export default function Settings() {
     setSyncBusy(false)
   }
 
-  const changeDownloadDir = () => {
-    const next = window.prompt('请输入下载目录', settings.downloadDir)
-    if (next?.trim()) setAppSettings({ downloadDir: next.trim() })
+  const changeDownloadDir = async () => {
+    try {
+      const picker = window.electronAPI?.downloads?.chooseDirectory
+      const next = picker ? (await picker({ directory: settings.downloadDir })).directory
+        : window.prompt('请输入下载目录', settings.downloadDir)
+      if (next?.trim()) setAppSettings({ downloadDir: next.trim() })
+    } catch (error) { showToast(error instanceof Error ? error.message : '无法选择下载目录') }
   }
 
   const exportPlaylists = () => {
@@ -210,6 +218,22 @@ export default function Settings() {
 
       <div className="settings-grid">
         <div className="settings-column">
+          {isMobilePlatform() && (
+            <SettingsGroup title="底部栏设置" icon={<PanelBottom size={20} />}>
+              <div className="settings-tab-options">
+                <p>选择显示的功能（{normalizeMobileTabs(settings.mobileTabs).length}/7），设置始终保留。</p>
+                {MOBILE_TABS.map(tab => (
+                  <label key={tab.id} className="settings-tab-option">
+                    <span>{tab.label}{tab.id === 'settings' && <small>必选</small>}</span>
+                    <input type="checkbox" aria-label={`显示${tab.label}`} disabled={tab.id === 'settings'}
+                      checked={normalizeMobileTabs(settings.mobileTabs).includes(tab.id)}
+                      onChange={event => setAppSettings({ mobileTabs: normalizeMobileTabs(event.target.checked
+                        ? [...settings.mobileTabs, tab.id] : settings.mobileTabs.filter(id => id !== tab.id)) })} />
+                  </label>
+                ))}
+              </div>
+            </SettingsGroup>
+          )}
           <SettingsGroup title="外观" icon={<Palette size={20} />}>
             <SettingsRow label="主题模式">
               <SegmentedControl
@@ -314,16 +338,18 @@ export default function Settings() {
 
         <div className="settings-column">
           <SettingsGroup title="下载" icon={<Download size={20} />}>
-            <SettingsRow label="下载目录">
+            {!isMobilePlatform() ? <SettingsRow label="下载目录">
               <div className="settings-path">
-                <span>{settings.downloadDir}</span>
+                <span>{settings.downloadDir || '系统音乐目录 / BiliMusic'}</span>
                 <button type="button" onClick={changeDownloadDir}>
                   <FolderOpen size={14} />
                   更改
                 </button>
               </div>
-            </SettingsRow>
-            <SettingsRow label="下载音质">
+            </SettingsRow> : <SettingsRow label="保存位置" description="自动保存到系统音乐目录">
+              <span className="download-location">Music/BiliMusic/</span>
+            </SettingsRow>}
+            <SettingsRow label="下载音质" description="以音源实际提供的音质为准">
               <StyledSelect
                 value={settings.downloadQuality}
                 onChange={(downloadQuality) => setAppSettings({ downloadQuality: downloadQuality as AppSettings['downloadQuality'] })}
@@ -409,7 +435,7 @@ function SettingsGroup({
   // 手机屏小：分区默认折叠，点标题展开
   const [open, setOpen] = useState(() => !isMobilePlatform())
   return (
-    <section className={`settings-group ${open ? 'is-open' : ''}`}>
+    <section className={`settings-group ${isMobilePlatform() ? 'settings-group--mobile' : ''} ${open ? 'is-open' : ''}`}>
       <button type="button" className="settings-group__head" onClick={() => setOpen(o => !o)}>
         <span className="settings-group__icon">{icon}</span>
         <h2>{title}</h2>

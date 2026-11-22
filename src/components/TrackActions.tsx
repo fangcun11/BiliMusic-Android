@@ -1,6 +1,7 @@
-import { ListStart, Plus, Check } from 'lucide-react'
+import { ListPlus, SkipForward, Check } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import AddToPlaylistButton from '@/components/AddToPlaylistButton'
+import DownloadButton from '@/components/DownloadButton'
 import type { Track } from '@/types'
 
 /**
@@ -11,41 +12,46 @@ import type { Track } from '@/types'
  */
 export default function TrackActions({ track, size = 16 }: { track: Track; size?: number }) {
   const player = usePlayer()
-  const queued = player.queue.some(t => t.id === track.id)
 
   return (
     <div
-      style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}
+      className="track-actions"
       onClick={(e) => e.stopPropagation()}
     >
       <ActionButton
-        title="下一首播放"
+        title="设为下一首"
         onClick={() => player.playNext(track)}
-        icon={<ListStart size={size} />}
+        icon={<SkipForward size={size} />}
       />
-      <ActionButton
-        title={queued ? '已在播放列表' : '加入播放列表'}
-        onClick={() => player.addToQueue(track)}
-        icon={queued ? <Check size={size} /> : <Plus size={size} />}
-        color={queued ? 'var(--color-muted)' : undefined}
-      />
+      <EnqueueButton track={track} size={size} />
       <AddToPlaylistButton track={track} size={size} />
+      <DownloadButton track={track} size={size} />
     </div>
   )
 }
 
-function ActionButton({ title, onClick, icon, color }: {
+export function EnqueueButton({ track, size = 16 }: { track: Track; size?: number }) {
+  const player = usePlayer()
+  const inQueue = player.queue.some(item => item.id === track.id)
+  return <ActionButton
+    title={inQueue ? '已在播放队列' : '添加到播放队列'}
+    onClick={() => player.addToQueue(track)}
+    icon={inQueue ? <Check size={size} /> : <ListPlus size={size} />}
+  />
+}
+
+function ActionButton({ title, onClick, icon }: {
   title: string
   onClick: () => void
   icon: React.ReactNode
-  color?: string
 }) {
   return (
     <button
-      onClick={onClick}
+      type="button"
+      onClick={event => { event.stopPropagation(); onClick() }}
       title={title}
+      aria-label={title}
       className="track-action-button"
-      style={{ color: color || undefined }}
     >
       {icon}
     </button>

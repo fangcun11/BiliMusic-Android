@@ -1,4 +1,5 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   X,
@@ -6,13 +7,17 @@ import {
   GripVertical,
   Music,
   Play,
-  ListStart,
+  SkipForward,
   ListChecks,
-  ListPlus,
+  Heart,
+  FolderPlus,
   Check,
 } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { useAddToPlaylist } from '@/contexts/AddToPlaylistContext'
+import AddToPlaylistButton from '@/components/AddToPlaylistButton'
+import DownloadButton from '@/components/DownloadButton'
+import { useIsMobile } from '@/hooks/useIsMobile'
 import type { Track } from '@/types'
 
 const panelSpring = {
@@ -24,7 +29,8 @@ const panelSpring = {
 
 export default function PlayQueue({ open, onClose }: { open: boolean; onClose: () => void }) {
   const player = usePlayer()
-  const { openAddToPlaylist } = useAddToPlaylist()
+  const { openAddTracksToPlaylist } = useAddToPlaylist()
+  const mobile = useIsMobile()
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [dragIndex, setDragIndex] = useState<number | null>(null)
@@ -34,6 +40,13 @@ export default function PlayQueue({ open, onClose }: { open: boolean; onClose: (
   const currentId = player.currentTrack?.id
   const selectableIds = queue.filter(t => t.id !== currentId).map(t => t.id)
   const allSelected = selectableIds.length > 0 && selectableIds.every(id => selected.has(id))
+
+  useEffect(() => {
+    if (!open) return
+    const handleKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [open, onClose])
 
   const exitSelect = () => {
     setSelecting(false)
@@ -73,7 +86,7 @@ export default function PlayQueue({ open, onClose }: { open: boolean; onClose: (
     setOverIndex(null)
   }
 
-  return (
+  return createPortal(
     <AnimatePresence>
       {open && (
         <>
@@ -86,11 +99,14 @@ export default function PlayQueue({ open, onClose }: { open: boolean; onClose: (
               position: 'fixed',
               inset: 0,
               zIndex: 60,
-              background: 'transparent',
+              background: mobile ? 'rgba(0, 0, 0, 0.35)' : 'transparent',
             }}
           />
 
           <motion.div
+            role="dialog"
+            aria-label="播放队列"
+            className={`play-queue-panel${mobile ? ' play-queue-panel--mobile' : ''}`}
             initial={{ opacity: 0, y: 22, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.96 }}
@@ -98,10 +114,6 @@ export default function PlayQueue({ open, onClose }: { open: boolean; onClose: (
             onClick={(e) => e.stopPropagation()}
             style={{
               position: 'fixed',
-              right: 24,
-              bottom: 96,
-              width: 396,
-              maxHeight: '65vh',
               zIndex: 61,
               display: 'flex',
               flexDirection: 'column',
@@ -115,7 +127,7 @@ export default function PlayQueue({ open, onClose }: { open: boolean; onClose: (
               color: 'var(--queue-text)',
               fontFamily:
                 "'SF Pro Display', '-apple-system', BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif",
-            } as CSSProperties}
+            }}
           >
             <div
               style={{
@@ -171,6 +183,15 @@ export default function PlayQueue({ open, onClose }: { open: boolean; onClose: (
               </div>
             </div>
 
+            {!selecting && queue.length > 0 && <div className="play-queue-actions">
+              <button type="button" className="queue-save-playlist" onClick={() => {
+                onClose()
+                openAddTracksToPlaylist(queue, '播放队列')
+              }}>
+                <FolderPlus size={16} />创建为歌单
+              </button>
+            </div>}
+
             <div
               className="sidebar-scroll"
               style={{
@@ -206,7 +227,7 @@ export default function PlayQueue({ open, onClose }: { open: boolean; onClose: (
                         onPlay={() => player.play(track)}
                         onSelect={() => toggleSelect(track.id)}
                         onPlayNext={() => player.playNext(track)}
-                        onAddToPlaylist={() => openAddToPlaylist(track)}
+                        onLike={() => player.toggleLike(track.id)}
                         onRemove={() => player.removeFromQueue(track.id)}
                         onDragStart={() => setDragIndex(index)}
                         onDragOver={() => setOverIndex(index)}
@@ -283,7 +304,7 @@ export default function PlayQueue({ open, onClose }: { open: boolean; onClose: (
           </motion.div>
         </>
       )}
-    </AnimatePresence>
+    </AnimatePresence>, document.body
   )
 }
 
@@ -297,7 +318,7 @@ function QueueRow({
   onPlay,
   onSelect,
   onPlayNext,
-  onAddToPlaylist,
+  onLike,
   onRemove,
   onDragStart,
   onDragOver,
@@ -313,7 +334,7 @@ function QueueRow({
   onPlay: () => void
   onSelect: () => void
   onPlayNext: () => void
-  onAddToPlaylist: () => void
+  onLike: () => void
   onRemove: () => void
   onDragStart: () => void
   onDragOver: () => void
@@ -324,6 +345,7 @@ function QueueRow({
 
   return (
     <motion.div
+      className="play-queue-row"
       draggable={!selecting}
       onDragStart={onDragStart}
       onDragOver={(e) => {
@@ -345,7 +367,6 @@ function QueueRow({
         position: 'relative',
         display: 'flex',
         alignItems: 'center',
-        gap: 10,
         minHeight: 58,
         padding: '8px 8px 8px 9px',
         borderRadius: isDragOver ? 7 : 10,
@@ -355,7 +376,7 @@ function QueueRow({
         overflow: 'hidden',
       }}
     >
-      <div style={{ width: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+      <div className="play-queue-leading">
         {selecting ? (
           <SelectionBox selected={selected} disabled={isCurrent} />
         ) : isCurrent ? (
@@ -440,33 +461,22 @@ function QueueRow({
         </div>
       </div>
 
-      <AnimatePresence>
-        {!selecting && hover && (
-          <motion.div
-            initial={{ opacity: 0, x: 8 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 8 }}
-            transition={{ duration: 0.16 }}
-            style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}
-          >
-            <IconButton
-              title="添加至歌单"
-              onClick={(e) => {
-                e.stopPropagation()
-                onAddToPlaylist()
-              }}
-            >
-              <ListPlus size={16} />
+        {!selecting && (
+          <div className="track-actions" onClick={event => event.stopPropagation()}>
+            <IconButton title={track.isLiked ? '取消喜欢' : '喜欢'} active={track.isLiked} onClick={onLike}>
+              <Heart size={16} fill={track.isLiked ? 'currentColor' : 'none'} />
             </IconButton>
+            <DownloadButton track={track} />
+            <AddToPlaylistButton track={track} />
             {!isCurrent && (
               <IconButton
-                title="下一首播放"
+                title="设为下一首"
                 onClick={(e) => {
                   e.stopPropagation()
                   onPlayNext()
                 }}
               >
-                <ListStart size={16} />
+                <SkipForward size={16} />
               </IconButton>
             )}
             <IconButton
@@ -479,9 +489,8 @@ function QueueRow({
             >
               <Trash2 size={16} />
             </IconButton>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
     </motion.div>
   )
 }
@@ -576,6 +585,7 @@ function IconButton({
       type="button"
       onClick={onClick}
       title={title}
+      aria-label={title}
       disabled={disabled}
       whileHover={disabled ? undefined : {
         backgroundColor: danger ? 'rgba(255, 69, 58, 0.13)' : 'var(--queue-row-hover-strong)',
@@ -584,8 +594,8 @@ function IconButton({
       whileTap={disabled ? undefined : { scale: 0.9 }}
       transition={{ duration: 0.16 }}
       style={{
-        width: 30,
-        height: 30,
+        width: 'var(--queue-button-width, 30px)',
+        height: 'var(--queue-button-height, 30px)',
         padding: 0,
         borderRadius: 9,
         border: 'none',

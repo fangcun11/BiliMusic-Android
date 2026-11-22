@@ -1,19 +1,28 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, Music, X } from 'lucide-react'
+import { Check, FolderPlus, Music, X } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { addTrackToPlaylist, loadPlaylists, PLAYLISTS_CHANGED_EVENT } from '@/utils/storage'
+import PlaylistDialog from '@/components/PlaylistDialog'
+import { usePlayer } from '@/contexts/PlayerContext'
+import { addTracksToPlaylist, createPlaylist, loadPlaylists, PLAYLISTS_CHANGED_EVENT } from '@/utils/storage'
 import type { Playlist, Track } from '@/types'
+
+type DialogTitle = '创建为歌单' | '添加到歌单'
 
 interface AddToPlaylistContextValue {
   openAddToPlaylist: (track: Track) => void
+  openAddTracksToPlaylist: (tracks: Track[], suggestedName: string, title?: DialogTitle) => void
 }
 
 const AddToPlaylistContext = createContext<AddToPlaylistContextValue | null>(null)
 
 export function AddToPlaylistProvider({ children }: { children: ReactNode }) {
-  const [track, setTrack] = useState<Track | null>(null)
+  const [selection, setSelection] = useState<{ tracks: Track[]; suggestedName?: string; title: DialogTitle } | null>(null)
   const [playlists, setPlaylists] = useState<Playlist[]>(() => loadPlaylists())
-  const [addedId, setAddedId] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+  const { showToast } = usePlayer()
+  const track = selection?.tracks[0]
+  const bulk = selection?.suggestedName !== undefined
+  const title = selection?.title ?? '添加到歌单'
 
   useEffect(() => {
     const sync = () => setPlaylists(loadPlaylists())
@@ -26,29 +35,52 @@ export function AddToPlaylistProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const close = useCallback(() => {
-    setTrack(null)
-    setAddedId(null)
+    setSelection(null)
+    setCreating(false)
   }, [])
 
   const openAddToPlaylist = useCallback((nextTrack: Track) => {
     setPlaylists(loadPlaylists())
-    setAddedId(null)
-    setTrack(nextTrack)
+    setCreating(false)
+    setSelection({ tracks: [nextTrack], title: '添加到歌单' })
   }, [])
 
-  const choose = useCallback((playlist: Playlist) => {
-    if (!track) return
-    addTrackToPlaylist(playlist.id, track)
-    setAddedId(playlist.id)
-    setTimeout(close, 520)
-  }, [close, track])
+  const openAddTracksToPlaylist = useCallback((tracks: Track[], suggestedName: string, title: DialogTitle = '创建为歌单') => {
+    if (!tracks.length) return
+    setPlaylists(loadPlaylists())
+    setCreating(false)
+    setSelection({ tracks, suggestedName, title })
+  }, [])
+
+  const choose = (playlist: Playlist) => {
+    if (!selection) return
+    try {
+      const count = addTracksToPlaylist(playlist.id, selection.tracks)
+      showToast(count ? `已添加 ${count} 首到「${playlist.name}」` : '这些歌曲已在歌单中')
+      close()
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '添加歌曲失败，请重试')
+    }
+  }
+
+  const create = (input: { name: string; description?: string }) => {
+    if (!selection) return
+    try {
+      const playlist = createPlaylist({ ...input, tracks: selection.tracks })
+      showToast(`已创建「${playlist.name}」，包含 ${playlist.tracks.length} 首歌曲`)
+      close()
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '创建歌单失败，请重试')
+    }
+  }
 
   return (
-    <AddToPlaylistContext.Provider value={{ openAddToPlaylist }}>
+    <AddToPlaylistContext.Provider value={{ openAddToPlaylist, openAddTracksToPlaylist }}>
       {children}
       <AnimatePresence>
-        {track && (
+        {selection && track && !creating && (
           <motion.div
+            key="choose-playlist"
             className="add-playlist-backdrop"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -58,6 +90,8 @@ export function AddToPlaylistProvider({ children }: { children: ReactNode }) {
           >
             <motion.div
               className="add-playlist-popover"
+              role="dialog"
+              aria-label={title}
               initial={{ opacity: 0, y: 14, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 14, scale: 0.97 }}
@@ -66,8 +100,7 @@ export function AddToPlaylistProvider({ children }: { children: ReactNode }) {
             >
               <div className="add-playlist-popover__head">
                 <div>
-                  <p>Add to Playlist</p>
-                  <h3>添加至歌单</h3>
+                  <h3>{title}</h3>
                 </div>
                 <button type="button" onClick={close} aria-label="关闭">
                   <X size={17} />
@@ -77,30 +110,36 @@ export function AddToPlaylistProvider({ children }: { children: ReactNode }) {
               <div className="add-playlist-track">
                 <div>{track.coverUrl ? <img src={track.coverUrl} alt="" /> : <Music size={20} />}</div>
                 <span>
-                  <strong>{track.title}</strong>
-                  <small>{track.artist}</small>
+                  <strong>{bulk ? selection.suggestedName : track.title}</strong>
+                  <small>{bulk ? `${selection.tracks.length} 首歌曲` : track.artist}</small>
                 </span>
               </div>
 
               <div className="add-playlist-list">
-                {playlists.length === 0 ? (
-                  <div className="add-playlist-empty">还没有歌单，请先在侧边栏新建歌单。</div>
-                ) : playlists.map((playlist) => {
-                  const already = playlist.tracks.some(t => t.id === track.id)
-                  const justAdded = addedId === playlist.id
+                <button type="button" onClick={() => setCreating(true)}>
+                  <span><strong>新建歌单</strong></span>
+                  <FolderPlus size={17} />
+                </button>
+                {playlists.map((playlist) => {
+                  const ids = new Set(playlist.tracks.map(item => item.id))
+                  const already = selection.tracks.every(item => ids.has(item.id))
                   return (
                     <button key={playlist.id} type="button" onClick={() => choose(playlist)}>
                       <span>
                         <strong>{playlist.name}</strong>
                         <small>{playlist.tracks.length} 首歌曲</small>
                       </span>
-                      {(already || justAdded) && <Check size={16} />}
+                      {already && <Check size={16} />}
                     </button>
                   )
                 })}
               </div>
             </motion.div>
           </motion.div>
+        )}
+        {selection && creating && (
+          <PlaylistDialog key="new-playlist" initialName={selection.suggestedName}
+            onClose={() => setCreating(false)} onSubmit={create} />
         )}
       </AnimatePresence>
     </AddToPlaylistContext.Provider>
