@@ -32,6 +32,16 @@
 6. 登录、歌单新建/编辑改为哔哩哔哩风格居中标模；行菜单、多选「更多」为底部弹层。
 7. 清空队列 / 清空最近 / 删除下载 / 删除歌单仍使用 `window.confirm`，与旧行为一致。
 
+## Android 返回键
+
+`@capacitor/app` 的 `backButton` 事件在 `MainLayout` 里统一接管，按「后注册先执行」的栈逐层回退：
+
+1. 浮层与页面内临时状态（`src/services/backStack.ts` + `useBackHandler`）：底部弹层（行菜单、更多、队列、评论、歌词搜索）、登录弹窗、歌单新建/编辑、添加到歌单、播放页、歌单多选模式。
+2. 路由层级：`location.key !== 'default'` 时 `navigate(-1)`。
+3. 已在根路由：`App.minimizeApp()` 退到后台，播放不中断。
+
+桌面与网页端不注册该监听，行为不变。
+
 ## 已删除的旧表现层
 
 `AppleMusicPage`、`PlayQueue`、`PlayerSlider`、`TrackActions`、`TrackListActions`、`DownloadButton`、`AddToPlaylistButton`、`layout/Sidebar`、`pages/Discover`。

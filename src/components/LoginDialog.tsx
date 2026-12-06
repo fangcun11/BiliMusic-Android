@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { Loader2, Smartphone, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react'
 import QRCode from 'qrcode'
 import { generateQrCode, pollQrCode } from '@/services/api'
+import { useBackHandler } from '@/hooks/useBackHandler'
 
 type QrStatus = 'loading' | 'waiting' | 'scanned' | 'success' | 'expired' | 'error'
 
@@ -18,6 +19,8 @@ export default function LoginDialog({ onClose, onSuccess }: LoginDialogProps) {
   const [errorMsg, setErrorMsg] = useState('')
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  useBackHandler(onClose)
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {

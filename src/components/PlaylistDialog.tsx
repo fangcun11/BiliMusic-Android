@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
+import { useBackHandler } from '@/hooks/useBackHandler'
 
 /**
  * 歌单新建/编辑弹窗。
@@ -18,6 +19,8 @@ export default function PlaylistDialog({
   onClose: () => void
   onSubmit: (input: { name: string; description?: string }) => void
 }) {
+  useBackHandler(onClose)
+
   const [name, setName] = useState(initialName)
   const [description, setDescription] = useState(initialDescription)
   const trimmedName = name.trim()

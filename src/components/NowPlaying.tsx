@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { usePlayer, usePlayerProgress } from '@/contexts/PlayerContext'
 import { useNowPlaying } from '@/contexts/NowPlayingContext'
+import { useBackHandler } from '@/hooks/useBackHandler'
 import { useAppSettings } from '@/hooks/useAppSettings'
 import { useDownloadRecord } from '@/hooks/useDownloads'
 import { useLyrics } from '@/hooks/useLyrics'
@@ -67,6 +68,9 @@ export default function NowPlaying() {
   const [commentsTotal, setCommentsTotal] = useState(0)
   const [commentsError, setCommentsError] = useState('')
   const [commentsLoadingMore, setCommentsLoadingMore] = useState(false)
+
+  // 返回键：播放页内的弹层（更多 / 队列 / 评论）后注册先执行，这里兜底收起播放页
+  useBackHandler(close, expanded)
 
   useEffect(() => {
     const panel = panelRef.current

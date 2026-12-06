@@ -1,5 +1,8 @@
-import { Outlet, useLocation } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useRef } from 'react'
+import { App as CapApp } from '@capacitor/app'
+import { Capacitor } from '@capacitor/core'
+import type { PluginListenerHandle } from '@capacitor/core'
 import TitleBar from './TitleBar'
 import TopBar from './TopBar'
 import PlayerBar from './PlayerBar'
@@ -7,10 +10,15 @@ import TabBar from './TabBar'
 import NowPlaying from '@/components/NowPlaying'
 import { useNowPlaying } from '@/contexts/NowPlayingContext'
 import { syncSystemBarsWithTheme } from '@/services/systemBars'
+import { dispatchBack } from '@/services/backStack'
 
 export default function MainLayout() {
   const location = useLocation()
+  const navigate = useNavigate()
   const viewRef = useRef<HTMLElement>(null)
+  // react-router 的首条历史 key 是 'default'，据此判断还能不能后退
+  const locationKeyRef = useRef(location.key)
+  locationKeyRef.current = location.key
   const { close: closePlayer, expanded } = useNowPlaying()
 
   // 路由切换：回到顶部，并收起全屏播放页（底栏切页后直接看到目标页面）
@@ -27,6 +35,28 @@ export default function MainLayout() {
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     return () => observer.disconnect()
   }, [expanded])
+
+  // Android 返回键：先关最上层浮层，再退路由，到根路由后退到后台（保留播放）
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return
+    let handle: PluginListenerHandle | undefined
+    let disposed = false
+    void CapApp.addListener('backButton', () => {
+      if (dispatchBack()) return
+      if (locationKeyRef.current !== 'default') {
+        navigate(-1)
+        return
+      }
+      void CapApp.minimizeApp()
+    }).then(created => {
+      if (disposed) void created.remove()
+      else handle = created
+    })
+    return () => {
+      disposed = true
+      void handle?.remove()
+    }
+  }, [navigate])
 
   return (
     <div className="bl-app">

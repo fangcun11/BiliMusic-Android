@@ -3,6 +3,7 @@ import { Check, FolderPlus, Music, X } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import PlaylistDialog from '@/components/PlaylistDialog'
 import { usePlayer } from '@/contexts/PlayerContext'
+import { useBackHandler } from '@/hooks/useBackHandler'
 import { addTracksToPlaylist, createPlaylist, loadPlaylists, PLAYLISTS_CHANGED_EVENT } from '@/utils/storage'
 import type { Playlist, Track } from '@/types'
 
@@ -38,6 +39,9 @@ export function AddToPlaylistProvider({ children }: { children: ReactNode }) {
     setSelection(null)
     setCreating(false)
   }, [])
+
+  // 返回键关掉「选择歌单」弹层；新建歌单子弹窗自己也会注册，优先于本层
+  useBackHandler(close, Boolean(selection))
 
   const openAddToPlaylist = useCallback((nextTrack: Track) => {
     setPlaylists(loadPlaylists())

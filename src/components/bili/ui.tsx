@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronDown, Loader2, MoreHorizontal, Music, Play, X } from 'lucide-react'
 import type { Track } from '@/types'
 import { formatCount, formatDuration } from '@/utils/format'
+import { useBackHandler } from '@/hooks/useBackHandler'
 
 /** 页面容器：统一最大宽度与底部留白。 */
 export function Page({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -292,6 +293,9 @@ export function Sheet({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
+
+  // Android 返回键先关弹层，而不是直接退到后台
+  useBackHandler(onClose, open)
 
   return createPortal(
     <AnimatePresence>

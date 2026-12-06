@@ -18,6 +18,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
+import { useBackHandler } from '@/hooks/useBackHandler'
 import { useAddToPlaylist } from '@/contexts/AddToPlaylistContext'
 import PlaylistDialog from '@/components/PlaylistDialog'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
@@ -162,6 +163,9 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
     setSelectedIds(new Set())
     setEditing(false)
   }
+
+  // 返回键先退出多选状态，而不是退回上一个页面
+  useBackHandler(finishEditing, editing)
 
   const handleDelete = () => {
     if (!window.confirm(`删除歌单「${playlist.name}」？歌单里的歌曲不会被删除。`)) return
