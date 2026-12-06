@@ -47,3 +47,4 @@ npm run build                        # 通过（vite build）
 
 - 移动端 390×844、桌面 1280×860 截图核对：推荐、最近、喜欢、歌单（含详情与选择模式）、本地、搜索（视频 / UP 主 / UP 主空间）、我的、播放页、深色模式、行操作菜单。
 - 云主机无法直连 B 站接口，页面数据用 Playwright 路由 mock 验证；真机 / Electron 走原有请求链路。
+- 播放页布局截图（390×844）：`design/bili-refactor/07-player-lyrics.png`（歌词态）、`08-player-body.png`（正文卡片流）、`09-player-queue.png`（队列弹层）、`10-player-comments.png`（评论弹层）。
