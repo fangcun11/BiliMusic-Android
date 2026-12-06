@@ -173,7 +173,7 @@
 /* ---------- 区块 / 列表 ---------- */
 .bl-sec { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 8px; }
 .bl-sec__t { margin: 0; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 6px; min-width: 0; }
-.bl-sec__t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bl-sec__t span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bl-sec__cnt { font-size: 12px; color: var(--bl-text-3); font-weight: 400; white-space: nowrap; }
 .bl-sec__acts { display: flex; gap: 8px; flex: 0 0 auto; }
 
@@ -1011,6 +1011,68 @@
 .bl-skel + .bl-skel { border-top: 1px solid var(--bl-line); }
 .bl-skel i { display: block; background: var(--bl-bg); border-radius: 6px; animation: bl-pulse 1.2s ease-in-out infinite; }
 @keyframes bl-pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+
+/* ---------- B站收藏夹 ---------- */
+.bl-me-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 12px;
+  border: 0;
+  border-top: 1px solid var(--bl-line);
+  background: var(--bl-card);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bl-me-entry:active { background: var(--bl-hover); }
+.bl-me-entry__ic {
+  width: 32px; height: 32px; flex: 0 0 32px;
+  display: grid; place-items: center; border-radius: 8px;
+  background: var(--bl-pink-soft); color: var(--bl-pink);
+}
+.bl-me-entry__t { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
+.bl-me-entry__t small { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; color: var(--bl-text-3); }
+.bl-me-entry__go { color: var(--bl-text-3); flex: 0 0 auto; }
+
+.bl-fav-bar { display: flex; align-items: center; padding: 6px 8px 0; }
+.bl-fav-back {
+  display: inline-flex; align-items: center; gap: 2px;
+  border: 0; background: none; color: var(--bl-text-2);
+  font-size: 13px; padding: 6px 6px 6px 0; cursor: pointer;
+}
+.bl-fav-loading {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 48px 0; color: var(--bl-text-3); font-size: 13px;
+}
+.bl-folder-list { background: var(--bl-card); }
+.bl-folder {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 12px; border: 0; background: none; color: inherit;
+  text-align: left; cursor: pointer;
+}
+.bl-folder + .bl-folder { border-top: 1px solid var(--bl-line); }
+.bl-folder:active { background: var(--bl-hover); }
+.bl-folder__ic {
+  width: 52px; height: 52px; flex: 0 0 52px;
+  display: grid; place-items: center; border-radius: 10px;
+  background: linear-gradient(135deg, #ffd7e3, #ffe9ef);
+  color: var(--bl-pink);
+}
+[data-theme="dark"] .bl-folder__ic { background: linear-gradient(135deg, #4a2a34, #332027); }
+.bl-folder__ic.is-private { background: var(--bl-bg); color: var(--bl-text-3); }
+.bl-folder__main { flex: 1; min-width: 0; }
+.bl-folder__main strong {
+  display: block; font-size: 14px; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.bl-folder__main small {
+  display: flex; align-items: center; gap: 3px;
+  margin-top: 4px; font-size: 11px; color: var(--bl-text-3);
+}
+.bl-folder__go { color: var(--bl-text-3); flex: 0 0 auto; }
+.bl-fav-more { display: flex; justify-content: center; padding: 14px 0 20px; }
 
 /* ---------- 响应式 ---------- */
 @media (min-width: 900px) {

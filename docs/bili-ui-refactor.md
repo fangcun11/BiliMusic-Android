@@ -42,6 +42,15 @@
 
 桌面与网页端不注册该监听，行为不变。
 
+## B站收藏夹
+
+入口在「设置（我的）」账号卡片下方，「我的收藏夹」一行（未登录时点击直接弹扫码登录）。两级页面，均为只读：
+
+1. `/favs`：`getFavoriteFolders(mid)` 列出默认收藏夹与自建收藏夹，标注视频数与是否私密；
+2. `/favs/:folderId`：`getFavVideos(mediaId, pn, ps)` 分页取内容，行复用 `TrackRow`，「播放全部 / 全部入列」复用 `ListActions`，「加载更多」按 `has_more` 追加；播放走既有 `playNow`，不额外拉稿件详情。
+
+用 `getUserInfo()`（`/x/web-interface/nav`）判定登录，避免本地缓存登录态过期导致空列表；-101 / -403 / 412 分别给出登录、私密无权限、限流提示。
+
 ## 已删除的旧表现层
 
 `AppleMusicPage`、`PlayQueue`、`PlayerSlider`、`TrackActions`、`TrackListActions`、`DownloadButton`、`AddToPlaylistButton`、`layout/Sidebar`、`pages/Discover`。

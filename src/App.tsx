@@ -12,6 +12,7 @@ import SearchPage from '@/pages/Search'
 import Recommend from '@/pages/Recommend'
 import Recent from '@/pages/Recent'
 import Favorites from '@/pages/Favorites'
+import FavFolders from '@/pages/FavFolders'
 import Playlists from '@/pages/Playlists'
 import Downloads from '@/pages/Downloads'
 import Settings from '@/pages/Settings'
@@ -55,6 +56,8 @@ export default function App() {
                   <Route path="/recommend" element={<Recommend />} />
                   <Route path="/recent" element={<Recent />} />
                   <Route path="/favorites" element={<Favorites />} />
+                  <Route path="/favs" element={<FavFolders />} />
+                  <Route path="/favs/:folderId" element={<FavFolders />} />
                   <Route path="/playlists" element={<Playlists />} />
                   <Route path="/playlists/:playlistId" element={<Playlists />} />
                   <Route path="/downloads" element={<Downloads />} />

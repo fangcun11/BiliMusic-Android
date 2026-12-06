@@ -6,6 +6,8 @@ import {
   Download,
   FileDown,
   FileUp,
+  ChevronRight,
+  FolderHeart,
   FolderOpen,
   Github,
   Info,
@@ -21,6 +23,7 @@ import {
   Sun,
   UserRound,
 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { MOBILE_TABS, normalizeMobileTabs } from '@/utils/mobileTabs'
 import { useDownloads } from '@/hooks/useDownloads'
 import { webdavConfigure, webdavGetConfig, webdavTest } from '@/utils/webdavWeb'
@@ -56,6 +59,7 @@ export default function Settings() {
   const { mode, setMode } = useTheme()
   const { settings, setAppSettings } = useAppSettings()
   const { isLoggedIn, username, avatar, logout, setShowLogin } = useAuth()
+  const navigate = useNavigate()
   const downloads = useDownloads()
   const importInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -255,6 +259,19 @@ export default function Settings() {
         <div><b>{counts.playlists}</b><span>歌单</span></div>
         <div><b>{completedDownloads}</b><span>已下载</span></div>
       </div>
+
+      <button
+        type="button"
+        className="bl-me-entry"
+        onClick={() => (isLoggedIn ? navigate('/favs') : setShowLogin(true))}
+      >
+        <span className="bl-me-entry__ic"><FolderHeart size={20} /></span>
+        <span className="bl-me-entry__t">
+          我的收藏夹
+          <small>{isLoggedIn ? '播放 B站账号里收藏的视频' : '登录后可播放 B站收藏夹'}</small>
+        </span>
+        <ChevronRight size={16} className="bl-me-entry__go" />
+      </button>
 
       <Accordion title="底部栏设置" icon={<PanelBottom size={18} />} open={openGroups.tabs} onToggle={() => toggleGroup('tabs')}>
         <p className="bl-hint">选择显示的功能（{selectedTabs.length}/7），设置始终保留。</p>

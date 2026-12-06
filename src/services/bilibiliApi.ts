@@ -600,10 +600,54 @@ export interface FavoriteFolder {
   id: number
   title: string
   media_count: number
+  /** 位标记：bit0 = 私密 */
+  attr?: number
 }
 
 export async function getFavoriteFolders(mid: number): Promise<{ count: number; list: FavoriteFolder[] }> {
   return biliFetch('/x/v3/fav/folder/created/list-all', { params: { up_mid: mid } })
+}
+
+/** 收藏夹里的单个稿件（resource/list 返回的结构，只需播放需要的字段） */
+export interface FavMedia {
+  id: number
+  bvid: string
+  title: string
+  cover: string
+  duration: number
+  upper?: { mid?: number; name?: string }
+  cnt_info?: { play?: number }
+  attr?: number
+}
+
+export interface FavVideoPage {
+  items: FavMedia[]
+  hasMore: boolean
+  total: number
+}
+
+/**
+ * 收藏夹内容（含默认收藏夹）。私密收藏夹同样走登录态 Cookie。
+ * order: mtime = 按收藏时间倒序，和 B 站 App 一致。
+ */
+export async function getFavVideos(
+  mediaId: number | string,
+  pn = 1,
+  ps = 20,
+  keyword = '',
+): Promise<FavVideoPage> {
+  const data = await biliFetch<{
+    medias: FavMedia[] | null
+    has_more: boolean
+    info?: { media_count?: number }
+  }>('/x/v3/fav/resource/list', {
+    params: { media_id: mediaId, pn, ps, keyword, order: 'mtime', type: 0, platform: 'web' },
+  })
+  return {
+    items: data.medias || [],
+    hasMore: Boolean(data.has_more),
+    total: Number(data.info?.media_count) || 0,
+  }
 }
 
 // ===== 完整流程：搜索 → 详情 → 音频 =====

@@ -58,7 +58,7 @@ cd android
 - 扫码登录（QRCode 渲染 + 轮询）
 
 缺口：
-- B 站收藏夹：`getFavoriteFolders` 仅有 API，未接 UI
+- B 站收藏夹：已接只读播放（`/x/v3/fav/folder/created/list-all` + `/x/v3/fav/resource/list`），入口在「设置（我的）→ 我的收藏夹」；收藏/取消收藏等写操作未做
 - B 站历史：未接，`最近` 只读本地 localStorage
 - 歌词：只走第三方（oiapi.net QQ 词），没有 B 站字幕轨优先
 - 均衡器：无音频 EQ（只有播放中的跳动图标）
