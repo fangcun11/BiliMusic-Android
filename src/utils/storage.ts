@@ -40,7 +40,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   downloadQuality: '高品质',
   downloadDir: '',
   autoPlay: true,
-  showLyrics: true,
+  showLyrics: false,
 }
 
 function notifySettingsChanged() {

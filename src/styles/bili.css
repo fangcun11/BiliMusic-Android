@@ -23,8 +23,10 @@
   --bl-green: #52c41a;
   --bl-tab-h: 50px;
   --bl-mini-h: 56px;
-  --bl-safe-t: env(safe-area-inset-top, 0px);
-  --bl-safe-b: env(safe-area-inset-bottom, 0px);
+  /* Android WebView 的 env() 需要 140+ 才有值；旧版由 Capacitor SystemBars
+     注入 --safe-area-inset-*，两者取大值，浏览器里都是 0 */
+  --bl-safe-t: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --bl-safe-b: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
 }
 
 [data-theme="dark"] {

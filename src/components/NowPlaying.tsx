@@ -49,7 +49,8 @@ export default function NowPlaying() {
   const { settings } = useAppSettings()
   const track = player.currentTrack
   const panelRef = useRef<HTMLDivElement>(null)
-  const lyrics = useLyrics(track, expanded && settings.showLyrics)
+  // 歌词随播放页一起取：封面态也可能立刻切歌词，不能等设置开关
+  const lyrics = useLyrics(track, expanded)
   const duration = liveDuration || track?.duration || 0
   const mobile = isMobilePlatform()
   const mode = usePlaybackMode()
@@ -230,7 +231,6 @@ export default function NowPlaying() {
                   track={track}
                   currentTime={progress}
                   onSeek={setProgress}
-                  enabled={settings.showLyrics}
                   searchSignal={lyricSearchTick}
                   onBack={() => setLyricsOpen(false)}
                 />
@@ -491,7 +491,6 @@ function LyricsPanel({
   track,
   currentTime,
   onSeek,
-  enabled,
   searchSignal,
   onBack,
 }: {
@@ -499,7 +498,6 @@ function LyricsPanel({
   track: Track
   currentTime: number
   onSeek: (time: number) => void
-  enabled: boolean
   searchSignal: number
   onBack: () => void
 }) {
@@ -534,19 +532,6 @@ function LyricsPanel({
     await choose(record)
     setChoosingId(null)
     setSearchOpen(false)
-  }
-
-  if (!enabled) {
-    return (
-      <div className="bl-lyr">
-        <div className="bl-lyr__empty">
-          <Music size={30} />
-          <strong>歌词显示已关闭</strong>
-          <span>可以在设置 → 播放 中重新开启</span>
-          <button type="button" onClick={onBack}><ChevronDown size={14} />返回封面</button>
-        </div>
-      </div>
-    )
   }
 
   return (

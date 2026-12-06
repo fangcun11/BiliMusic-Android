@@ -1,5 +1,7 @@
 package com.hanversion.bilimusic;
 
+import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -8,10 +10,12 @@ import android.webkit.CookieManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import android.view.Window;
 
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import androidx.core.view.WindowCompat;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.InputStream;
@@ -26,10 +30,36 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        enableEdgeToEdge();
         registerPlugin(MediaBridgePlugin.class);
         registerPlugin(WebdavPlugin.class);
         registerPlugin(DownloadsPlugin.class);
         super.onCreate(savedInstanceState);
+    }
+
+    /**
+     * edge-to-edge：内容画到状态栏与手势条下方。
+     *
+     * Capacitor 8 的 SystemBars 插件只负责拦 insets 并把安全区注入 CSS，
+     * 它不会主动让窗口铺满系统栏，所以要壳里自己开。targetSdk 35+ 在 Android 15
+     * 上已被系统强制，这里补的是 Android 10~14：否则安全区恒为 0、页面被系统栏挤住。
+     * 系统栏保持透明，图标深浅由前端 SystemBars.setStyle 切换。
+     */
+    @SuppressWarnings("deprecation")
+    private void enableEdgeToEdge() {
+        Window window = getWindow();
+        // WindowCompat 自带低版本降级，Android 8/9 也能铺到系统栏下
+        WindowCompat.setDecorFitsSystemWindows(window, false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Android 10+ 默认给透明导航条加半透明遮罩，会让底部发灰
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP
+            && Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            window.setStatusBarColor(Color.TRANSPARENT);
+            window.setNavigationBarColor(Color.TRANSPARENT);
+        }
     }
 
     @Override

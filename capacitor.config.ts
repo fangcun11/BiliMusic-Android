@@ -10,6 +10,12 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
   },
+  plugins: {
+    // 首帧按「内容铺到系统栏下」排版，避免启动时先内缩再撑开
+    SystemBars: {
+      initialViewportFitValueHint: 'cover',
+    },
+  },
 }
 
 export default config
