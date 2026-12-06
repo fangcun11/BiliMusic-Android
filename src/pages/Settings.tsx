@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  ChevronDown,
   Cloud,
   CloudDownload,
   CloudUpload,
+  Download,
   FileDown,
   FileUp,
-  Download,
   FolderOpen,
   Github,
   Info,
@@ -16,35 +15,76 @@ import {
   Moon,
   Music2,
   Palette,
+  PanelBottom,
   RefreshCw,
   Settings as SettingsIcon,
   Sun,
   UserRound,
-  PanelBottom,
 } from 'lucide-react'
 import { MOBILE_TABS, normalizeMobileTabs } from '@/utils/mobileTabs'
-import { ActionButton, MusicHero, MusicPageShell } from '@/components/AppleMusicPage'
-import { isMobilePlatform } from '@/hooks/useIsMobile'
+import { useDownloads } from '@/hooks/useDownloads'
 import { webdavConfigure, webdavGetConfig, webdavTest } from '@/utils/webdavWeb'
 import { useTheme } from '@/hooks/useTheme'
 import { useAppSettings } from '@/hooks/useAppSettings'
 import { useAuth } from '@/contexts/AuthContext'
 import { usePlayer } from '@/contexts/PlayerContext'
-import { createPlaylistsExport, importPlaylistsFromText } from '@/utils/storage'
-import { runSync, forceUpload, forceDownload, getLastSync, SYNC_STATE_EVENT, WEBDAV_CONFIGURED_EVENT, type SyncResult } from '@/utils/sync'
-import type { AppSettings, SidebarState, ThemeMode } from '@/types'
+import {
+  createPlaylistsExport,
+  FAVORITES_CHANGED_EVENT,
+  importPlaylistsFromText,
+  loadFavoriteTracks,
+  loadPlaylists,
+  PLAYLISTS_CHANGED_EVENT,
+} from '@/utils/storage'
+import {
+  forceDownload,
+  forceUpload,
+  getLastSync,
+  runSync,
+  SYNC_STATE_EVENT,
+  WEBDAV_CONFIGURED_EVENT,
+  type SyncResult,
+} from '@/utils/sync'
+import { Accordion, Btn, Page, Spinner } from '@/components/bili/ui'
+import { isMobilePlatform } from '@/hooks/useIsMobile'
+import type { AppSettings, ThemeMode } from '@/types'
+
+type GroupId = 'tabs' | 'look' | 'play' | 'download' | 'transfer' | 'sync' | 'about'
 
 export default function Settings() {
   const { showToast } = usePlayer()
   const { mode, setMode } = useTheme()
   const { settings, setAppSettings } = useAppSettings()
   const { isLoggedIn, username, avatar, logout, setShowLogin } = useAuth()
+  const downloads = useDownloads()
   const importInputRef = useRef<HTMLInputElement | null>(null)
+
+  const [openGroups, setOpenGroups] = useState<Record<GroupId, boolean>>({
+    tabs: false, look: true, play: false, download: false, transfer: false, sync: false, about: false,
+  })
+  const toggleGroup = (id: GroupId) => setOpenGroups(prev => ({ ...prev, [id]: !prev[id] }))
+
   const [playlistTransferMessage, setPlaylistTransferMessage] = useState('')
-  const [appVersion, setAppVersion] = useState('1.0.0')
+  const [appVersion, setAppVersion] = useState('1.0.9')
   const [updateStatus, setUpdateStatus] = useState('')
   const [updateAction, setUpdateAction] = useState<'restart' | 'reload' | null>(null)
+  const [counts, setCounts] = useState({ favorites: 0, playlists: 0 })
 
+  // ===== 统计（喜欢 / 歌单 / 已下载）=====
+  useEffect(() => {
+    const sync = () => setCounts({ favorites: loadFavoriteTracks().length, playlists: loadPlaylists().length })
+    sync()
+    window.addEventListener(FAVORITES_CHANGED_EVENT, sync)
+    window.addEventListener(PLAYLISTS_CHANGED_EVENT, sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener(FAVORITES_CHANGED_EVENT, sync)
+      window.removeEventListener(PLAYLISTS_CHANGED_EVENT, sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
+
+  // ===== 版本与更新 =====
   useEffect(() => {
     window.electronAPI?.getAppVersion?.()?.then((v) => {
       if (v) setAppVersion(v)
@@ -95,7 +135,6 @@ export default function Settings() {
   const [lastSync, setLastSync] = useState(getLastSync())
 
   useEffect(() => {
-    // Electron：主进程存配置；WebView（Android）：localStorage 存配置
     const api = window.electronAPI
     if (api?.getWebdavConfig) {
       api.getWebdavConfig().then((c) => {
@@ -123,7 +162,6 @@ export default function Settings() {
       setSyncMessage('请填写 WebDAV 地址和账号')
       return false
     }
-    // 密码留空表示沿用已保存的密码（Electron 主进程 / webdavWeb 均处理）
     const api = window.electronAPI
     if (api?.configureWebdav) {
       await api.configureWebdav({ url: davUrl.trim(), username: davUser.trim(), password: davPass })
@@ -132,7 +170,7 @@ export default function Settings() {
     }
     setDavConfigured(true)
     setDavPass('')
-    window.dispatchEvent(new CustomEvent(WEBDAV_CONFIGURED_EVENT)) // 通知 useAutoSync 启用
+    window.dispatchEvent(new CustomEvent(WEBDAV_CONFIGURED_EVENT))
     return true
   }
   const handleSaveWebdav = async () => {
@@ -142,9 +180,7 @@ export default function Settings() {
     if (!(await persistWebdav())) return
     setSyncMessage('正在测试连接…')
     const api = window.electronAPI
-    const r = api?.testWebdav
-      ? await api.testWebdav()
-      : await webdavTest()
+    const r = api?.testWebdav ? await api.testWebdav() : await webdavTest()
     setSyncMessage(r?.message || '测试失败')
   }
   const runSyncTask = async (task: () => Promise<SyncResult>, busyText: string) => {
@@ -162,10 +198,13 @@ export default function Settings() {
   const changeDownloadDir = async () => {
     try {
       const picker = window.electronAPI?.downloads?.chooseDirectory
-      const next = picker ? (await picker({ directory: settings.downloadDir })).directory
+      const next = picker
+        ? (await picker({ directory: settings.downloadDir })).directory
         : window.prompt('请输入下载目录', settings.downloadDir)
       if (next?.trim()) setAppSettings({ downloadDir: next.trim() })
-    } catch (error) { showToast(error instanceof Error ? error.message : '无法选择下载目录') }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '无法选择下载目录')
+    }
   }
 
   const exportPlaylists = () => {
@@ -192,332 +231,262 @@ export default function Settings() {
     }
   }
 
+  const selectedTabs = normalizeMobileTabs(settings.mobileTabs)
+  const completedDownloads = downloads.filter(record => record.state === 'completed').length
+
   return (
-    <MusicPageShell>
-      {!isMobilePlatform() && (
-        <MusicHero
-          eyebrow="Preferences"
-          title="设置"
-          subtitle="整理外观、播放、下载和账号，让每一次打开都保持熟悉的节奏。"
-          tone="red"
-          action={(
-            isLoggedIn ? (
-              <ActionButton tone="subtle" onClick={logout}>
-                <LogOut size={16} />
-                退出登录
-              </ActionButton>
-            ) : (
-              <ActionButton onClick={() => setShowLogin(true)}>
-                <LogIn size={16} />
-                扫码登录
-              </ActionButton>
-            )
-          )}
-        />
-      )}
-
-      <div className="settings-grid">
-        <div className="settings-column">
-          {isMobilePlatform() && (
-            <SettingsGroup title="底部栏设置" icon={<PanelBottom size={20} />}>
-              <div className="settings-tab-options">
-                <p>选择显示的功能（{normalizeMobileTabs(settings.mobileTabs).length}/7），设置始终保留。</p>
-                {MOBILE_TABS.map(tab => (
-                  <label key={tab.id} className="settings-tab-option">
-                    <span>{tab.label}{tab.id === 'settings' && <small>必选</small>}</span>
-                    <input type="checkbox" aria-label={`显示${tab.label}`} disabled={tab.id === 'settings'}
-                      checked={normalizeMobileTabs(settings.mobileTabs).includes(tab.id)}
-                      onChange={event => setAppSettings({ mobileTabs: normalizeMobileTabs(event.target.checked
-                        ? [...settings.mobileTabs, tab.id] : settings.mobileTabs.filter(id => id !== tab.id)) })} />
-                  </label>
-                ))}
-              </div>
-            </SettingsGroup>
-          )}
-          <SettingsGroup title="外观" icon={<Palette size={20} />}>
-            <SettingsRow label="主题模式">
-              <SegmentedControl
-                options={[
-                  { value: 'light' as ThemeMode, label: '浅色', icon: <Sun size={14} /> },
-                  { value: 'dark' as ThemeMode, label: '深色', icon: <Moon size={14} /> },
-                  { value: 'system' as ThemeMode, label: '系统', icon: <Monitor size={14} /> },
-                ]}
-                value={mode}
-                onChange={setMode}
-              />
-            </SettingsRow>
-            <SettingsRow label="侧边栏">
-              <SegmentedControl
-                options={[
-                  { value: 'expanded' as SidebarState, label: '展开' },
-                  { value: 'collapsed' as SidebarState, label: '折叠' },
-                  { value: 'auto' as SidebarState, label: '自动' },
-                ]}
-                value={settings.sidebarState}
-                onChange={(sidebarState) => setAppSettings({ sidebarState })}
-              />
-            </SettingsRow>
-          </SettingsGroup>
-
-          <SettingsGroup title="播放" icon={<Music2 size={20} />}>
-            <SettingsRow label="音质">
-              <StyledSelect
-                value={settings.playQuality}
-                onChange={(playQuality) => setAppSettings({ playQuality: playQuality as AppSettings['playQuality'] })}
-                options={['标准', '高品质', '无损']}
-              />
-            </SettingsRow>
-            <SettingsRow label="自动播放" description="播放结束时自动播放推荐">
-              <ToggleSwitch checked={settings.autoPlay} onChange={() => setAppSettings({ autoPlay: !settings.autoPlay })} />
-            </SettingsRow>
-            <SettingsRow label="歌词显示" description="播放页自动显示歌词">
-              <ToggleSwitch checked={settings.showLyrics} onChange={() => setAppSettings({ showLyrics: !settings.showLyrics })} />
-            </SettingsRow>
-          </SettingsGroup>
-
-          <SettingsGroup title="歌单迁移" icon={<FileDown size={20} />}>
-            <div className="settings-actions settings-actions--stacked">
-              <button type="button" onClick={exportPlaylists}>
-                <FileDown size={14} />
-                导出歌单
-              </button>
-              <button type="button" onClick={() => importInputRef.current?.click()}>
-                <FileUp size={14} />
-                导入歌单
-              </button>
-              <input
-                ref={importInputRef}
-                type="file"
-                accept="application/json,.json"
-                hidden
-                onChange={(e) => importPlaylists(e.target.files?.[0])}
-              />
-              {playlistTransferMessage && <span>{playlistTransferMessage}</span>}
-            </div>
-          </SettingsGroup>
-
-          <SettingsGroup title="账号" icon={<UserRound size={20} />}>
-            <div className="settings-account">
-              <div className="settings-account__avatar">
-                {isLoggedIn && avatar ? <img src={avatar} alt="" /> : <UserRound size={22} />}
-              </div>
-              <div className="settings-account__body">
-                <span className={isLoggedIn ? 'is-online' : ''}>{isLoggedIn ? '已登录' : '未登录'}</span>
-                <strong>{isLoggedIn ? username : 'BiliBili 账号'}</strong>
-              </div>
-              <button type="button" onClick={isLoggedIn ? logout : () => setShowLogin(true)}>
-                {isLoggedIn ? <LogOut size={14} /> : <LogIn size={14} />}
-                {isLoggedIn ? '退出' : '登录'}
-              </button>
-            </div>
-          </SettingsGroup>
-
-          <SettingsGroup title="关于" icon={<Info size={20} />}>
-            <SettingsRow label="版本">
-              <span className="settings-version">BiliMusic v{appVersion}</span>
-            </SettingsRow>
-            <div className="settings-actions">
-              <button type="button" onClick={checkUpdate}>
-                <SettingsIcon size={14} />
-                检查更新
-              </button>
-              {updateAction && (
-                <button type="button" onClick={runUpdateAction}>
-                  <RefreshCw size={14} />
-                  {updateAction === 'restart' ? '重启并安装' : '立即重载'}
-                </button>
-              )}
-              <button type="button" onClick={() => window.electronAPI?.openExternal?.('https://github.com/Van-Echo/BiliMusic-Android')}>
-                <Github size={14} />
-                关于项目
-              </button>
-              {updateStatus && <span>{updateStatus}</span>}
-            </div>
-          </SettingsGroup>
+    <Page>
+      <div className="bl-me-hd">
+        <div className="bl-me-hd__av">
+          {isLoggedIn && avatar ? <img src={avatar} alt="" /> : <UserRound size={26} />}
         </div>
-
-        <div className="settings-column">
-          <SettingsGroup title="下载" icon={<Download size={20} />}>
-            {!isMobilePlatform() ? <SettingsRow label="下载目录">
-              <div className="settings-path">
-                <span>{settings.downloadDir || '系统音乐目录 / BiliMusic'}</span>
-                <button type="button" onClick={changeDownloadDir}>
-                  <FolderOpen size={14} />
-                  更改
-                </button>
-              </div>
-            </SettingsRow> : <SettingsRow label="保存位置" description="自动保存到系统音乐目录">
-              <span className="download-location">Music/BiliMusic/</span>
-            </SettingsRow>}
-            <SettingsRow label="下载音质" description="以音源实际提供的音质为准">
-              <StyledSelect
-                value={settings.downloadQuality}
-                onChange={(downloadQuality) => setAppSettings({ downloadQuality: downloadQuality as AppSettings['downloadQuality'] })}
-                options={['标准', '高品质', '无损']}
-              />
-            </SettingsRow>
-          </SettingsGroup>
-
-          <SettingsGroup title="歌单云同步" icon={<Cloud size={20} />}>
-            <SettingsRow label="WebDAV 地址">
-              <input
-                className="settings-input"
-                type="url"
-                value={davUrl}
-                onChange={(e) => setDavUrl(e.target.value)}
-                placeholder="https://dav.jianguoyun.com/dav/"
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </SettingsRow>
-            <SettingsRow label="账号">
-              <input
-                className="settings-input"
-                type="text"
-                value={davUser}
-                onChange={(e) => setDavUser(e.target.value)}
-                placeholder="WebDAV 账号"
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </SettingsRow>
-            <SettingsRow label="密码" description="坚果云等建议使用应用专用密码">
-              <input
-                className="settings-input"
-                type="password"
-                value={davPass}
-                onChange={(e) => setDavPass(e.target.value)}
-                placeholder={davConfigured ? '已保存（修改请重新输入）' : '应用专用密码'}
-                autoComplete="off"
-              />
-            </SettingsRow>
-            <div className="settings-actions">
-              <button type="button" onClick={handleTestWebdav}>
-                <RefreshCw size={14} />
-                测试连接
-              </button>
-              <button type="button" onClick={handleSaveWebdav}>
-                保存配置
-              </button>
-            </div>
-            <div className="settings-actions is-divided">
-              <button type="button" className="is-primary" onClick={() => runSyncTask(runSync, '正在同步…')} disabled={!davConfigured || syncBusy}>
-                <RefreshCw size={14} />
-                立即同步
-              </button>
-              <button type="button" onClick={() => runSyncTask(forceUpload, '正在上传…')} disabled={!davConfigured || syncBusy}>
-                <CloudUpload size={14} />
-                上传到云端
-              </button>
-              <button type="button" onClick={() => runSyncTask(forceDownload, '正在下载…')} disabled={!davConfigured || syncBusy}>
-                <CloudDownload size={14} />
-                从云端下载
-              </button>
-              {syncMessage && <span>{syncMessage}</span>}
-              {lastSync && <span>上次同步：{new Date(lastSync).toLocaleString()}</span>}
-            </div>
-          </SettingsGroup>
+        <div className="bl-me-hd__main">
+          <div className="bl-me-hd__nm">{isLoggedIn ? username : '未登录'}</div>
+          <div className="bl-me-hd__sub">{isLoggedIn ? '已登录 B站账号' : '扫码登录 B站账号'}</div>
         </div>
+        <Btn primary={!isLoggedIn} small onClick={isLoggedIn ? logout : () => setShowLogin(true)}>
+          {isLoggedIn ? <LogOut size={13} /> : <LogIn size={13} />}
+          {isLoggedIn ? '退出' : '登录'}
+        </Btn>
       </div>
-    </MusicPageShell>
-  )
-}
 
-function SettingsGroup({
-  title,
-  icon,
-  children,
-}: {
-  title: string
-  icon: ReactNode
-  children: ReactNode
-}) {
-  // 手机屏小：分区默认折叠，点标题展开
-  const [open, setOpen] = useState(() => !isMobilePlatform())
-  return (
-    <section className={`settings-group ${isMobilePlatform() ? 'settings-group--mobile' : ''} ${open ? 'is-open' : ''}`}>
-      <button type="button" className="settings-group__head" onClick={() => setOpen(o => !o)}>
-        <span className="settings-group__icon">{icon}</span>
-        <h2>{title}</h2>
-        <ChevronDown size={18} className={`settings-group__chevron ${open ? 'is-open' : ''}`} />
-      </button>
-      {open && <div className="settings-panel">{children}</div>}
-    </section>
-  )
-}
-
-function SettingsRow({
-  label,
-  description,
-  children,
-}: {
-  label: string
-  description?: string
-  children: ReactNode
-}) {
-  return (
-    <div className="settings-row">
-      <div className="settings-row__text">
-        <strong>{label}</strong>
-        {description && <span>{description}</span>}
+      <div className="bl-me-stats">
+        <div><b>{counts.favorites}</b><span>喜欢</span></div>
+        <div><b>{counts.playlists}</b><span>歌单</span></div>
+        <div><b>{completedDownloads}</b><span>已下载</span></div>
       </div>
-      <div className="settings-row__control">{children}</div>
-    </div>
-  )
-}
 
-function SegmentedControl<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: { value: T; label: string; icon?: ReactNode }[]
-  value: T
-  onChange: (v: T) => void
-}) {
-  return (
-    <div className="settings-segment">
-      {options.map((opt) => (
-        <button
-          key={opt.value}
-          type="button"
-          className={value === opt.value ? 'is-active' : ''}
-          onClick={() => onChange(opt.value)}
-        >
-          {opt.icon}
-          {opt.label}
-        </button>
-      ))}
-    </div>
-  )
-}
+      <Accordion title="底部栏设置" icon={<PanelBottom size={18} />} open={openGroups.tabs} onToggle={() => toggleGroup('tabs')}>
+        <p className="bl-hint">选择显示的功能（{selectedTabs.length}/7），设置始终保留。</p>
+        {MOBILE_TABS.map(tab => (
+          <div key={tab.id} className="bl-cell">
+            <span className="bl-cell__lb">
+              {tab.label}
+              {tab.id === 'settings' && <small>必选</small>}
+            </span>
+            <button
+              type="button"
+              className={`bl-sw ${selectedTabs.includes(tab.id) ? 'is-on' : ''}`}
+              role="switch"
+              aria-checked={selectedTabs.includes(tab.id)}
+              aria-label={`显示${tab.label}`}
+              disabled={tab.id === 'settings'}
+              onClick={() => setAppSettings({
+                mobileTabs: normalizeMobileTabs(
+                  selectedTabs.includes(tab.id)
+                    ? settings.mobileTabs.filter(id => id !== tab.id)
+                    : [...settings.mobileTabs, tab.id],
+                ),
+              })}
+            />
+          </div>
+        ))}
+      </Accordion>
 
-function StyledSelect({
-  value,
-  onChange,
-  options,
-}: {
-  value: string
-  onChange: (value: string) => void
-  options: string[]
-}) {
-  return (
-    <select className="settings-select" value={value} onChange={(e) => onChange(e.target.value)}>
-      {options.map(option => <option key={option}>{option}</option>)}
-    </select>
-  )
-}
+      <Accordion title="外观" icon={<Palette size={18} />} open={openGroups.look} onToggle={() => toggleGroup('look')}>
+        <div className="bl-cell">
+          <span className="bl-cell__lb">
+            主题模式
+            <small>深色主题下自动使用深色底与低亮度卡片</small>
+          </span>
+          <div className="bl-seg">
+            {([['light', '浅色', <Sun key="s" size={13} />], ['dark', '深色', <Moon key="m" size={13} />], ['system', '系统', <Monitor key="y" size={13} />]] as [ThemeMode, string, ReactNode][]).map(([value, label, icon]) => (
+              <button key={value} type="button" className={mode === value ? 'is-on' : ''} onClick={() => setMode(value)}>
+                {icon}{label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Accordion>
 
-function ToggleSwitch({ checked, onChange }: { checked: boolean; onChange: () => void }) {
-  return (
-    <button
-      type="button"
-      className={`settings-toggle ${checked ? 'is-on' : ''}`}
-      role="switch"
-      aria-checked={checked}
-      onClick={onChange}
-    >
-      <span />
-    </button>
+      <Accordion title="播放" icon={<Music2 size={18} />} open={openGroups.play} onToggle={() => toggleGroup('play')}>
+        <div className="bl-cell">
+          <span className="bl-cell__lb">
+            音质
+            <small>以音源实际提供的音质为准</small>
+          </span>
+          <select
+            className="bl-sel"
+            value={settings.playQuality}
+            aria-label="音质"
+            onChange={(event) => setAppSettings({ playQuality: event.target.value as AppSettings['playQuality'] })}
+          >
+            {['标准', '高品质', '无损'].map(option => <option key={option}>{option}</option>)}
+          </select>
+        </div>
+        <div className="bl-cell">
+          <span className="bl-cell__lb">
+            自动播放
+            <small>播放结束时自动播放推荐</small>
+          </span>
+          <button
+            type="button"
+            className={`bl-sw ${settings.autoPlay ? 'is-on' : ''}`}
+            role="switch"
+            aria-checked={settings.autoPlay}
+            aria-label="自动播放"
+            onClick={() => setAppSettings({ autoPlay: !settings.autoPlay })}
+          />
+        </div>
+        <div className="bl-cell">
+          <span className="bl-cell__lb">
+            歌词显示
+            <small>打开播放页时自动显示歌词</small>
+          </span>
+          <button
+            type="button"
+            className={`bl-sw ${settings.showLyrics ? 'is-on' : ''}`}
+            role="switch"
+            aria-checked={settings.showLyrics}
+            aria-label="歌词显示"
+            onClick={() => setAppSettings({ showLyrics: !settings.showLyrics })}
+          />
+        </div>
+      </Accordion>
+
+      <Accordion title="下载" icon={<Download size={18} />} open={openGroups.download} onToggle={() => toggleGroup('download')}>
+        {!isMobilePlatform() ? (
+          <div className="bl-cell">
+            <span className="bl-cell__lb">下载目录</span>
+            <span className="bl-cell__val" title={settings.downloadDir}>{settings.downloadDir || '系统音乐目录 / BiliMusic'}</span>
+            <button type="button" className="bl-btn bl-btn--sm" onClick={changeDownloadDir}>
+              <FolderOpen size={13} />更改
+            </button>
+          </div>
+        ) : (
+          <div className="bl-cell">
+            <span className="bl-cell__lb">
+              保存位置
+              <small>自动保存到系统音乐目录</small>
+            </span>
+            <span className="bl-cell__val">Music/BiliMusic/</span>
+          </div>
+        )}
+        <div className="bl-cell">
+          <span className="bl-cell__lb">
+            下载音质
+            <small>以音源实际提供的音质为准</small>
+          </span>
+          <select
+            className="bl-sel"
+            value={settings.downloadQuality}
+            aria-label="下载音质"
+            onChange={(event) => setAppSettings({ downloadQuality: event.target.value as AppSettings['downloadQuality'] })}
+          >
+            {['标准', '高品质', '无损'].map(option => <option key={option}>{option}</option>)}
+          </select>
+        </div>
+      </Accordion>
+
+      <Accordion title="歌单迁移" icon={<FileDown size={18} />} open={openGroups.transfer} onToggle={() => toggleGroup('transfer')}>
+        <div className="bl-cell bl-cell--stack">
+          <div className="bl-cell__btns">
+            <Btn small onClick={exportPlaylists}><FileDown size={13} />导出歌单</Btn>
+            <Btn small onClick={() => importInputRef.current?.click()}><FileUp size={13} />导入歌单</Btn>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(event) => void importPlaylists(event.target.files?.[0])}
+            />
+          </div>
+          <p className="bl-hint">导出为 JSON 文件，导入时会跳过同名或无效项目。</p>
+          {playlistTransferMessage && <span className="bl-msg">{playlistTransferMessage}</span>}
+        </div>
+      </Accordion>
+
+      <Accordion title="歌单云同步" icon={<Cloud size={18} />} open={openGroups.sync} onToggle={() => toggleGroup('sync')}>
+        <div className="bl-fld">
+          <span>WebDAV 地址</span>
+          <input
+            type="url"
+            value={davUrl}
+            onChange={(event) => setDavUrl(event.target.value)}
+            placeholder="https://dav.jianguoyun.com/dav/"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="WebDAV 地址"
+          />
+        </div>
+        <div className="bl-fld">
+          <span>账号</span>
+          <input
+            type="text"
+            value={davUser}
+            onChange={(event) => setDavUser(event.target.value)}
+            placeholder="WebDAV 账号"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="WebDAV 账号"
+          />
+        </div>
+        <div className="bl-fld">
+          <span>密码</span>
+          <input
+            type="password"
+            value={davPass}
+            onChange={(event) => setDavPass(event.target.value)}
+            placeholder={davConfigured ? '已保存（修改请重新输入）' : '应用专用密码'}
+            autoComplete="off"
+            aria-label="WebDAV 密码"
+          />
+        </div>
+        <p className="bl-hint">坚果云等建议使用应用专用密码。</p>
+        <div className="bl-cell">
+          <div className="bl-cell__btns">
+            <Btn small onClick={handleTestWebdav}><RefreshCw size={13} />测试连接</Btn>
+            <Btn small primary onClick={handleSaveWebdav}>保存配置</Btn>
+          </div>
+        </div>
+        <div className="bl-cell">
+          <div className="bl-cell__btns">
+            <Btn small primary disabled={!davConfigured || syncBusy} onClick={() => runSyncTask(runSync, '正在同步…')}>
+              <RefreshCw size={13} />立即同步
+            </Btn>
+            <Btn small disabled={!davConfigured || syncBusy} onClick={() => runSyncTask(forceUpload, '正在上传…')}>
+              <CloudUpload size={13} />上传到云端
+            </Btn>
+            <Btn small disabled={!davConfigured || syncBusy} onClick={() => runSyncTask(forceDownload, '正在下载…')}>
+              <CloudDownload size={13} />从云端下载
+            </Btn>
+          </div>
+        </div>
+        {(syncMessage || lastSync) && (
+          <p className="bl-hint">
+            {syncMessage || (davConfigured ? '已配置' : '尚未配置 WebDAV')}
+            {lastSync ? ` · 上次同步：${new Date(lastSync).toLocaleString()}` : ''}
+          </p>
+        )}
+      </Accordion>
+
+      <Accordion title="关于" icon={<Info size={18} />} open={openGroups.about} onToggle={() => toggleGroup('about')}>
+        <div className="bl-cell">
+          <span className="bl-cell__lb">版本</span>
+          <span className="bl-cell__val">BiliMusic v{appVersion}</span>
+        </div>
+        <div className="bl-cell">
+          <div className="bl-cell__btns">
+            <Btn small onClick={checkUpdate}><SettingsIcon size={13} />检查更新</Btn>
+            {updateAction && (
+              <Btn small primary onClick={runUpdateAction}>
+                <RefreshCw size={13} />{updateAction === 'restart' ? '重启并安装' : '立即重载'}
+              </Btn>
+            )}
+            <Btn small onClick={() => window.electronAPI?.openExternal?.('https://github.com/Van-Echo/BiliMusic-Android')}>
+              <Github size={13} />关于项目
+            </Btn>
+          </div>
+        </div>
+        {updateStatus && (
+          <p className="bl-hint" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {updateStatus.startsWith('正在') && <Spinner size={12} />}
+            {updateStatus}
+          </p>
+        )}
+      </Accordion>
+
+      <p className="bl-note">音源来自 B站视频 · 设置保存在本机</p>
+    </Page>
   )
 }

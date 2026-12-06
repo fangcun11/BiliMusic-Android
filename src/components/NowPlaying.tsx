@@ -1,46 +1,60 @@
-import { usePlaybackMode } from '@/hooks/usePlaybackMode'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import {
-  ChevronDown, Play, Pause, SkipBack, SkipForward,
-  Heart, Volume2, VolumeX, Search, Music, Loader2, X, MessageCircle, ExternalLink, ThumbsUp, RefreshCw,
-  Maximize2, Minimize2,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  ExternalLink,
+  Heart,
+  ListMusic,
+  Loader2,
+  Maximize2,
+  MessageCircle,
+  Mic2,
+  Minimize2,
+  Music,
+  Pause,
+  Play,
+  RefreshCw,
+  Search,
+  SkipBack,
+  SkipForward,
+  ThumbsUp,
 } from 'lucide-react'
 import { usePlayer, usePlayerProgress } from '@/contexts/PlayerContext'
-import { useNowPlaying } from '@/contexts/NowPlayingContext'
+import { useNowPlaying, type PlayerTab } from '@/contexts/NowPlayingContext'
 import { useAppSettings } from '@/hooks/useAppSettings'
+import { useDownloadRecord } from '@/hooks/useDownloads'
 import { useLyrics } from '@/hooks/useLyrics'
+import { usePlaybackMode } from '@/hooks/usePlaybackMode'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
-import PlayerSlider from '@/components/PlayerSlider'
-import DownloadButton from '@/components/DownloadButton'
-import LyricsView from '@/components/LyricsView'
-import type { LyricCandidate } from '@/services/lyrics'
+import { canDownload, startDownload } from '@/services/downloads'
 import { getVideoComments, type VideoComment } from '@/services/api'
+import LyricsView from '@/components/LyricsView'
+import QueueList from '@/components/QueueList'
+import { Range, Sheet, Spinner } from '@/components/bili/ui'
+import { formatCount, formatDuration } from '@/utils/format'
+import type { LyricCandidate } from '@/services/lyrics'
+import type { Track } from '@/types'
 
-const sliderTheme = {
-  ['--track-bg']: 'rgba(255,255,255,0.18)',
-  ['--track-fill']: '#ffffff',
-  ['--track-thumb']: '#ffffff',
-} as React.CSSProperties
-
-const spring = { type: 'spring', stiffness: 360, damping: 32, mass: 0.75 } as const
-const noDrag = { WebkitAppRegion: 'no-drag' } as React.CSSProperties
 const commentPageSize = 20
 
 export default function NowPlaying() {
   const navigate = useNavigate()
   const player = usePlayer()
   const { progress, duration: liveDuration, setProgress } = usePlayerProgress()
-  const { expanded, close } = useNowPlaying()
+  const { expanded, tab, close, setTab } = useNowPlaying()
   const { settings } = useAppSettings()
   const track = player.currentTrack
   const panelRef = useRef<HTMLDivElement>(null)
   const lyrics = useLyrics(track, expanded && settings.showLyrics)
   const duration = liveDuration || track?.duration || 0
+  const mobile = isMobilePlatform()
+  const mode = usePlaybackMode()
+
   const [fullscreen, setFullscreen] = useState(false)
-  const [controlsVisible, setControlsVisible] = useState(true)
-  const [commentsOpen, setCommentsOpen] = useState(false)
   const [commentsStatus, setCommentsStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [comments, setComments] = useState<VideoComment[]>([])
   const [commentsPage, setCommentsPage] = useState(1)
@@ -52,7 +66,6 @@ export default function NowPlaying() {
     const panel = panelRef.current
     if (!expanded || !panel) return
     const trigger = document.activeElement
-    // 打开覆盖层后移入焦点，键盘不再操作被遮住的底部按钮。
     panel.focus({ preventScroll: true })
     return () => {
       if (trigger instanceof HTMLElement && trigger.isConnected
@@ -64,7 +77,7 @@ export default function NowPlaying() {
 
   useEffect(() => {
     if (!expanded) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [expanded, close])
@@ -85,21 +98,10 @@ export default function NowPlaying() {
 
   const toggleFullscreen = () => {
     window.electronAPI?.toggleFullscreen?.()
-    window.electronAPI?.isFullscreen?.()
-      .then(setFullscreen)
-      .catch(() => {})
     window.setTimeout(() => {
-      window.electronAPI?.isFullscreen?.()
-        .then(setFullscreen)
-        .catch(() => {})
+      window.electronAPI?.isFullscreen?.().then(setFullscreen).catch(() => {})
     }, 180)
   }
-
-  // ===== 移动端歌词模式：歌词替换封面显示（点封面切换） =====
-  const [lyricsMode, setLyricsMode] = useState(false)
-  const mobile = isMobilePlatform()
-
-  const mode = usePlaybackMode()
 
   const openArtistSpace = () => {
     if (!track?.artist.trim()) return
@@ -112,7 +114,6 @@ export default function NowPlaying() {
     if (window.electronAPI?.openExternal) {
       window.electronAPI.openExternal(`https://www.bilibili.com/video/${track.bvid}`)
     } else {
-      // WebView 环境无 electronAPI：直接导航（shouldOverrideUrlLoading 会交给系统浏览器）
       window.open(`https://www.bilibili.com/video/${track.bvid}`, '_blank')
     }
   }
@@ -128,51 +129,20 @@ export default function NowPlaying() {
 
     try {
       const data = await getVideoComments({ bvid: track.bvid, aid: track.aid }, page, commentPageSize)
-      setComments((prev) => page === 1 ? data.items : [...prev, ...data.items])
+      setComments(prev => (page === 1 ? data.items : [...prev, ...data.items]))
       setCommentsTotal(data.total)
       setCommentsPage(page)
       setCommentsStatus('ready')
     } catch (error) {
-      const message = error instanceof Error ? error.message : '评论加载失败'
-      setCommentsError(message)
+      setCommentsError(error instanceof Error ? error.message : '评论加载失败')
       setCommentsStatus('error')
     } finally {
       setCommentsLoadingMore(false)
     }
   }, [track?.aid, track?.bvid])
 
-  const toggleComments = () => {
-    const nextOpen = !commentsOpen
-    setCommentsOpen(nextOpen)
-    if (nextOpen && commentsStatus === 'idle') {
-      void loadComments(1)
-    }
-  }
-
+  // 切歌后重置评论
   useEffect(() => {
-    if (!expanded || !fullscreen) {
-      setControlsVisible(true)
-      return
-    }
-
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const revealControls = () => {
-      setControlsVisible(true)
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(() => setControlsVisible(false), 5000)
-    }
-
-    revealControls()
-    const events: (keyof WindowEventMap)[] = ['mousemove', 'mousedown', 'wheel', 'keydown', 'touchstart', 'touchmove']
-    events.forEach(event => window.addEventListener(event, revealControls, { passive: true }))
-    return () => {
-      if (timer) clearTimeout(timer)
-      events.forEach(event => window.removeEventListener(event, revealControls))
-    }
-  }, [expanded, fullscreen])
-
-  useEffect(() => {
-    setCommentsOpen(false)
     setCommentsStatus('idle')
     setComments([])
     setCommentsPage(1)
@@ -180,6 +150,11 @@ export default function NowPlaying() {
     setCommentsError('')
     setCommentsLoadingMore(false)
   }, [track?.id])
+
+  // 打开评论面板时才请求，避免无谓流量
+  useEffect(() => {
+    if (expanded && tab === 'comments' && commentsStatus === 'idle') void loadComments(1)
+  }, [expanded, tab, commentsStatus, loadComments])
 
   return (
     <AnimatePresence>
@@ -190,278 +165,216 @@ export default function NowPlaying() {
           role="region"
           aria-label="播放详情"
           key="now-playing"
-          className={`now-playing ${mobile ? 'now-playing--mobile' : ''} ${fullscreen ? 'is-fullscreen' : ''} ${fullscreen && !controlsVisible ? 'is-immersive-idle' : ''}`}
-          initial={{ opacity: 0, scale: 1.015 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.985 }}
-          transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+          className="bl-player"
+          initial={{ y: '100%' }}
+          animate={{ y: 0 }}
+          exit={{ y: '100%' }}
+          transition={{ type: 'spring', stiffness: 320, damping: 34 }}
         >
-          <div className="now-playing-smoke" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </div>
-          {/* 移动端：纯色背景，不渲染模糊放大封面（省内存）；桌面端保留沉浸背景 */}
-          {!mobile && (
-            <div className="now-playing-bg">
-              {track.coverUrl && (
-                <>
-                  <motion.div
-                    className="now-playing-bg__cover"
-                    style={{ backgroundImage: `url(${track.coverUrl})` }}
-                    initial={{ opacity: 0, scale: 1.12 }}
-                    animate={{ opacity: 0.72, scale: [1.16, 1.25, 1.18] }}
-                    transition={{ opacity: { duration: 0.8 }, scale: { duration: 22, repeat: Infinity, ease: 'easeInOut' } }}
-                  />
-                  <motion.div
-                    className="now-playing-bg__disc"
-                    style={{ backgroundImage: `url(${track.coverUrl})` }}
-                    animate={{ rotate: player.isPlaying ? 360 : 0 }}
-                    transition={{ duration: 34, repeat: player.isPlaying ? Infinity : 0, ease: 'linear' }}
-                  />
-                </>
-              )}
-            </div>
-          )}
-
-          <header className="now-playing-top now-playing-ui now-playing-ui--top" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
-            {!mobile && (
-              <motion.button
-                type="button"
-                className="now-playing-close"
-                onClick={close}
-                title="收起 (Esc)"
-                style={noDrag}
-                whileHover={{ y: 1, backgroundColor: 'rgba(255,255,255,0.18)' }}
-                whileTap={{ scale: 0.92 }}
-              >
-                <ChevronDown size={21} />
-              </motion.button>
-            )}
-            <div className="now-playing-top__actions" style={noDrag}>
-              <DownloadButton track={track} size={18} className="now-playing-close" />
-              <motion.button
-                type="button"
-                className="now-playing-close"
-                onClick={openSourceVideo}
-                title="在浏览器中打开视频"
-                whileHover={{ y: 1, backgroundColor: 'rgba(255,255,255,0.18)' }}
-                whileTap={{ scale: 0.92 }}
-              >
-                <ExternalLink size={18} />
-              </motion.button>
-              {!mobile && (
-                <motion.button
-                  type="button"
-                  className="now-playing-close"
-                  onClick={toggleFullscreen}
-                  title={fullscreen ? '退出全屏' : '全屏'}
-                  whileHover={{ y: 1, backgroundColor: 'rgba(255,255,255,0.18)' }}
-                  whileTap={{ scale: 0.92 }}
-                >
-                  {fullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
-                </motion.button>
-              )}
-              <motion.button
-                type="button"
-                className="now-playing-close"
-                onClick={close}
-                title="关闭播放页"
-                whileHover={{ y: 1, backgroundColor: 'rgba(255,255,255,0.18)' }}
-                whileTap={{ scale: 0.92 }}
-              >
-                <X size={19} />
-              </motion.button>
-            </div>
-          </header>
-
-          <main className="now-playing-main">
-            <motion.section
-              className="now-playing-left"
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ ...spring, delay: 0.08 }}
-            >
-              <div
-                className="now-playing-cover-wrap"
-                {...(mobile ? { onClick: () => setLyricsMode(v => !v) } : {})}
-              >
-                {mobile && lyricsMode ? (
-                  <div className="now-playing-lyrics-inline">
-                    <LyricsPanel lyrics={lyrics} track={track} onSeek={setProgress} currentTime={progress} />
-                  </div>
-                ) : (
-                  <>
-                    {!mobile && (
-                      <motion.div
-                        className="now-playing-cover-glow"
-                        animate={{ opacity: player.isPlaying ? [0.35, 0.72, 0.4] : 0.26 }}
-                        transition={{ duration: 3.8, repeat: Infinity, ease: 'easeInOut' }}
-                      />
-                    )}
-                    <motion.img
-                      layoutId="np-cover"
-                      className="now-playing-cover"
-                      src={track.coverUrl}
-                      alt={track.title}
-                      loading="eager"
-                      decoding="sync"
-                      draggable={false}
-                      initial={false}
-                      animate={{ opacity: 1, scale: 1, rotateX: 0 }}
-                      transition={spring}
-                    />
-                  </>
-                )}
-              </div>
-
-              <div className="now-playing-meta">
-                <div className="now-playing-title-block">
-                  <motion.h1 layoutId="np-title" transition={spring}>{track.title}</motion.h1>
-                  <motion.button
-                    type="button"
-                    className="now-playing-artist-link"
-                    layoutId="np-artist"
-                    transition={spring}
-                    onClick={openArtistSpace}
-                    title={`查看 ${track.artist} 的个人空间`}
-                  >
-                    {track.artist}
-                  </motion.button>
-                </div>
-                <div className="now-playing-meta__actions">
-                  {mobile && (
-                    <motion.button
-                      type="button"
-                      className={`now-playing-heart now-playing-ui ${commentsOpen ? 'is-liked' : ''}`}
-                      onClick={toggleComments}
-                      whileHover={{ scale: 1.08 }}
-                      whileTap={{ scale: 0.88 }}
-                      title="查看评论"
-                    >
-                      <MessageCircle size={22} />
-                    </motion.button>
-                  )}
-                  {!mobile && (
-                    <RoundIcon active={commentsOpen} onClick={toggleComments} title="查看评论">
-                      <MessageCircle size={22} />
-                    </RoundIcon>
-                  )}
-                </div>
-              </div>
-
-              <div className="now-playing-progress now-playing-ui" style={sliderTheme}>
-                <PlayerSlider
-                  ariaLabel="播放进度"
-                  value={progress}
-                  max={duration}
-                  onChange={setProgress}
-                  disabled={duration <= 0}
-                  formatValue={formatTime}
-                  variant="progress"
-                />
-                <div className="now-playing-time">
-                  <span>{formatTime(progress)}</span>
-                  <span>-{formatTime(Math.max(duration - progress, 0))}</span>
-                </div>
-              </div>
-
-              <div className="now-playing-controls now-playing-ui now-playing-ui--controls">
-                {!mobile && (
-                  <div className="now-playing-volume-popover" style={sliderTheme}>
-                    <motion.button
-                      type="button"
-                      className="now-playing-volume-trigger"
-                      onClick={() => player.setIsMuted(!player.isMuted)}
-                      title={player.isMuted ? '取消静音' : '静音'}
-                      whileHover={{ scale: 1.08, y: -1 }}
-                      whileTap={{ scale: 0.9 }}
-                    >
-                      {player.isMuted || player.volume <= 0 ? <VolumeX size={20} /> : <Volume2 size={20} />}
-                    </motion.button>
-                    <div className="now-playing-volume-panel">
-                      <PlayerSlider
-                        ariaLabel="音量"
-                        value={player.isMuted ? 0 : player.volume}
-                        max={100}
-                        step={5}
-                        onChange={(v) => { player.setVolume(Math.round(v)); if (player.isMuted && v > 0) player.setIsMuted(false) }}
-                        variant="volume"
-                      />
-                    </div>
-                  </div>
-                )}
-                <div className="now-playing-control-cluster">
-                  <RoundIcon active={mode.active} onClick={mode.cycle} title={mode.label}>
-                    <mode.Icon size={20} />
-                  </RoundIcon>
-                  <RoundIcon onClick={player.prev} title="上一首">
-                    <SkipBack size={27} />
-                  </RoundIcon>
-                  <motion.button
-                    type="button"
-                    className="now-playing-play"
-                    aria-label={player.isPlaying ? '暂停' : '播放'}
-                    onClick={player.togglePlay}
-                    disabled={player.loadingAudio}
-                    whileHover={{ scale: player.loadingAudio ? 1 : 1.045 }}
-                    whileTap={{ scale: player.loadingAudio ? 1 : 0.94 }}
-                  >
-                    {player.loadingAudio
-                      ? <Loader2 size={27} className="spin" />
-                      : player.isPlaying ? <Pause size={30} fill="currentColor" /> : <Play size={30} fill="currentColor" style={{ marginLeft: 3 }} />}
-                  </motion.button>
-                  <RoundIcon onClick={player.next} title="下一首">
-                    <SkipForward size={27} />
-                  </RoundIcon>
-                  <RoundIcon
-                    active={Boolean(track.isLiked)}
-                    onClick={() => player.toggleLike(track.id)}
-                    title={track.isLiked ? '取消喜欢' : '喜欢'}
-                  >
-                    <Heart size={20} fill={track.isLiked ? 'currentColor' : 'none'} />
-                  </RoundIcon>
-                </div>
-              </div>
-            </motion.section>
-
-            <motion.section
-              className="now-playing-lyrics-card"
-              initial={{ opacity: 0, x: 34 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ ...spring, delay: 0.16 }}
-            >
-              {settings.showLyrics ? (
-                <LyricsPanel lyrics={lyrics} track={track} onSeek={setProgress} currentTime={progress} />
-              ) : (
-                <Centered>
-                  <Music size={42} strokeWidth={1.25} />
-                  <strong>歌词显示已关闭</strong>
-                  <span>可以在设置中重新开启歌词显示</span>
-                </Centered>
-              )}
-            </motion.section>
-          </main>
-
-          <AnimatePresence>
-            {commentsOpen && (
-              <CommentsPanel
-                comments={comments}
-                status={commentsStatus}
-                error={commentsError}
-                total={commentsTotal}
-                coverUrl={track.coverUrl}
-                hasMore={comments.length > 0 && comments.length < commentsTotal}
-                loadingMore={commentsLoadingMore}
-                onClose={() => setCommentsOpen(false)}
-                onRetry={() => loadComments(1)}
-                onLoadMore={() => loadComments(commentsPage + 1)}
+          <div className="bl-player__stage">
+            {track.coverUrl ? (
+              <motion.img
+                layoutId="np-cover"
+                className="bl-player__cover"
+                src={track.coverUrl}
+                alt={track.title}
+                draggable={false}
               />
+            ) : (
+              <div className="bl-player__cover bl-player__cover--empty"><Music size={40} /></div>
             )}
-          </AnimatePresence>
+
+            <div className="bl-player__nav">
+              <button type="button" onClick={close} aria-label="收起" title="收起 (Esc)">
+                <ChevronDown size={18} />收起
+              </button>
+              <span className="bl-tb">正在播放</span>
+              <DownloadAction track={track} compact />
+              <button type="button" onClick={openSourceVideo} aria-label="在浏览器中打开视频" title="在浏览器中打开视频">
+                <ExternalLink size={17} />
+              </button>
+              {!mobile && (
+                <button type="button" onClick={toggleFullscreen} aria-label={fullscreen ? '退出全屏' : '全屏'} title={fullscreen ? '退出全屏' : '全屏'}>
+                  {fullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+                </button>
+              )}
+            </div>
+
+            <div className="bl-player__seek">
+              <span>{formatDuration(progress)}</span>
+              <Range
+                label="播放进度"
+                value={progress}
+                max={duration}
+                onChange={setProgress}
+              />
+              <span>-{formatDuration(Math.max(duration - progress, 0))}</span>
+            </div>
+          </div>
+
+          <div className="bl-player__main">
+            <h1 className="bl-player__tt">{track.title}</h1>
+            <button type="button" className="bl-player__up" onClick={openArtistSpace} title={`查看 ${track.artist} 的空间`}>
+              <span className="bl-player__up-av">{track.artist.slice(0, 1).toUpperCase()}</span>
+              <span className="bl-player__up-nm">{track.artist}</span>
+              <span className="bl-player__up-tag">UP主</span>
+              <span className="bl-player__up-go"><ChevronRight size={15} /></span>
+            </button>
+
+            <div className="bl-player__transport">
+              <button type="button" className={`bl-ib ${mode.active ? 'is-on' : ''}`} onClick={mode.cycle} aria-label={mode.label} title={mode.label}>
+                <mode.Icon size={19} />
+              </button>
+              <button type="button" className="bl-ib" onClick={player.prev} aria-label="上一首" title="上一首">
+                <SkipBack size={25} />
+              </button>
+              <button
+                type="button"
+                className="bl-player__play"
+                onClick={player.togglePlay}
+                disabled={player.loadingAudio}
+                aria-label={player.isPlaying ? '暂停' : '播放'}
+              >
+                {player.loadingAudio
+                  ? <Loader2 size={24} className="bl-spin" />
+                  : player.isPlaying
+                    ? <Pause size={26} fill="currentColor" />
+                    : <Play size={26} fill="currentColor" style={{ marginLeft: 3 }} />}
+              </button>
+              <button type="button" className="bl-ib" onClick={player.next} aria-label="下一首" title="下一首">
+                <SkipForward size={25} />
+              </button>
+              <button
+                type="button"
+                className={`bl-ib ${tab === 'lyrics' ? 'is-on' : ''}`}
+                onClick={() => setTab('lyrics')}
+                aria-label="歌词"
+                title="歌词"
+                style={{ fontSize: 13, fontWeight: 600 }}
+              >
+                <Mic2 size={17} />
+              </button>
+            </div>
+
+            <div className="bl-player__acts">
+              <Action
+                active={Boolean(track.isLiked)}
+                label={track.isLiked ? '已喜欢' : '喜欢'}
+                icon={<Heart size={20} fill={track.isLiked ? 'currentColor' : 'none'} />}
+                onClick={() => player.toggleLike(track.id)}
+              />
+              <DownloadAction track={track} />
+              <Action
+                active={tab === 'queue'}
+                label="队列"
+                icon={<ListMusic size={20} />}
+                onClick={() => setTab('queue')}
+              />
+              <Action
+                active={tab === 'comments'}
+                label="评论"
+                icon={<MessageCircle size={20} />}
+                onClick={() => setTab('comments')}
+              />
+              <Action label="打开视频" icon={<ExternalLink size={20} />} onClick={openSourceVideo} />
+            </div>
+          </div>
+
+          <div className="bl-panel">
+            <div className="bl-ptabs" role="tablist">
+              {([['lyrics', '歌词'], ['queue', '队列'], ['comments', '评论']] as [PlayerTab, string][]).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === value}
+                  className={tab === value ? 'is-on' : ''}
+                  onClick={() => setTab(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className={`bl-pbody ${tab === 'lyrics' ? 'is-lyrics' : ''}`}>
+              {tab === 'lyrics' && (
+                <LyricsPanel
+                  lyrics={lyrics}
+                  track={track}
+                  currentTime={progress}
+                  onSeek={setProgress}
+                  enabled={settings.showLyrics}
+                />
+              )}
+              {tab === 'queue' && <QueueList />}
+              {tab === 'comments' && (
+                <CommentsPanel
+                  comments={comments}
+                  status={commentsStatus}
+                  error={commentsError}
+                  total={commentsTotal}
+                  hasMore={comments.length > 0 && comments.length < commentsTotal}
+                  loadingMore={commentsLoadingMore}
+                  onRetry={() => loadComments(1)}
+                  onLoadMore={() => loadComments(commentsPage + 1)}
+                />
+              )}
+            </div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>
+  )
+}
+
+function Action({
+  icon,
+  label,
+  onClick,
+  active = false,
+}: {
+  icon: ReactNode
+  label: string
+  onClick: () => void
+  active?: boolean
+}) {
+  return (
+    <button type="button" className={active ? 'is-on' : ''} onClick={onClick} aria-label={label}>
+      {icon}
+      <span>{label}</span>
+    </button>
+  )
+}
+
+function DownloadAction({ track, compact = false }: { track: Track; compact?: boolean }) {
+  const record = useDownloadRecord(track.id)
+  const { showToast } = usePlayer()
+  const busy = Boolean(record && ['preparing', 'queued', 'downloading', 'paused'].includes(record.state))
+  const done = record?.state === 'completed'
+
+  const run = async () => {
+    if (!canDownload()) { showToast('请在 Android 或 Windows 客户端中下载'); return }
+    try {
+      await startDownload(track)
+      showToast('已加入下载，可在本地查看进度')
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '无法开始下载')
+    }
+  }
+
+  if (compact) {
+    return (
+      <button type="button" onClick={run} disabled={busy || done} aria-label={done ? '已下载' : busy ? '下载中' : '下载'} title={done ? '已下载' : '下载'}>
+        {done ? <Check size={17} /> : busy ? <Loader2 size={17} className="bl-spin" /> : <Download size={17} />}
+      </button>
+    )
+  }
+
+  return (
+    <Action
+      label={done ? '已下载' : busy ? '下载中' : '下载'}
+      icon={done ? <Check size={20} /> : busy ? <Loader2 size={20} className="bl-spin" /> : <Download size={20} />}
+      onClick={() => { if (!busy && !done) void run() }}
+    />
   )
 }
 
@@ -470,10 +383,8 @@ function CommentsPanel({
   status,
   error,
   total,
-  coverUrl,
   hasMore,
   loadingMore,
-  onClose,
   onRetry,
   onLoadMore,
 }: {
@@ -481,99 +392,71 @@ function CommentsPanel({
   status: 'idle' | 'loading' | 'ready' | 'error'
   error: string
   total: number
-  coverUrl: string
   hasMore: boolean
   loadingMore: boolean
-  onClose: () => void
   onRetry: () => void
   onLoadMore: () => void
 }) {
+  if (status === 'loading' || status === 'idle') {
+    return <div className="bl-lyr__empty"><Spinner /><span>正在加载评论…</span></div>
+  }
+
+  if (status === 'error') {
+    return (
+      <div className="bl-lyr__empty" style={{ color: 'var(--bl-text-2)', background: 'var(--bl-card)' }}>
+        <strong>评论加载失败</strong>
+        <span>{error || '稍后再试一次'}</span>
+        <button type="button" onClick={onRetry}><RefreshCw size={14} />重新加载</button>
+      </div>
+    )
+  }
+
   return (
-    <motion.aside
-      className="now-playing-comments"
-      style={{ '--comment-cover': coverUrl ? `url(${coverUrl})` : 'none' } as React.CSSProperties}
-      initial={{ opacity: 0, x: 42, scale: 0.985 }}
-      animate={{ opacity: 1, x: 0, scale: 1 }}
-      exit={{ opacity: 0, x: 42, scale: 0.985 }}
-      transition={spring}
-    >
-      <div className="now-playing-comments__aura" aria-hidden="true" />
-      <div className="now-playing-comments__head">
-        <div>
-          <span><MessageCircle size={17} />评论</span>
-          <small>{total > 0 ? `${formatCount(total)} 条互动` : '正在读取 Bilibili 评论'}</small>
+    <div>
+      <div className="bl-res-head"><span>评论</span><span>共 {formatCount(total)} 条</span></div>
+      {comments.length === 0 ? (
+        <div className="bl-lyr__empty" style={{ color: 'var(--bl-text-2)', background: 'var(--bl-card)' }}>
+          <strong>暂无评论</strong>
+          <span>这个视频下还没有可展示的评论</span>
         </div>
-        <button type="button" onClick={onClose} title="关闭评论">
-          <X size={18} />
-        </button>
-      </div>
-
-      <div className="now-playing-comments__body">
-        {status === 'loading' && (
-          <Centered>
-            <Loader2 size={28} className="spin" />
-            <span>正在加载评论...</span>
-          </Centered>
-        )}
-
-        {status === 'error' && (
-          <Centered>
-            <MessageCircle size={42} strokeWidth={1.25} />
-            <strong>评论加载失败</strong>
-            <span>{error || '稍后再试一次'}</span>
-            <button type="button" onClick={onRetry}><RefreshCw size={14} /> 重新加载</button>
-          </Centered>
-        )}
-
-        {status === 'ready' && comments.length === 0 && (
-          <Centered>
-            <MessageCircle size={42} strokeWidth={1.25} />
-            <strong>暂无评论</strong>
-            <span>这个视频下还没有可展示的评论</span>
-          </Centered>
-        )}
-
-        {status === 'ready' && comments.length > 0 && (
-          <div className="now-playing-comments__list">
-            {comments.map((comment) => (
-              <article key={comment.id} className="now-playing-comment">
-                {comment.avatar
-                  ? <img src={comment.avatar} alt="" />
-                  : <div className="now-playing-comment__avatar">{comment.author.slice(0, 1).toUpperCase()}</div>}
-                <div className="now-playing-comment__content">
-                  <div className="now-playing-comment__meta">
-                    <strong>{comment.author}</strong>
-                    <span>{formatCommentTime(comment.createdAt)}</span>
-                  </div>
-                  <p>{comment.message}</p>
-                  <div className="now-playing-comment__stats">
-                    <span><ThumbsUp size={13} />{formatCount(comment.like)}</span>
-                    {comment.replyCount > 0 && <span>{formatCount(comment.replyCount)} 条回复</span>}
-                  </div>
-                </div>
-              </article>
-            ))}
-
-            {hasMore && (
-              <button type="button" className="now-playing-comments__more" onClick={onLoadMore} disabled={loadingMore}>
-                {loadingMore ? <Loader2 size={15} className="spin" /> : <MessageCircle size={15} />}
-                {loadingMore ? '加载中...' : '加载更多评论'}
-              </button>
-            )}
+      ) : comments.map(comment => (
+        <article key={comment.id} className="bl-cm">
+          <div className="bl-cm__av">
+            {comment.avatar ? <img src={comment.avatar} alt="" /> : comment.author.slice(0, 1).toUpperCase()}
           </div>
-        )}
-      </div>
-    </motion.aside>
+          <div className="bl-cm__bd">
+            <div className="bl-cm__nm">{comment.author} · {formatCommentTime(comment.createdAt)}</div>
+            <p className="bl-cm__tx">{comment.message}</p>
+            <div className="bl-cm__st">
+              <span><ThumbsUp size={12} />{formatCount(comment.like)}</span>
+              {comment.replyCount > 0 && <span>{formatCount(comment.replyCount)} 条回复</span>}
+            </div>
+          </div>
+        </article>
+      ))}
+      {hasMore && (
+        <button type="button" className="bl-cm__more" onClick={onLoadMore} disabled={loadingMore}>
+          {loadingMore ? <Loader2 size={15} className="bl-spin" /> : <MessageCircle size={15} />}
+          {loadingMore ? '加载中…' : '加载更多评论'}
+        </button>
+      )}
+      {!hasMore && comments.length > 0 && <p className="bl-note">已加载全部评论</p>}
+    </div>
   )
 }
 
 function LyricsPanel({
-  lyrics, track, onSeek, currentTime,
+  lyrics,
+  track,
+  currentTime,
+  onSeek,
+  enabled,
 }: {
   lyrics: ReturnType<typeof useLyrics>
-  track: { title: string; artist: string }
-  onSeek: (t: number) => void
+  track: Track
   currentTime: number
+  onSeek: (time: number) => void
+  enabled: boolean
 }) {
   const { status, result, search, choose, retry } = lyrics
   const [searchOpen, setSearchOpen] = useState(false)
@@ -591,8 +474,7 @@ function LyricsPanel({
   const doSearch = async () => {
     if (!query.trim()) return
     setSearching(true)
-    const r = await search(query)
-    setResults(r)
+    setResults(await search(query))
     setSearching(false)
   }
 
@@ -603,110 +485,83 @@ function LyricsPanel({
     setSearchOpen(false)
   }
 
-  return (
-    <div className="lyrics-panel">
-      <div className="lyrics-panel__body">
-        {status === 'loading' && (
-          <Centered>
-            <Loader2 size={28} className="spin" />
-            <span>匹配歌词中...</span>
-          </Centered>
-        )}
-        {status === 'empty' && (
-          <Centered>
-            <Music size={42} strokeWidth={1.25} />
-            <strong>暂无歌词</strong>
-            <span>这首歌在歌词库里还没有匹配到</span>
-            <button type="button" onClick={openSearch}><Search size={14} /> 手动搜索歌词</button>
-          </Centered>
-        )}
-        {(status === 'ok' || status === 'unsynced') && result && (
-          <>
-            {status === 'unsynced' && <div className="lyrics-panel__hint">该版本无逐行时间轴，按普通歌词显示</div>}
-            <LyricsView lines={result.lines} currentTime={currentTime} synced={result.synced} onSeek={onSeek} />
-          </>
-        )}
+  if (!enabled) {
+    return (
+      <div className="bl-lyr">
+        <div className="bl-lyr__empty">
+          <Music size={30} />
+          <strong>歌词显示已关闭</strong>
+          <span>可以在设置 → 播放 中重新开启</span>
+        </div>
       </div>
+    )
+  }
 
-      <AnimatePresence>
-        {searchOpen && (
-          <motion.div
-            className="lyrics-drawer"
-            initial={{ opacity: 0, y: 18, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 18, scale: 0.985 }}
-            transition={spring}
-          >
-            <div className="lyrics-drawer__head">
-              <span>手动匹配歌词</span>
-              <button type="button" onClick={() => setSearchOpen(false)}><X size={18} /></button>
-            </div>
-            <div className="lyrics-drawer__search">
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') doSearch() }}
-                placeholder="歌名 歌手"
-                autoFocus
-              />
-              <button type="button" onClick={doSearch} disabled={searching}>
-                {searching ? <Loader2 size={15} className="spin" /> : <Search size={15} />}
-                搜索
-              </button>
-            </div>
-            <div className="lyrics-drawer__list">
-              {results.length === 0 && !searching && <div className="lyrics-drawer__empty">输入歌名或歌手后搜索</div>}
-              {results.map((r) => (
-                <button key={r.id} type="button" className="lyrics-candidate" onClick={() => pick(r)} disabled={choosingId === r.id}>
-                  <span>
-                    <strong>{r.trackName}</strong>
-                    <small>{r.artistName} · {r.albumName || 'QQ Music'} · {formatTime(r.duration)}</small>
-                  </span>
-                  {choosingId === r.id ? <Loader2 size={16} className="spin" /> : <span>选择</span>}
-                </button>
-              ))}
-            </div>
-            <button type="button" className="lyrics-drawer__retry" onClick={() => { retry(); setSearchOpen(false) }}>
-              重新自动匹配
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+  return (
+    <div className="bl-lyr">
+      {status === 'loading' && (
+        <div className="bl-lyr__empty"><Spinner /><span>匹配歌词中…</span></div>
+      )}
+
+      {status === 'empty' && (
+        <div className="bl-lyr__empty">
+          <Music size={32} />
+          <strong>暂无歌词</strong>
+          <span>这首歌在歌词库里还没有匹配到</span>
+          <button type="button" onClick={openSearch}><Search size={14} />手动搜索歌词</button>
+        </div>
+      )}
+
+      {(status === 'ok' || status === 'unsynced') && result && (
+        <>
+          {status === 'unsynced' && <p className="bl-lyr__hint">该版本无逐行时间轴，按普通歌词显示</p>}
+          <LyricsView lines={result.lines} currentTime={currentTime} synced={result.synced} onSeek={onSeek} />
+        </>
+      )}
+
+      {status === 'ok' && (
+        <div style={{ padding: '0 16px 14px', display: 'flex', justifyContent: 'center' }}>
+          <button type="button" className="bl-btn bl-btn--sm" onClick={openSearch}>手动搜索歌词</button>
+        </div>
+      )}
+
+      <Sheet open={searchOpen} title="手动匹配歌词" onClose={() => setSearchOpen(false)}>
+        <div className="bl-ls-in">
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter') void doSearch() }}
+            placeholder="歌名 歌手"
+            aria-label="歌词搜索关键词"
+          />
+          <button type="button" className="bl-btn bl-btn--pri" onClick={doSearch} disabled={searching}>
+            {searching ? <Spinner size={15} /> : <Search size={15} />}搜索
+          </button>
+        </div>
+        {results.length === 0 && !searching && <p className="bl-note">输入歌名或歌手后搜索</p>}
+        {results.map(record => (
+          <button key={record.id} type="button" className="bl-ls-item" onClick={() => pick(record)} disabled={choosingId === record.id}>
+            <span className="bl-ls-item__main">
+              <b>{record.trackName}</b>
+              <small>{record.artistName} · {record.albumName || 'QQ Music'} · {formatDuration(record.duration)}</small>
+            </span>
+            {choosingId === record.id ? <Spinner size={16} /> : <span className="bl-ls-item__pick">选择</span>}
+          </button>
+        ))}
+        <div style={{ padding: '10px 16px 16px' }}>
+          <button type="button" className="bl-btn" style={{ width: '100%' }} onClick={() => { retry(); setSearchOpen(false) }}>
+            <RefreshCw size={14} />重新自动匹配
+          </button>
+        </div>
+      </Sheet>
     </div>
   )
-}
-
-function RoundIcon({ children, active, onClick, title }: { children: ReactNode; active?: boolean; onClick: () => void; title: string }) {
-  return (
-    <motion.button
-      type="button"
-      className={`now-playing-round ${active ? 'is-active' : ''}`}
-      onClick={onClick}
-      title={title}
-      aria-label={title}
-      whileHover={{ scale: 1.08, y: -1 }}
-      whileTap={{ scale: 0.9 }}
-    >
-      {children}
-    </motion.button>
-  )
-}
-
-function Centered({ children }: { children: ReactNode }) {
-  return <div className="lyrics-centered">{children}</div>
-}
-
-function formatCount(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return '0'
-  if (n >= 10000) return `${(n / 10000).toFixed(n >= 100000 ? 0 : 1)}万`
-  return n.toString()
 }
 
 function formatCommentTime(seconds: number): string {
   if (!seconds) return ''
   const date = new Date(seconds * 1000)
-  const now = Date.now()
-  const diff = Math.max(0, now - date.getTime())
+  const diff = Math.max(0, Date.now() - date.getTime())
   const minute = 60 * 1000
   const hour = 60 * minute
   const day = 24 * hour
@@ -714,11 +569,4 @@ function formatCommentTime(seconds: number): string {
   if (diff < day) return `${Math.floor(diff / hour)}小时前`
   if (diff < 7 * day) return `${Math.floor(diff / day)}天前`
   return date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })
-}
-
-function formatTime(seconds: number): string {
-  if (!seconds || seconds < 0) return '0:00'
-  const m = Math.floor(seconds / 60)
-  const s = Math.floor(seconds % 60)
-  return `${m}:${s.toString().padStart(2, '0')}`
 }

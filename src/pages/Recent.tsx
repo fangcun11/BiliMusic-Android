@@ -1,73 +1,59 @@
-import TrackListActions from '@/components/TrackListActions'
-import { useState, useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Clock, Trash2 } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { loadRecentTracks, saveRecentTracks } from '@/utils/storage'
-import { isMobilePlatform } from '@/hooks/useIsMobile'
-import {
-  ActionButton,
-  EmptyLibrary,
-  MusicHero,
-  MusicPageShell,
-  MusicSection,
-  TrackList,
-  TrackListRow,
-  defaultIconFor,
-} from '@/components/AppleMusicPage'
+import { useTrackMenu } from '@/components/bili/TrackMenu'
+import ListActions from '@/components/bili/ListActions'
+import { Empty, Page, Section, TrackRow } from '@/components/bili/ui'
 import type { Track } from '@/types'
 
 export default function Recent() {
   const [tracks, setTracks] = useState<Track[]>(() => loadRecentTracks())
   const player = usePlayer()
-  const mobile = isMobilePlatform()
+  const { openMenu } = useTrackMenu()
 
   const handleClear = useCallback(() => {
+    if (!tracks.length) return
+    if (!window.confirm('清空全部最近播放记录？')) return
     saveRecentTracks([])
     setTracks([])
-  }, [])
+  }, [tracks.length])
 
-  const heroImage = tracks[0]?.coverUrl
-  const heroActions = tracks.length > 0 && (
-    <>
-      <TrackListActions tracks={tracks} />
-      <ActionButton onClick={handleClear} tone="subtle">
-        <Trash2 size={16} />
-        清空
-      </ActionButton>
-    </>
-  )
+  if (!tracks.length) {
+    return (
+      <Page>
+        <Empty icon={<Clock size={22} />} title="暂无播放记录" desc="播放歌曲后将在此显示。" />
+      </Page>
+    )
+  }
 
   return (
-    <MusicPageShell>
-      {!mobile && (
-        <MusicHero
-          eyebrow="Recently Played"
-          title="最近播放"
-          subtitle={tracks.length ? `继续回到刚刚听过的 ${tracks.length} 首音乐。` : '播放歌曲后，最近听过的内容会在这里聚合。'}
-          image={heroImage}
-          tone="blue"
-          action={heroActions}
-        />
-      )}
-
-      {tracks.length === 0 ? (
-        <EmptyLibrary icon={defaultIconFor('recent')} title="暂无播放记录" subtitle="播放歌曲后将在此显示。" />
-      ) : (
-        <MusicSection title="播放记录" icon={<Clock size={22} />} action={mobile ? heroActions : undefined}>
-          <TrackList>
-            {tracks.map((track, index) => (
-              <TrackListRow
-                key={track.id + String(index)}
-                track={track}
-                index={index + 1}
-                isCurrent={player.currentTrack?.id === track.id}
-                isPlaying={player.isPlaying}
-                onPlay={() => player.playNow(track)}
-              />
-            ))}
-          </TrackList>
-        </MusicSection>
-      )}
-    </MusicPageShell>
+    <Page>
+      <Section
+        title={<><Clock size={16} color="var(--bl-pink)" />最近播放</>}
+        count={`${tracks.length} 首`}
+        actions={(
+          <ListActions tracks={tracks}>
+            <button type="button" className="bl-btn bl-btn--sm" onClick={handleClear}>
+              <Trash2 size={13} />清空
+            </button>
+          </ListActions>
+        )}
+      >
+        <div className="bl-list">
+          {tracks.map((track, index) => (
+            <TrackRow
+              key={track.id + String(index)}
+              track={track}
+              index={index + 1}
+              current={player.currentTrack?.id === track.id}
+              playing={player.isPlaying}
+              onPlay={() => player.playNow(track)}
+              onMore={() => openMenu(track)}
+            />
+          ))}
+        </div>
+      </Section>
+    </Page>
   )
 }

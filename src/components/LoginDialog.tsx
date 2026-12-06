@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { X, Loader2, Smartphone, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { Loader2, Smartphone, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react'
 import QRCode from 'qrcode'
 import { generateQrCode, pollQrCode } from '@/services/api'
 
@@ -13,7 +14,6 @@ interface LoginDialogProps {
 export default function LoginDialog({ onClose, onSuccess }: LoginDialogProps) {
   const [status, setStatus] = useState<QrStatus>('loading')
   const [qrDataUrl, setQrDataUrl] = useState<string>('')
-  const [qrcodeKey, setQrcodeKey] = useState<string>('')
   const [countdown, setCountdown] = useState(180)
   const [errorMsg, setErrorMsg] = useState('')
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -68,7 +68,6 @@ export default function LoginDialog({ onClose, onSuccess }: LoginDialogProps) {
         color: { dark: '#18191C', light: '#FFFFFF' },
       })
       setQrDataUrl(dataUrl)
-      setQrcodeKey(data.qrcodeKey)
       setStatus('waiting')
       startPolling(data.qrcodeKey)
     } catch (e: any) {
@@ -113,165 +112,72 @@ export default function LoginDialog({ onClose, onSuccess }: LoginDialogProps) {
   }, [onClose])
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(0,0,0,0.4)',
-        backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 1000,
-      }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+    <motion.div
+      className="bl-modal"
+      role="dialog"
+      aria-label="B站扫码登录"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
     >
-      <div
-        className="glass-panel-heavy"
-        style={{
-          width: 360,
-          padding: 'var(--space-2xl)',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 'var(--space-lg)',
-          animation: 'fadeIn 250ms var(--easing-spring)',
-        }}
+      <motion.div
+        className="bl-mdl"
+        initial={{ opacity: 0, y: 18, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 18, scale: 0.97 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+        onMouseDown={(event) => event.stopPropagation()}
       >
-        <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 className="text-h2">BiliBili 扫码登录</h2>
-          <button
-            onClick={onClose}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-muted)', padding: 4 }}
-          >
-            <X size={20} />
-          </button>
-        </div>
+        <div className="bl-lg">
+          <div className="bl-qr">
+            {status === 'loading' && <Loader2 size={30} className="bl-spin" style={{ color: 'var(--bl-pink)' }} />}
 
-        {/* QR Code Area */}
-        <div
-          style={{
-            width: 200,
-            height: 200,
-            borderRadius: 'var(--radius-md)',
-            background: '#fff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            position: 'relative',
-            overflow: 'hidden',
-          }}
-        >
-          {status === 'loading' && (
-            <Loader2 size={32} style={{ color: 'var(--color-primary)', animation: 'spin 1s linear infinite' }} />
-          )}
-
-          {(status === 'waiting' || status === 'scanned') && qrDataUrl && (
-            <>
-              <img src={qrDataUrl} alt="QR Code" style={{ width: 200, height: 200 }} />
-              {status === 'scanned' && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    background: 'rgba(255,255,255,0.85)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 8,
-                  }}
-                >
-                  <Smartphone size={32} style={{ color: 'var(--color-primary)' }} />
-                  <span className="text-body" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+            {(status === 'waiting' || status === 'scanned') && qrDataUrl && (
+              <>
+                <img src={qrDataUrl} alt="登录二维码" />
+                {status === 'scanned' && (
+                  <div className="bl-qr__mask">
+                    <Smartphone size={26} />
                     扫码成功
-                  </span>
-                  <span className="text-caption" style={{ color: 'var(--color-muted)' }}>
-                    请在手机上确认登录
-                  </span>
-                </div>
-              )}
-            </>
-          )}
+                    <small>请在手机上确认</small>
+                  </div>
+                )}
+              </>
+            )}
 
-          {status === 'success' && (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-              <CheckCircle2 size={40} style={{ color: '#52c41a' }} />
-              <span className="text-body" style={{ color: '#52c41a', fontWeight: 600 }}>
+            {status === 'success' && (
+              <div className="bl-qr__state bl-qr__state--ok">
+                <CheckCircle2 size={34} />
                 登录成功
-              </span>
-            </div>
-          )}
+              </div>
+            )}
 
-          {(status === 'expired' || status === 'error') && (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 }}>
-              {status === 'expired' ? (
-                <>
-                  <AlertCircle size={40} style={{ color: 'var(--color-muted)' }} />
-                  <span className="text-body" style={{ color: 'var(--color-muted)' }}>
-                    二维码已过期
-                  </span>
-                </>
-              ) : (
-                <>
-                  <AlertCircle size={40} style={{ color: 'var(--color-destructive)' }} />
-                  <span className="text-caption" style={{ color: 'var(--color-destructive)', textAlign: 'center' }}>
-                    {errorMsg || '生成二维码失败'}
-                  </span>
-                </>
-              )}
-              <button
-                onClick={generate}
-                style={{
-                  marginTop: 4,
-                  padding: '6px 16px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--color-primary)',
-                  color: 'var(--color-on-primary)',
-                  border: 'none',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  fontFamily: 'var(--font-body)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 4,
-                }}
-              >
-                <RefreshCw size={14} />
-                刷新二维码
-              </button>
-            </div>
-          )}
-        </div>
-
-        {status === 'waiting' && (
-          <div style={{ textAlign: 'center' }}>
-            <p className="text-body" style={{ color: 'var(--color-foreground)' }}>
-              请使用 BiliBili App 扫码登录
-            </p>
-            <p className="text-caption" style={{ color: 'var(--color-muted)', marginTop: 4 }}>
-              二维码有效期 {Math.floor(countdown / 60)}:{(countdown % 60).toString().padStart(2, '0')}
-            </p>
+            {(status === 'expired' || status === 'error') && (
+              <div className={`bl-qr__state ${status === 'error' ? 'bl-qr__state--err' : ''}`}>
+                <AlertCircle size={34} />
+                {status === 'expired' ? '二维码已过期' : (errorMsg || '生成二维码失败')}
+                <button type="button" className="bl-btn bl-btn--pri bl-btn--sm" onClick={generate}>
+                  <RefreshCw size={13} />刷新
+                </button>
+              </div>
+            )}
           </div>
-        )}
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--color-muted)' }}>
-          <span className="text-caption">打开 BiliBili App → 我的 → 扫一扫</span>
+          <p className="bl-lg__t">
+            {status === 'waiting' && '请使用 B站 App 扫码登录'}
+            {status === 'scanned' && '已扫码，请在手机上确认'}
+            {status === 'loading' && '正在获取二维码…'}
+          </p>
+          {status === 'waiting' && (
+            <p className="bl-lg__s">
+              有效期 {Math.floor(countdown / 60)}:{(countdown % 60).toString().padStart(2, '0')}
+            </p>
+          )}
+          <p className="bl-lg__s">B站 App → 我的 → 扫一扫</p>
         </div>
-      </div>
-
-      <style>{`
-        @keyframes fadeIn {
-          from { opacity: 0; transform: scale(0.95); }
-          to { opacity: 1; transform: scale(1); }
-        }
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
-    </div>
+      </motion.div>
+    </motion.div>
   )
 }

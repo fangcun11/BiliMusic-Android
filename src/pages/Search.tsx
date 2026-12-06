@@ -1,41 +1,37 @@
-import TrackListActions from '@/components/TrackListActions'
-import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
-import { ArrowLeft, ChevronRight, FolderPlus, History, Loader2, Music, Play, Search, Sparkles, UserRound, Users, Video, X } from 'lucide-react'
-import { useState, useCallback, useRef, useEffect, type ReactNode } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
+import {
+  ArrowLeft,
+  ChevronRight,
+  FolderPlus,
+  Loader2,
+  Music,
+  RefreshCw,
+  Search,
+  Users,
+  X,
+} from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { useAddToPlaylist } from '@/contexts/AddToPlaylistContext'
-import TrackActions from '@/components/TrackActions'
 import { addSearchHistory, loadSearchHistory } from '@/utils/storage'
 import {
-  searchVideo,
-  searchUsers,
   getUserVideos,
+  searchUsers,
+  searchVideo,
   type SearchItem,
-  type UserResult,
   type UpVideo,
+  type UserResult,
 } from '@/services/api'
+import { useTrackMenu } from '@/components/bili/TrackMenu'
+import ListActions from '@/components/bili/ListActions'
+import { Btn, Empty, Spinner, SubTabs, TrackRow } from '@/components/bili/ui'
+import { formatCount } from '@/utils/format'
 import type { Track } from '@/types'
 
 type SearchType = 'video' | 'user'
 type SelectedUser = { mid: number; name: string; avatar: string }
 type SearchRouteState = { openArtist?: string }
-
-const pageMotion = {
-  initial: { opacity: 0, y: 18 },
-  animate: { opacity: 1, y: 0 },
-  transition: { duration: 0.36, ease: [0.22, 1, 0.36, 1] as const },
-}
-
-const listMotion = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { staggerChildren: 0.035, delayChildren: 0.03 } },
-}
-
-const itemMotion = {
-  initial: { opacity: 0, y: 12, scale: 0.985 },
-  animate: { opacity: 1, y: 0, scale: 1 },
-}
 
 function getScrollParent(element: HTMLElement | null): HTMLElement | null {
   let node = element?.parentElement ?? null
@@ -56,19 +52,6 @@ function getScrollTargets(element: HTMLElement | null): Array<HTMLElement | Wind
     node = node.parentElement
   }
   return [...new Set(targets)]
-}
-
-function formatCount(n: number): string {
-  if (n >= 100000000) return `${(n / 100000000).toFixed(1)}亿`
-  if (n >= 10000) return `${(n / 10000).toFixed(1)}万`
-  return String(n)
-}
-
-function formatDuration(seconds: number): string {
-  if (!seconds) return ''
-  const m = Math.floor(seconds / 60)
-  const s = Math.floor(seconds % 60)
-  return `${m}:${s.toString().padStart(2, '0')}`
 }
 
 function parseDuration(d: string): number {
@@ -95,10 +78,11 @@ function searchItemToTrack(item: SearchItem): Track {
 
 export default function SearchPage() {
   const location = useLocation()
+  const navigate = useNavigate()
+  const { openMenu } = useTrackMenu()
   const [query, setQuery] = useState('')
   const [searchType, setSearchType] = useState<SearchType>('video')
   const [resultType, setResultType] = useState<SearchType>('video')
-  const [isFocused, setIsFocused] = useState(false)
   const [searchHistory, setSearchHistory] = useState(loadSearchHistory)
   const [hasSearched, setHasSearched] = useState(false)
   const [results, setResults] = useState<SearchItem[]>([])
@@ -142,7 +126,6 @@ export default function SearchPage() {
     if (!keyword.trim()) return
     const normalizedKeyword = keyword.trim()
     setSearchHistory(addSearchHistory(normalizedKeyword))
-    setIsFocused(false)
     const request = ++requestRef.current
     loadingMoreRef.current = false
     setLoadingMore(false)
@@ -195,7 +178,7 @@ export default function SearchPage() {
     setUserResults([])
     setError(null)
     if (query.trim()) {
-      executeSearch(query.trim(), type)
+      void executeSearch(query.trim(), type)
     } else {
       ++requestRef.current
       setLoading(false)
@@ -207,7 +190,6 @@ export default function SearchPage() {
     const normalizedArtist = artistName.trim()
     if (!normalizedArtist) return
     setSearchHistory(addSearchHistory(normalizedArtist))
-    setIsFocused(false)
     const request = ++requestRef.current
     loadingMoreRef.current = false
     setLoadingMore(false)
@@ -254,7 +236,7 @@ export default function SearchPage() {
     const artistName = (location.state as SearchRouteState | null)?.openArtist
     if (!artistName || consumedOpenArtistRef.current === artistName) return
     consumedOpenArtistRef.current = artistName
-    openArtistSpace(artistName)
+    void openArtistSpace(artistName)
   }, [location.state, openArtistSpace])
 
   const loadMore = useCallback(async () => {
@@ -309,23 +291,21 @@ export default function SearchPage() {
       if (!canLoadMore()) return
       if (pageRoot && scrollRoot) {
         const distance = pageRoot.getBoundingClientRect().bottom - scrollRoot.getBoundingClientRect().bottom
-        if (distance < 720) loadMore()
+        if (distance < 720) void loadMore()
         return
       }
       if (pageRoot) {
         const distance = pageRoot.getBoundingClientRect().bottom - window.innerHeight
-        if (distance < 720) loadMore()
+        if (distance < 720) void loadMore()
         return
       }
       const distance = sentinel.getBoundingClientRect().top - window.innerHeight
-      if (distance < 720) loadMore()
+      if (distance < 720) void loadMore()
     }
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && canLoadMore()) {
-          loadMore()
-        }
+        if (entries[0].isIntersecting && canLoadMore()) void loadMore()
       },
       { root: scrollRoot, rootMargin: '520px 0px' },
     )
@@ -363,282 +343,223 @@ export default function SearchPage() {
   const hasMoreResults = hasAnyResults && !reachedEnd && (pageRef.current < totalPagesRef.current || (totalResults > 0 && loadedCount < totalResults))
 
   return (
-    <motion.div ref={pageRootRef} className="apple-search-page" {...pageMotion}>
-      <section className="apple-search-hero">
-        <div className="apple-search-hero__shine" />
-        <div className="apple-search-titlebar">
-          <div>
-            <p className="apple-search-eyebrow">Search</p>
-            <h1>搜索</h1>
-          </div>
-          <div className="apple-search-signal" aria-hidden="true">
-            <Sparkles size={16} />
-            <span>Music</span>
-          </div>
-        </div>
-
-        <div className="apple-search-field"
-          onFocusCapture={() => setIsFocused(true)}
-          onBlurCapture={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setIsFocused(false)
-          }}
-        >
-          <div className={`apple-search-input-shell ${isFocused ? 'is-focused' : ''} ${loading ? 'is-loading' : ''}`}>
-            <div className="apple-search-input-icon">
-              {loading ? <Loader2 size={20} className="spin" /> : <Search size={20} />}
-            </div>
-            <input
-              type="text"
-              aria-label="搜索关键词"
-              autoComplete="off"
-              placeholder={searchType === 'video' ? '歌曲、艺人、视频' : 'UP 主、音乐人、频道'}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onClick={() => setIsFocused(true)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleSearch()
-                if (e.key === 'Escape') setIsFocused(false)
-              }}
-            />
-            <AnimatePresence>
-              {query && (
-                <motion.button
-                  key="clear"
-                  type="button"
-                  className="apple-search-clear"
-                  onClick={clearSearch}
-                  initial={{ opacity: 0, scale: 0.72 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.72 }}
-                  whileTap={{ scale: 0.9 }}
-                  title="清空"
-                >
-                  <X size={15} />
-                </motion.button>
-              )}
-            </AnimatePresence>
-          </div>
-          {isFocused && searchHistory.length > 0 && (
-            <section className="apple-search-history" aria-label="最近搜索">
-              <p><History size={14} aria-hidden="true" />最近搜索</p>
-              <div className="apple-search-history__items">
-                {searchHistory.map(keyword => (
-                  <button key={keyword} type="button" title={keyword}
-                    onClick={() => { setQuery(keyword); executeSearch(keyword, searchType) }}>
-                    {keyword}
-                  </button>
-                ))}
-              </div>
-            </section>
+    <div ref={pageRootRef} className="bl-srch">
+      <div className="bl-srch-top">
+        {!selectedUser && (
+          <button type="button" className="bl-srch-back" aria-label="返回" onClick={() => navigate(-1)}>
+            <ArrowLeft size={18} />
+          </button>
+        )}
+        <div className="bl-srch-in">
+          {loading ? <Loader2 size={15} className="bl-spin" /> : <Search size={15} />}
+          <input
+            type="text"
+            aria-label="搜索关键词"
+            autoComplete="off"
+            enterKeyHint="search"
+            placeholder={searchType === 'video' ? '歌曲、艺人、视频' : 'UP 主、音乐人、频道'}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) void handleSearch()
+            }}
+          />
+          {query && (
+            <button type="button" className="bl-srch-x" aria-label="清空" onClick={clearSearch}>
+              <X size={11} />
+            </button>
           )}
         </div>
+        <button type="button" className="bl-srch-go" onClick={() => void handleSearch()}>搜索</button>
+      </div>
 
-        <LayoutGroup>
-          <div className="apple-search-segment" role="tablist" aria-label="搜索类型">
-            <TypeTab active={searchType === 'video'} icon={<Video size={15} />} label="视频" onClick={() => switchType('video')} />
-            <TypeTab active={searchType === 'user'} icon={<Users size={15} />} label="UP主" onClick={() => switchType('user')} />
-          </div>
-        </LayoutGroup>
-      </section>
+      <SubTabs
+        tabs={[{ value: 'video' as SearchType, label: '视频' }, { value: 'user' as SearchType, label: 'UP主' }]}
+        value={searchType}
+        onChange={switchType}
+      />
 
-      <AnimatePresence>
-        {error && (
-          <motion.div
-            className="apple-search-error"
-            initial={{ opacity: 0, y: -8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.98 }}
-          >
-            <X size={16} />
-            <span>{error}</span>
-            <button onClick={() => setError(null)}>关闭</button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {error && (
+        <div className="bl-res-head" style={{ color: 'var(--bl-red)' }}>
+          <span>{error}</span>
+          <button type="button" className="bl-btn bl-btn--sm" onClick={() => setError(null)}>关闭</button>
+        </div>
+      )}
 
-      <AnimatePresence mode="sync" initial={false}>
+      <AnimatePresence mode="wait" initial={false}>
         {selectedUser ? (
-          <motion.div key="user-space" initial={{ opacity: 0, x: 28 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -18 }} transition={{ duration: 0.28 }}>
+          <motion.div key="user-space" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.24 }}>
             <UserSpaceView user={selectedUser} onBack={() => setSelectedUser(null)} />
           </motion.div>
         ) : loading ? (
-          <motion.div key="loading" className="apple-search-results" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <ResultsHeader query={query.trim()} total={0} mutedText="正在搜索" />
-            <LoadingRows type={searchType} />
+          <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <div className="bl-res-head"><span>正在搜索</span><span /></div>
+            <SkeletonRows />
           </motion.div>
         ) : hasSearched ? (
-          <motion.section key={`${resultType}-${currentQueryRef.current}`} className="apple-search-results" {...listMotion}>
-            <ResultsHeader query={currentQueryRef.current} total={totalResults} mutedText={hasAnyResults ? undefined : '无结果'} />
+          <motion.section key={`${resultType}-${currentQueryRef.current}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <div className="bl-res-head">
+              <span>“{currentQueryRef.current}”</span>
+              <span>{hasAnyResults ? `共 ${totalResults.toLocaleString()} 项` : '无结果'}</span>
+            </div>
 
             {resultType === 'user' ? (
-              <motion.div className="apple-search-list" variants={listMotion}>
-                {userResults.map((user) => (
-                  <UserCard
-                    key={user.mid}
-                    user={user}
-                    onEnter={() => setSelectedUser({ mid: user.mid, name: user.name, avatar: user.avatar })}
-                  />
-                ))}
-              </motion.div>
+              userResults.map(user => (
+                <button
+                  key={user.mid}
+                  type="button"
+                  className="bl-user-row"
+                  onClick={() => setSelectedUser({ mid: user.mid, name: user.name, avatar: user.avatar })}
+                >
+                  <span className="bl-user-row__av">
+                    {user.avatar ? <img src={user.avatar} alt="" loading="lazy" /> : <Users size={20} />}
+                  </span>
+                  <span className="bl-user-row__main">
+                    <span className="bl-user-row__nm" style={{ display: 'block' }}>{user.name}</span>
+                    <span className="bl-user-row__mt" style={{ display: 'block' }}>
+                      {formatCount(user.fans)}粉丝 · {user.videoCount}个视频
+                    </span>
+                    {user.sign && <span className="bl-user-row__sg" style={{ display: 'block' }}>{user.sign}</span>}
+                  </span>
+                  <span className="bl-user-row__go">进入主页<ChevronRight size={14} /></span>
+                </button>
+              ))
             ) : (
               <>
-                <TrackListActions tracks={results.map(searchItemToTrack)} />
-                <motion.div className="apple-search-list" variants={listMotion}>
-                  {results.map((result) => (
-                    <VideoRow
-                      key={result.bvid || result.aid}
-                      track={searchItemToTrack(result)}
-                      subtitle={`${result.author} · ${formatCount(result.play)}播放`}
-                      durationText={result.duration}
-                    />
-                  ))}
-                </motion.div>
+                <div className="bl-optbar">
+                  <ListActions tracks={results.map(searchItemToTrack)} />
+                </div>
+                <div className="bl-list">
+                  {results.map(result => {
+                    const track = searchItemToTrack(result)
+                    return (
+                      <VideoRow key={result.bvid || result.aid} track={track} onMore={() => openMenu(track)} />
+                    )
+                  })}
+                </div>
               </>
             )}
 
             {!hasAnyResults && (
-              <EmptyState
+              <Empty
+                icon={resultType === 'video' ? <Music size={22} /> : <Users size={22} />}
                 title="没有找到结果"
-                caption="换一个关键词再试试"
-                icon={resultType === 'video' ? <Music size={30} /> : <UserRound size={30} />}
+                desc="换一个关键词再试试。"
               />
             )}
 
             <div ref={sentinelRef} style={{ height: 1 }} />
             {loadingMore ? (
-              <div className="apple-search-more">
-                <Loader2 size={22} className="spin" />
-              </div>
+              <div style={{ padding: 16, display: 'grid', placeItems: 'center' }}><Spinner /></div>
             ) : loadMoreError && hasAnyResults ? (
-              <div className="apple-search-end">
-                <button type="button" className="apple-search-retry" onClick={loadMore}>
+              <div style={{ padding: 12, display: 'grid', placeItems: 'center' }}>
+                <button type="button" className="bl-loadmore" onClick={() => void loadMore()}>
                   {loadMoreError}，点击重试
                 </button>
               </div>
             ) : hasMoreResults ? (
-              <div className="apple-search-end">
-                <button type="button" className="apple-search-retry" onClick={loadMore}>
-                  继续加载更多
-                </button>
+              <div style={{ padding: 12, display: 'grid', placeItems: 'center' }}>
+                <button type="button" className="bl-loadmore" onClick={() => void loadMore()}>继续加载更多</button>
               </div>
-            ) : hasAnyResults && (
-              <div className="apple-search-end">已加载全部 {totalResults.toLocaleString()} 条结果</div>
-            )}
+            ) : hasAnyResults ? (
+              <p className="bl-note">已加载全部 {totalResults.toLocaleString()} 条结果</p>
+            ) : null}
           </motion.section>
         ) : (
-          <motion.div key="empty" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.3 }}>
-            <EmptySearchMode searchType={searchType} onSearch={(keyword) => { setQuery(keyword); executeSearch(keyword, searchType) }} />
+          <motion.div key="empty" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+            <EmptySearchMode
+              searchType={searchType}
+              history={searchHistory}
+              onSearch={(keyword) => { setQuery(keyword); void executeSearch(keyword, searchType) }}
+            />
           </motion.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </div>
   )
 }
 
-function TypeTab({ active, icon, label, onClick }: { active: boolean; icon: ReactNode; label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      className={`apple-search-tab ${active ? 'is-active' : ''}`}
-      onClick={onClick}
-      role="tab"
-      aria-selected={active}
-    >
-      {active && <motion.span className="apple-search-tab__pill" layoutId="search-tab-pill" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
-      <span className="apple-search-tab__content">
-        {icon}
-        {label}
-      </span>
-    </button>
-  )
-}
-
-function ResultsHeader({ query, total, mutedText }: { query: string; total: number; mutedText?: string }) {
-  return (
-    <motion.div className="apple-search-results-header" variants={itemMotion}>
-      <div>
-        <p>搜索结果</p>
-        <h2>{query ? `"${query}"` : '关键词'}</h2>
-      </div>
-      <span>{mutedText || `共 ${total.toLocaleString()} 项`}</span>
-    </motion.div>
-  )
-}
-
-function VideoRow({ track, subtitle, durationText }: {
-  track: Track
-  subtitle: string
-  durationText?: string
-}) {
+function VideoRow({ track, onMore }: { track: Track; onMore: () => void }) {
   const player = usePlayer()
-  const isCurrent = player.currentTrack?.id === track.id
-
   return (
-    <motion.div
-      className={`apple-search-row video-row ${isCurrent ? 'is-current' : ''}`}
-      onClick={() => player.playNow(track)}
-      variants={itemMotion}
-      whileHover={{ y: -1 }}
-      whileTap={{ scale: 0.995 }}
-      transition={{ duration: 0.18 }}
-    >
-      <div className="apple-search-cover">
-        {track.coverUrl ? (
-          <img src={track.coverUrl} alt="" loading="lazy" />
-        ) : (
-          <div className="apple-search-cover__fallback"><Music size={20} /></div>
-        )}
-        <div className="apple-search-cover__play">
-          <Play size={18} fill="currentColor" />
-        </div>
-      </div>
-
-      <div className="apple-search-row__main">
-        <div className="apple-search-row__title">{track.title}</div>
-        <div className="apple-search-row__meta">{subtitle}</div>
-      </div>
-
-      {durationText && <span className="apple-search-duration">{durationText}</span>}
-      <div className="apple-search-actions">
-        <TrackActions track={track} />
-      </div>
-    </motion.div>
+    <TrackRow
+      track={track}
+      current={player.currentTrack?.id === track.id}
+      playing={player.isPlaying}
+      onPlay={() => player.playNow(track)}
+      onMore={onMore}
+    />
   )
 }
 
-function UserCard({ user, onEnter }: { user: UserResult; onEnter: () => void }) {
+function SkeletonRows() {
   return (
-    <motion.div
-      className="apple-search-row user-row"
-      onClick={onEnter}
-      variants={itemMotion}
-      whileHover={{ y: -1 }}
-      whileTap={{ scale: 0.995 }}
-      transition={{ duration: 0.18 }}
-    >
-      <div className="apple-search-avatar">
-        {user.avatar ? (
-          <img src={user.avatar} alt="" loading="lazy" />
-        ) : (
-          <div className="apple-search-cover__fallback"><Users size={22} /></div>
-        )}
+    <div className="bl-list">
+      {Array.from({ length: 6 }).map((_, index) => (
+        <div key={index} className="bl-skel">
+          <i style={{ width: 128, height: 72, borderRadius: 8 }} />
+          <div style={{ flex: 1 }}>
+            <i style={{ height: 13, width: '76%' }} />
+            <i style={{ height: 11, width: '40%', marginTop: 8 }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function EmptySearchMode({
+  searchType,
+  history,
+  onSearch,
+}: {
+  searchType: SearchType
+  history: string[]
+  onSearch: (keyword: string) => void
+}) {
+  const suggestions = searchType === 'video'
+    ? ['周杰伦', '新歌', 'Lo-fi', 'Live']
+    : ['音乐区官方', '钢琴', '翻唱', '电音']
+
+  return (
+    <>
+      <div style={{ padding: '28px 0 18px', textAlign: 'center' }}>
+        <div className="bl-empty__ic" style={{ margin: '0 auto 12px' }}>
+          {searchType === 'video' ? <Music size={22} /> : <Users size={22} />}
+        </div>
+        <h2 style={{ margin: 0, fontSize: 17 }}>{searchType === 'video' ? '今天想听什么？' : '发现创作者'}</h2>
+        <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--bl-text-3)' }}>点下面的词可以直接搜索</p>
       </div>
-      <div className="apple-search-row__main">
-        <div className="apple-search-row__title">{user.name}</div>
-        <div className="apple-search-row__meta">{formatCount(user.fans)}粉丝 · {user.videoCount}个视频</div>
-        {user.sign && <div className="apple-search-user-sign">{user.sign}</div>}
+
+      <div className="bl-sug">
+        {suggestions.map(item => (
+          <button key={item} type="button" onClick={() => onSearch(item)}>{item}</button>
+        ))}
       </div>
-      <div className="apple-search-enter">
-        <span>进入主页</span>
-        <ChevronRight size={16} />
-      </div>
-    </motion.div>
+
+      {history.length > 0 && (
+        <div style={{ marginTop: 8 }}>
+          <div className="bl-sec">
+            <h2 className="bl-sec__t"><span>最近搜索</span></h2>
+            <span className="bl-sec__cnt">最多 10 条</span>
+          </div>
+          <div className="bl-chips">
+            {history.map(keyword => (
+              <button key={keyword} type="button" className="bl-chip" onClick={() => onSearch(keyword)}>
+                {keyword}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 
 function UserSpaceView({ user, onBack }: { user: SelectedUser; onBack: () => void }) {
   const { openAddTracksToPlaylist } = useAddToPlaylist()
   const { showToast } = usePlayer()
+  const { openMenu } = useTrackMenu()
   const [videos, setVideos] = useState<UpVideo[]>([])
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -680,7 +601,7 @@ function UserSpaceView({ user, onBack }: { user: SelectedUser; onBack: () => voi
   }, [user.mid, user.name])
 
   useEffect(() => {
-    load()
+    void load()
     return () => {
       ++requestRef.current
       collectingRef.current?.abort()
@@ -718,22 +639,22 @@ function UserSpaceView({ user, onBack }: { user: SelectedUser; onBack: () => voi
     const sentinel = sentinelRef.current
     if (!sentinel) return
     const observer = new IntersectionObserver(
-      (entries) => { if (entries[0].isIntersecting && !loadMoreError && source === 'space') loadMore() },
+      (entries) => { if (entries[0].isIntersecting && !loadMoreError && source === 'space') void loadMore() },
       { rootMargin: '240px' },
     )
     observer.observe(sentinel)
     return () => observer.disconnect()
   }, [loadMore, videos.length, loadMoreError, source])
 
-  const toTrack = useCallback((v: UpVideo): Track => ({
-    id: v.bvid,
-    title: v.title,
+  const toTrack = useCallback((video: UpVideo): Track => ({
+    id: video.bvid,
+    title: video.title,
     artist: user.name,
-    coverUrl: v.coverUrl,
-    duration: v.duration,
-    videoUrl: `https://www.bilibili.com/video/${v.bvid}`,
-    bvid: v.bvid,
-    playCount: v.play,
+    coverUrl: video.coverUrl,
+    duration: video.duration,
+    videoUrl: `https://www.bilibili.com/video/${video.bvid}`,
+    bvid: video.bvid,
+    playCount: video.play,
     isLiked: false,
   }), [user.name])
 
@@ -775,132 +696,73 @@ function UserSpaceView({ user, onBack }: { user: SelectedUser; onBack: () => voi
   }
 
   return (
-    <section className="apple-user-space">
-      <motion.div className="apple-user-hero" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32 }}>
-        <button type="button" className="apple-user-back" onClick={onBack} title="返回">
-          <ArrowLeft size={19} />
+    <div>
+      <div className="bl-us-hd">
+        <button type="button" className="bl-srch-back" aria-label="返回" onClick={onBack} style={{ marginLeft: -6 }}>
+          <ArrowLeft size={18} />
         </button>
-        <div className="apple-user-avatar">
-          {user.avatar ? <img src={user.avatar} alt="" /> : <Users size={28} />}
-        </div>
-        <div className="apple-user-info">
-          <p>UP 主空间</p>
-          <h2>{user.name}</h2>
-          {source === 'search'
-            ? <span>投稿接口暂不可用，显示搜索到的本人投稿（已加载 {videos.length} 条）</span>
-            : total > 0 && <span>共 {total.toLocaleString()} 个投稿</span>}
-        </div>
-        <TrackListActions tracks={videos.map(toTrack)}>
-          <button type="button" onClick={createPlaylistFromResults} disabled={loadingMore && collectingCount === null}
-            title={collectingCount === null ? '把全部投稿加入歌单' : `已读取 ${collectingCount} 首，点击取消`}>
-            {collectingCount === null ? <FolderPlus size={16} /> : <Loader2 size={16} className="spin" />}
-            {collectingCount === null ? '创建为歌单' : `取消读取（${collectingCount}）`}
-          </button>
-        </TrackListActions>
-      </motion.div>
+        <span className="bl-us-hd__av">
+          {user.avatar ? <img src={user.avatar} alt="" /> : <Users size={22} />}
+        </span>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span className="bl-us-hd__nm" style={{ display: 'block' }}>{user.name}</span>
+          <span className="bl-us-hd__mt" style={{ display: 'block' }}>
+            {source === 'search'
+              ? `投稿接口暂不可用，显示搜索结果中的本人投稿（${videos.length} 条）`
+              : total > 0 ? `共 ${total.toLocaleString()} 个投稿` : 'UP主空间'}
+          </span>
+        </span>
+      </div>
 
-      {loading ? (
-        <LoadingRows type="video" />
-      ) : error ? (
-        <EmptyState title={error} caption="稍后再试或重新加载" icon={<X size={30} />} action={<button onClick={load}>重试</button>} />
+      <div className="bl-sec">
+        <h2 className="bl-sec__t"><span>投稿</span><em className="bl-sec__cnt">{videos.length}</em></h2>
+        <div className="bl-sec__acts">
+          <ListActions tracks={videos.map(toTrack)}>
+            <Btn small onClick={createPlaylistFromResults} disabled={loadingMore && collectingCount === null}>
+              {collectingCount === null ? <FolderPlus size={13} /> : <Loader2 size={13} className="bl-spin" />}
+              {collectingCount === null ? '创建为歌单' : `取消（${collectingCount}）`}
+            </Btn>
+          </ListActions>
+        </div>
+      </div>
+
+      {loading ? <SkeletonRows /> : error ? (
+        <Empty
+          icon={<RefreshCw size={22} />}
+          title={error}
+          desc="稍后再试或重新加载。"
+          action={<button type="button" className="bl-btn bl-btn--pri" onClick={() => void load()}>重试</button>}
+        />
       ) : (
         <>
-          <motion.div className="apple-search-list" variants={listMotion} initial="initial" animate="animate">
-            {videos.map((video) => (
-              <VideoRow
-                key={video.bvid}
-                track={toTrack(video)}
-                subtitle={`${formatCount(video.play)}播放`}
-                durationText={formatDuration(video.duration)}
-              />
-            ))}
-          </motion.div>
+          <div className="bl-list">
+            {videos.map(video => {
+              const track = toTrack(video)
+              return (
+                <VideoRow key={video.bvid} track={track} onMore={() => openMenu(track)} />
+              )
+            })}
+          </div>
 
           <div ref={sentinelRef} style={{ height: 1 }} />
-          {loadingMore && (
-            <div className="apple-search-more">
-              <Loader2 size={22} className="spin" />
-            </div>
-          )}
+          {loadingMore && <div style={{ padding: 16, display: 'grid', placeItems: 'center' }}><Spinner /></div>}
           {loadMoreError && (
-            <div className="apple-search-end">
-              <button type="button" className="apple-search-retry" onClick={loadMore}>
-                {loadMoreError}，点击重试
-              </button>
+            <div style={{ padding: 12, display: 'grid', placeItems: 'center' }}>
+              <button type="button" className="bl-loadmore" onClick={() => void loadMore()}>{loadMoreError}，点击重试</button>
             </div>
           )}
           {hasMore && !loadingMore && !loadMoreError && source === 'search' && (
-            <div className="apple-search-end">
-              <button type="button" className="apple-search-retry" onClick={loadMore}>继续加载更多</button>
+            <div style={{ padding: 12, display: 'grid', placeItems: 'center' }}>
+              <button type="button" className="bl-loadmore" onClick={() => void loadMore()}>继续加载更多</button>
             </div>
           )}
           {!hasMore && videos.length > 0 && (
-            <div className="apple-search-end">
+            <p className="bl-note">
               {source === 'search' ? `已到搜索结果末尾，共加载 ${videos.length} 条` : `已加载全部 ${total.toLocaleString()} 个投稿`}
-            </div>
+            </p>
           )}
         </>
       )}
-    </section>
-  )
-}
-
-function EmptySearchMode({ searchType, onSearch }: { searchType: SearchType; onSearch: (keyword: string) => void }) {
-  const suggestions = searchType === 'video'
-    ? ['周杰伦', '新歌', 'Lo-fi', 'Live']
-    : ['音乐区官方', '钢琴', '翻唱', '电音']
-
-  return (
-    <section className="apple-search-empty">
-      <motion.div
-        className="apple-search-empty__icon"
-        animate={{ y: [0, -7, 0], rotate: [0, -3, 0] }}
-        transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut' }}
-      >
-        {searchType === 'video' ? <Music size={38} /> : <Users size={38} />}
-      </motion.div>
-      <h2>{searchType === 'video' ? '今天想听什么？' : '发现创作者'}</h2>
-      <div className="apple-search-suggestions">
-        {suggestions.map((item) => (
-          <motion.button
-            key={item}
-            type="button"
-            onClick={() => onSearch(item)}
-            whileHover={{ y: -2, scale: 1.02 }}
-            whileTap={{ scale: 0.96 }}
-          >
-            {item}
-          </motion.button>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-function EmptyState({ title, caption, icon, action }: { title: string; caption: string; icon: ReactNode; action?: ReactNode }) {
-  return (
-    <motion.div className="apple-search-state" variants={itemMotion}>
-      <div>{icon}</div>
-      <h3>{title}</h3>
-      <p>{caption}</p>
-      {action}
-    </motion.div>
-  )
-}
-
-function LoadingRows({ type }: { type: SearchType }) {
-  return (
-    <div className="apple-search-list">
-      {Array.from({ length: 7 }).map((_, index) => (
-        <div className="apple-search-row apple-search-row--skeleton" key={index}>
-          <div className={type === 'user' ? 'apple-search-avatar skeleton' : 'apple-search-cover skeleton'} />
-          <div className="apple-search-row__main">
-            <div className="skeleton skeleton-title" />
-            <div className="skeleton skeleton-meta" />
-          </div>
-          <div className="skeleton skeleton-time" />
-        </div>
-      ))}
     </div>
   )
 }

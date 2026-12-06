@@ -1,59 +1,32 @@
 import { Outlet, useLocation } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { useEffect, useRef } from 'react'
 import TitleBar from './TitleBar'
-import Sidebar from './Sidebar'
+import TopBar from './TopBar'
 import PlayerBar from './PlayerBar'
 import TabBar from './TabBar'
 import NowPlaying from '@/components/NowPlaying'
-import { useIsMobile } from '@/hooks/useIsMobile'
+import { useNowPlaying } from '@/contexts/NowPlayingContext'
 
 export default function MainLayout() {
-  const isMobile = useIsMobile()
   const location = useLocation()
+  const viewRef = useRef<HTMLElement>(null)
+  const { close: closePlayer } = useNowPlaying()
+
+  // 路由切换：回到顶部，并收起全屏播放页（底栏切页后直接看到目标页面）
+  useEffect(() => {
+    viewRef.current?.scrollTo({ top: 0 })
+    closePlayer()
+  }, [location.pathname, closePlayer])
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100vh',
-        width: '100vw',
-      }}
-    >
-      {!isMobile && <TitleBar />}
-
-      <div
-        style={{
-          display: 'flex',
-          flex: 1,
-          overflow: 'hidden',
-          position: 'relative',
-        }}
-      >
-        {!isMobile && <Sidebar />}
-
-        <main
-          key={isMobile ? location.pathname : undefined}
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            overflowX: 'hidden',
-            background: 'var(--color-background)',
-            padding: isMobile ? '8px 16px 8px' : 'var(--space-lg) var(--space-xl)',
-          }}
-        >
-          <Outlet />
-        </main>
-      </div>
-
-      {isMobile ? (
-        <>
-          <PlayerBar />
-          <TabBar />
-        </>
-      ) : (
-        <PlayerBar />
-      )}
+    <div className="bl-app">
+      <TitleBar />
+      <TopBar />
+      <main className="bl-view" id="bl-view" ref={viewRef}>
+        <Outlet />
+      </main>
+      <PlayerBar />
+      <TabBar />
       <NowPlaying />
     </div>
   )

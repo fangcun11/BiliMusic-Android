@@ -1,4 +1,5 @@
 export { default as MainLayout } from './MainLayout'
 export { default as TitleBar } from './TitleBar'
-export { default as Sidebar } from './Sidebar'
+export { default as TopBar } from './TopBar'
+export { default as TabBar } from './TabBar'
 export { default as PlayerBar } from './PlayerBar'

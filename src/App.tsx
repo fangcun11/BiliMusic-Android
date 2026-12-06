@@ -1,14 +1,13 @@
 import { useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAutoSync } from '@/hooks/useAutoSync'
-import { isMobilePlatform } from '@/hooks/useIsMobile'
 import { PlayerProvider } from '@/contexts/PlayerContext'
 import { NowPlayingProvider } from '@/contexts/NowPlayingContext'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { AddToPlaylistProvider } from '@/contexts/AddToPlaylistContext'
 import LoginDialog from '@/components/LoginDialog'
 import MainLayout from '@/components/layout/MainLayout'
-import Discover from '@/pages/Discover'
+import { TrackMenuProvider } from '@/components/bili/TrackMenu'
 import SearchPage from '@/pages/Search'
 import Recommend from '@/pages/Recommend'
 import Recent from '@/pages/Recent'
@@ -42,28 +41,28 @@ export default function App() {
   // 云同步自动触发（启动 + 改动防抖 + 周期）
   useAutoSync()
 
-  const mobile = isMobilePlatform()
-
   return (
     <AuthProvider>
       <PlayerProvider>
         <NowPlayingProvider>
           <AddToPlaylistProvider>
-            <Routes>
-              <Route element={<MainLayout />}>
-                <Route path="/" element={mobile ? <Navigate to="/recommend" replace /> : <Discover />} />
-                <Route path="/discover" element={mobile ? <Navigate to="/recommend" replace /> : <Discover />} />
-                <Route path="/search" element={<SearchPage />} />
-                <Route path="/recommend" element={<Recommend />} />
-                <Route path="/recent" element={<Recent />} />
-                <Route path="/favorites" element={<Favorites />} />
-                <Route path="/playlists" element={<Playlists />} />
-                <Route path="/playlists/:playlistId" element={<Playlists />} />
-                <Route path="/downloads" element={<Downloads />} />
-                <Route path="/settings" element={<Settings />} />
-              </Route>
-            </Routes>
-            <GlobalLoginDialog />
+            <TrackMenuProvider>
+              <Routes>
+                <Route element={<MainLayout />}>
+                  <Route path="/" element={<Navigate to="/recommend" replace />} />
+                  <Route path="/discover" element={<Navigate to="/recommend" replace />} />
+                  <Route path="/search" element={<SearchPage />} />
+                  <Route path="/recommend" element={<Recommend />} />
+                  <Route path="/recent" element={<Recent />} />
+                  <Route path="/favorites" element={<Favorites />} />
+                  <Route path="/playlists" element={<Playlists />} />
+                  <Route path="/playlists/:playlistId" element={<Playlists />} />
+                  <Route path="/downloads" element={<Downloads />} />
+                  <Route path="/settings" element={<Settings />} />
+                </Route>
+              </Routes>
+              <GlobalLoginDialog />
+            </TrackMenuProvider>
           </AddToPlaylistProvider>
         </NowPlayingProvider>
       </PlayerProvider>

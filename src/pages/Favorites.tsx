@@ -1,24 +1,16 @@
-import TrackListActions from '@/components/TrackListActions'
-import { useState, useCallback, useEffect } from 'react'
-import { Heart, X } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Heart } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
-import { loadFavoriteTracks, removeFavoriteTrack, FAVORITES_CHANGED_EVENT } from '@/utils/storage'
-import { isMobilePlatform } from '@/hooks/useIsMobile'
-import {
-  EmptyLibrary,
-  MusicHero,
-  MusicPageShell,
-  MusicSection,
-  TrackList,
-  TrackListRow,
-  defaultIconFor,
-} from '@/components/AppleMusicPage'
+import { FAVORITES_CHANGED_EVENT, loadFavoriteTracks, removeFavoriteTrack } from '@/utils/storage'
+import { useTrackMenu } from '@/components/bili/TrackMenu'
+import ListActions from '@/components/bili/ListActions'
+import { Empty, Page, Section, TrackRow } from '@/components/bili/ui'
 import type { Track } from '@/types'
 
 export default function Favorites() {
   const [tracks, setTracks] = useState<Track[]>(() => loadFavoriteTracks())
   const player = usePlayer()
-  const mobile = isMobilePlatform()
+  const { openMenu } = useTrackMenu()
 
   useEffect(() => {
     const refresh = () => setTracks(loadFavoriteTracks())
@@ -30,47 +22,39 @@ export default function Favorites() {
     setTracks(removeFavoriteTrack(trackId)) // 记墓碑，确保同步不复活
   }, [])
 
-  const heroImage = tracks[0]?.coverUrl
-  const heroActions = <TrackListActions tracks={tracks} />
+  if (!tracks.length) {
+    return (
+      <Page>
+        <Empty
+          icon={<Heart size={22} />}
+          title="还没有喜欢的音乐"
+          desc="在播放页或歌曲菜单点喜欢，收藏会出现在这里。"
+        />
+      </Page>
+    )
+  }
 
   return (
-    <MusicPageShell>
-      {!mobile && (
-        <MusicHero
-          eyebrow="Favorites"
-          title="我喜欢"
-          subtitle={tracks.length ? `收藏的 ${tracks.length} 首歌曲都在这里。` : '点击歌曲旁的心形按钮收藏喜欢的音乐。'}
-          image={heroImage}
-          tone="red"
-          action={heroActions}
-        />
-      )}
-
-      {tracks.length === 0 ? (
-        <EmptyLibrary icon={defaultIconFor('favorites')} title="暂无收藏" subtitle="喜欢的歌曲会以更精致的列表在这里出现。" />
-      ) : (
-        <MusicSection title="收藏曲目" icon={<Heart size={22} />} action={mobile ? heroActions : undefined}>
-          <TrackList>
-            {tracks.map((track, index) => (
-              <TrackListRow
-                key={track.id + String(index)}
-                track={track}
-                index={index + 1}
-                isCurrent={player.currentTrack?.id === track.id}
-                isPlaying={player.isPlaying}
-                onPlay={() => player.playNow(track)}
-                extra={(
-                  <div className="am-extra-actions">
-                    <button className="am-icon-danger" onClick={(e) => { e.stopPropagation(); handleRemove(track.id) }} title="取消收藏">
-                      <X size={16} />
-                    </button>
-                  </div>
-                )}
-              />
-            ))}
-          </TrackList>
-        </MusicSection>
-      )}
-    </MusicPageShell>
+    <Page>
+      <Section
+        title={<><Heart size={16} color="var(--bl-pink)" />我喜欢</>}
+        count={`${tracks.length} 首`}
+        actions={<ListActions tracks={tracks} />}
+      >
+        <div className="bl-list">
+          {tracks.map((track, index) => (
+            <TrackRow
+              key={track.id + String(index)}
+              track={track}
+              index={index + 1}
+              current={player.currentTrack?.id === track.id}
+              playing={player.isPlaying}
+              onPlay={() => player.playNow(track)}
+              onMore={() => openMenu(track, { context: 'favorites', onRemove: () => handleRemove(track.id) })}
+            />
+          ))}
+        </div>
+      </Section>
+    </Page>
   )
 }

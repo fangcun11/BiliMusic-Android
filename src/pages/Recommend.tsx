@@ -1,20 +1,11 @@
-import TrackListActions from '@/components/TrackListActions'
-import { useEffect, useState, useCallback } from 'react'
-import { Flame, Loader2, RefreshCw, Sparkles } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Flame, Music, RefreshCw, Sparkles } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { getMusicCenterRank, getNewSongs, type MusicSong } from '@/services/api'
-import { isMobilePlatform } from '@/hooks/useIsMobile'
+import { useTrackMenu } from '@/components/bili/TrackMenu'
+import ListActions from '@/components/bili/ListActions'
+import { Empty, Page, Section, Spinner, TrackRow } from '@/components/bili/ui'
 import type { Track } from '@/types'
-import {
-  EmptyLibrary,
-  FeaturedGrid,
-  FeaturedTrackCard,
-  MusicHero,
-  MusicPageShell,
-  MusicSection,
-  TrackList,
-  TrackListRow,
-} from '@/components/AppleMusicPage'
 
 function songToTrack(s: MusicSong): Track {
   return {
@@ -38,12 +29,9 @@ export default function Recommend() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const player = usePlayer()
+  const { openMenu } = useTrackMenu()
 
-  useEffect(() => {
-    loadAll()
-  }, [])
-
-  async function loadAll() {
+  const loadAll = useCallback(async () => {
     setLoading(true)
     setError(null)
     let ok = false
@@ -63,93 +51,78 @@ export default function Recommend() {
     }
     if (!ok) setError('加载失败')
     setLoading(false)
+  }, [])
+
+  useEffect(() => {
+    void loadAll()
+  }, [loadAll])
+
+  const handlePlay = (song: MusicSong) => player.playNow(songToTrack(song))
+  const ranks = rankSongs.slice(0, 18).map(songToTrack)
+  const fresh = newSongs.slice(0, 3).map(songToTrack)
+
+  if (loading) {
+    return <Page><div style={{ padding: 56, display: 'grid', placeItems: 'center' }}><Spinner size={26} /></div></Page>
   }
 
-  const handlePlay = useCallback((song: MusicSong) => {
-    player.playNow(songToTrack(song))
-  }, [player])
-
-  const heroSong = rankSongs[0] || newSongs[0]
-  const featured = newSongs.slice(0, 3)
-  const rankList = rankSongs.slice(0, 18)
-  const mobile = isMobilePlatform()
+  if (error) {
+    return (
+      <Page>
+        <Empty
+          icon={<RefreshCw size={22} />}
+          title="加载失败"
+          desc="推荐内容没能取到，检查网络后重试。"
+          action={<button type="button" className="bl-btn bl-btn--pri" onClick={() => void loadAll()}>重新加载</button>}
+        />
+      </Page>
+    )
+  }
 
   return (
-    <MusicPageShell>
-      {!mobile && (
-        <MusicHero
-          eyebrow="For You"
-          title="推荐"
-          subtitle="来自 B站音乐中心的热歌与新歌，用更接近 Apple Music 的方式呈现。"
-          image={heroSong?.coverUrl}
-          tone="red"
-        />
-      )}
+    <Page>
+      <Section
+        title={<><Flame size={16} color="var(--bl-pink)" />热歌榜</>}
+        count={`${ranks.length} 首`}
+        actions={<ListActions tracks={ranks} />}
+      >
+        <div className="bl-list">
+          {ranks.map((track, index) => (
+            <TrackRow
+              key={track.id}
+              track={track}
+              index={index + 1}
+              current={player.currentTrack?.id === track.id}
+              playing={player.isPlaying}
+              onPlay={() => handlePlay(rankSongs[index])}
+              onMore={() => openMenu(track)}
+            />
+          ))}
+        </div>
+      </Section>
 
-      {loading ? (
-        <div className="am-loading"><Loader2 size={30} className="spin" /></div>
-      ) : error ? (
-        <EmptyLibrary icon={<RefreshCw size={38} />} title="加载失败" subtitle={error} />
-      ) : mobile ? (
-        <MusicSection
-          title="热歌榜"
-          icon={<Flame size={22} />}
-          action={<TrackListActions tracks={rankList.map(songToTrack)} />}
-        >
-          <TrackList>
-            {rankList.map((song, index) => {
-              const track = songToTrack(song)
-              return (
-                <TrackListRow
-                  key={song.bvid}
-                  track={track}
-                  index={index + 1}
-                  isCurrent={player.currentTrack?.id === song.bvid}
-                  isPlaying={player.isPlaying}
-                  onPlay={() => handlePlay(song)}
-                />
-              )
-            })}
-          </TrackList>
-        </MusicSection>
-      ) : (
-        <>
-          <MusicSection title="新歌速递" icon={<Sparkles size={22} />} action={<TrackListActions tracks={featured.map(songToTrack)} />}>
-            <FeaturedGrid>
-              {featured.map((song, index) => {
-                const track = songToTrack(song)
-                return (
-                  <FeaturedTrackCard
-                    key={song.bvid}
-                    track={{ ...track, playCount: 0 }}
-                    index={index + 1}
-                    isCurrent={player.currentTrack?.id === song.bvid}
-                    onPlay={() => handlePlay(song)}
-                  />
-                )
-              })}
-            </FeaturedGrid>
-          </MusicSection>
+      <Section
+        title={<><Sparkles size={16} color="var(--bl-pink)" />新歌速递</>}
+        count={`${fresh.length} 首`}
+        actions={<ListActions tracks={fresh} />}
+      >
+        <div className="bl-list">
+          {fresh.map((track, index) => (
+            <TrackRow
+              key={track.id}
+              track={track}
+              index={index + 1}
+              current={player.currentTrack?.id === track.id}
+              playing={player.isPlaying}
+              onPlay={() => handlePlay(newSongs[index])}
+              onMore={() => openMenu(track)}
+            />
+          ))}
+        </div>
+      </Section>
 
-          <MusicSection title="热歌榜" icon={<Flame size={22} />} action={<TrackListActions tracks={rankList.map(songToTrack)} />}>
-            <TrackList>
-              {rankList.map((song, index) => {
-                const track = songToTrack(song)
-                return (
-                  <TrackListRow
-                    key={song.bvid}
-                    track={track}
-                    index={index + 1}
-                    isCurrent={player.currentTrack?.id === song.bvid}
-                    isPlaying={player.isPlaying}
-                    onPlay={() => handlePlay(song)}
-                  />
-                )
-              })}
-            </TrackList>
-          </MusicSection>
-        </>
+      {!ranks.length && !fresh.length && (
+        <Empty icon={<Music size={22} />} title="暂时没有推荐" desc="稍后再来看看。" />
       )}
-    </MusicPageShell>
+    </Page>
   )
 }

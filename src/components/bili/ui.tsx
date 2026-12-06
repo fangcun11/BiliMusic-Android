@@ -1,0 +1,361 @@
+import { useEffect, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'framer-motion'
+import { ChevronDown, Loader2, MoreHorizontal, Music, Play, X } from 'lucide-react'
+import type { Track } from '@/types'
+import { formatCount, formatDuration } from '@/utils/format'
+
+/** 页面容器：统一最大宽度与底部留白。 */
+export function Page({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`bl-page ${className}`}>{children}</div>
+}
+
+export function Spinner({ size = 22 }: { size?: number }) {
+  return <Loader2 size={size} className="bl-spin" />
+}
+
+export function Btn({
+  children,
+  onClick,
+  primary = false,
+  ghost = false,
+  small = false,
+  disabled = false,
+  title,
+  type = 'button',
+}: {
+  children: ReactNode
+  onClick?: () => void
+  primary?: boolean
+  ghost?: boolean
+  small?: boolean
+  disabled?: boolean
+  title?: string
+  type?: 'button' | 'submit'
+}) {
+  const cls = ['bl-btn', primary ? 'bl-btn--pri' : '', ghost ? 'bl-btn--ghost' : '', small ? 'bl-btn--sm' : '']
+    .filter(Boolean).join(' ')
+  return (
+    <button type={type} className={cls} onClick={onClick} disabled={disabled} title={title}>
+      {children}
+    </button>
+  )
+}
+
+export function Section({
+  title,
+  count,
+  actions,
+  children,
+  id,
+}: {
+  title: ReactNode
+  count?: ReactNode
+  actions?: ReactNode
+  children: ReactNode
+  id?: string
+}) {
+  return (
+    <section id={id}>
+      <div className="bl-sec">
+        <h2 className="bl-sec__t">
+          <span>{title}</span>
+          {count !== undefined && count !== null && <em className="bl-sec__cnt">{count}</em>}
+        </h2>
+        {actions && <div className="bl-sec__acts">{actions}</div>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+export function Equalizer({ active }: { active: boolean }) {
+  return (
+    <span className={`bl-eq ${active ? 'bl-eq--on' : ''}`} aria-hidden="true">
+      <i /><i /><i />
+    </span>
+  )
+}
+
+export function Cover({
+  src,
+  alt = '',
+  shape = '169',
+  duration,
+  plays,
+  plain = false,
+  children,
+}: {
+  src?: string
+  alt?: string
+  shape?: '169' | 'sq' | 'md' | 'wide'
+  duration?: number
+  plays?: number
+  plain?: boolean
+  children?: ReactNode
+}) {
+  const cls = ['bl-cv', shape === '169' ? 'bl-cv--169' : '', shape === 'sq' ? 'bl-cv--sq' : '', shape === 'md' ? 'bl-cv--md' : '', plain ? 'bl-cv--plain' : '']
+    .filter(Boolean).join(' ')
+  return (
+    <div className={cls}>
+      {src ? <img src={src} alt={alt} loading="lazy" /> : <Music size={20} className="bl-cv__fallback" />}
+      {plays !== undefined && plays > 0 && (
+        <span className="bl-cv__plays"><Play size={10} fill="currentColor" />{formatCount(plays)}</span>
+      )}
+      {duration !== undefined && duration > 0 && <span className="bl-cv__dur">{formatDuration(duration)}</span>}
+      {children}
+    </div>
+  )
+}
+
+export function TrackRow({
+  track,
+  index,
+  current = false,
+  playing = false,
+  subtitle,
+  onPlay,
+  onMore,
+  selecting = false,
+  selected = false,
+  selectDisabled = false,
+  showCover = true,
+}: {
+  track: Track
+  index?: number
+  current?: boolean
+  playing?: boolean
+  subtitle?: ReactNode
+  onPlay: () => void
+  onMore?: () => void
+  selecting?: boolean
+  selected?: boolean
+  selectDisabled?: boolean
+  showCover?: boolean
+}) {
+  return (
+    <div
+      className="bl-row"
+      role="button"
+      tabIndex={0}
+      onClick={selectDisabled ? undefined : onPlay}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          if (!selectDisabled) onPlay()
+        }
+      }}
+    >
+      {selecting ? (
+        <span className={`bl-ck ${selected ? 'bl-ck--on' : ''} ${selectDisabled ? 'bl-ck--disabled' : ''}`}>
+          {selected && <CheckMark />}
+        </span>
+      ) : index !== undefined ? (
+        <span className={`bl-row__rk ${index <= 3 ? 'bl-row__rk--top' : ''}`}>{index}</span>
+      ) : null}
+
+      {showCover && (
+        <Cover
+          src={track.coverUrl}
+          duration={track.duration}
+          plays={track.playCount}
+        />
+      )}
+
+      <div className="bl-row__main">
+        <div className={`bl-row__tt ${current ? 'bl-row__tt--cur' : ''}`}>{track.title}</div>
+        <div className="bl-row__mt">
+          <span>{subtitle ?? track.artist}</span>
+        </div>
+      </div>
+
+      {current && <Equalizer active={playing} />}
+
+      {onMore && (
+        <button
+          type="button"
+          className="bl-more"
+          aria-label="更多操作"
+          onClick={(event) => { event.stopPropagation(); onMore() }}
+        >
+          <MoreHorizontal size={18} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function CheckMark() {
+  return (
+    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  )
+}
+
+export function Empty({
+  icon,
+  title,
+  desc,
+  action,
+}: {
+  icon?: ReactNode
+  title: string
+  desc?: string
+  action?: ReactNode
+}) {
+  return (
+    <div className="bl-empty">
+      <div className="bl-empty__ic">{icon || <Music size={22} />}</div>
+      <h3>{title}</h3>
+      {desc && <p>{desc}</p>}
+      {action && <div className="bl-empty__action">{action}</div>}
+    </div>
+  )
+}
+
+export function SubTabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: { value: T; label: string }[]
+  value: T
+  onChange: (value: T) => void
+}) {
+  return (
+    <div className="bl-tabs" role="tablist">
+      {tabs.map(tab => (
+        <button
+          key={tab.value}
+          type="button"
+          role="tab"
+          aria-selected={value === tab.value}
+          className={value === tab.value ? 'is-on' : ''}
+          onClick={() => onChange(tab.value)}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Range({
+  value,
+  max,
+  onChange,
+  light = false,
+  label,
+}: {
+  value: number
+  max: number
+  onChange: (value: number) => void
+  light?: boolean
+  label: string
+}) {
+  const percent = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0
+  return (
+    <input
+      type="range"
+      className={`bl-range ${light ? 'bl-range--light' : ''}`}
+      style={{ '--p': `${percent}%` } as CSSProperties}
+      min={0}
+      max={max > 0 ? max : 1}
+      step={1}
+      value={Math.min(value, max || 1)}
+      aria-label={label}
+      disabled={max <= 0}
+      onChange={(event) => onChange(Number(event.target.value))}
+    />
+  )
+}
+
+export function Sheet({
+  open,
+  title,
+  subtitle,
+  onClose,
+  children,
+  footer,
+}: {
+  open: boolean
+  title: ReactNode
+  subtitle?: string
+  onClose: () => void
+  children: ReactNode
+  footer?: ReactNode
+}) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <>
+          <motion.button
+            key="mask"
+            type="button"
+            className="bl-mask"
+            aria-label="关闭"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={onClose}
+          />
+          <motion.section
+            key="sheet"
+            className="bl-sheet"
+            role="dialog"
+            aria-modal="true"
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ type: 'spring', stiffness: 380, damping: 38 }}
+          >
+            <div className="bl-sheet__head">
+              <h3>{title}</h3>
+              {subtitle && <small>{subtitle}</small>}
+              <button type="button" className="bl-sheet__x" onClick={onClose} aria-label="关闭">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="bl-sheet__body">{children}</div>
+            {footer && <div className="bl-sheet__foot">{footer}</div>}
+          </motion.section>
+        </>
+      )}
+    </AnimatePresence>,
+    document.body,
+  )
+}
+
+export function Accordion({
+  title,
+  icon,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string
+  icon: ReactNode
+  open: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  return (
+    <section className={`bl-grp ${open ? 'is-open' : ''}`}>
+      <button type="button" className="bl-grp__h" onClick={onToggle} aria-expanded={open}>
+        <span className="bl-grp__ic">{icon}</span>
+        <span className="bl-grp__t">{title}</span>
+        <ChevronDown size={18} className="bl-grp__chev" />
+      </button>
+      {open && <div className="bl-grp__b">{children}</div>}
+    </section>
+  )
+}
