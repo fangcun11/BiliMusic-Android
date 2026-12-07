@@ -51,6 +51,7 @@ import {
 import { Accordion, Btn, Page, Spinner } from '@/components/bili/ui'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
 import { cacheAvailable, cacheStats, clearCache, formatBytes, trimCache } from '@/services/autoCache'
+import { clearPlaybackErrors, loadPlaybackErrors, type PlaybackError } from '@/utils/playbackLog'
 import type { AppSettings, ThemeMode } from '@/types'
 
 type GroupId = 'tabs' | 'look' | 'play' | 'download' | 'transfer' | 'sync' | 'about'
@@ -76,6 +77,7 @@ export default function Settings() {
   const [counts, setCounts] = useState({ favorites: 0, playlists: 0 })
   const [cacheUsage, setCacheUsage] = useState({ total: 0, count: 0 })
   const [cacheBusy, setCacheBusy] = useState(false)
+  const [playbackErrors, setPlaybackErrors] = useState<PlaybackError[]>([])
 
   // ===== 统计（喜欢 / 歌单 / 已下载）=====
   useEffect(() => {
@@ -90,6 +92,12 @@ export default function Settings() {
       window.removeEventListener('storage', sync)
     }
   }, [])
+
+  // ===== 播放错误记录：后台换歌失败时提示看不到，这里留档 =====
+  useEffect(() => {
+    if (!openGroups.about) return
+    setPlaybackErrors(loadPlaybackErrors())
+  }, [openGroups.about])
 
   // ===== 自动缓存占用 =====
   useEffect(() => {
@@ -571,6 +579,29 @@ export default function Settings() {
             {updateStatus}
           </p>
         )}
+        <div className="bl-cell bl-cell--stack">
+          <div className="bl-cell__btns">
+            <Btn small onClick={() => setPlaybackErrors(loadPlaybackErrors())}>
+              <RefreshCw size={13} />刷新播放错误
+            </Btn>
+            {playbackErrors.length > 0 && (
+              <Btn small onClick={() => { clearPlaybackErrors(); setPlaybackErrors([]) }}>清空</Btn>
+            )}
+          </div>
+          {playbackErrors.length === 0 ? (
+            <small className="bl-hint">暂无播放错误记录</small>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+              {playbackErrors.slice(0, 8).map((item, index) => (
+                <small key={`${item.at}-${index}`} className="bl-hint" style={{ lineHeight: 1.5, wordBreak: 'break-all' }}>
+                  {new Date(item.at).toLocaleTimeString('zh-CN', { hour12: false })}
+                  {item.hidden ? ' 后台' : ' 前台'} · {item.stage} · {item.track || '未知曲目'}
+                  <br />{item.message}
+                </small>
+              ))}
+            </div>
+          )}
+        </div>
       </Accordion>
 
       <p className="bl-note">音源来自 B站视频 · 设置保存在本机</p>

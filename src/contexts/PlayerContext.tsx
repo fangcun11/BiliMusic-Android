@@ -9,6 +9,7 @@ import { isMobilePlatform } from '@/hooks/useIsMobile'
 import { useAppSettings } from '@/hooks/useAppSettings'
 import { getDownloadedSource } from '@/services/downloads'
 import { cachedIds, cacheUrl, touchCached, enqueueCache, cacheLimitBytes } from '@/services/autoCache'
+import { recordPlaybackError } from '@/utils/playbackLog'
 
 // 移动端：APP 内音量恒为最大（用户用系统音量键调节）
 const IS_MOBILE = isMobilePlatform()
@@ -255,6 +256,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (partLoadingRef.current) return
       console.error('[BiliMusic audio error]', media.error?.code, media.error?.message,
         { readyState: media.readyState, networkState: media.networkState, currentTime: media.currentTime })
+      recordPlaybackError({
+        stage: 'media',
+        track: sourceRef.current?.title || sourceRef.current?.bvid || '',
+        message: `mediaError=${media.error?.code ?? '-'} ${media.error?.message || ''} | readyState=${media.readyState} networkState=${media.networkState}`,
+        hidden: document.visibilityState !== 'visible',
+      })
       pendingSeekRef.current = null
       setLoadingAudio(false)
       setIsPlaying(false)
@@ -405,6 +412,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (isCurrent()) {
         console.error('[BiliMusic part load failed]', error instanceof Error ? `${error.name}: ${error.message}` : String(error),
           { partIndex, partProgress, mediaError: audio.error?.code, readyState: audio.readyState, networkState: audio.networkState })
+        recordPlaybackError({
+          stage: 'part',
+          track: source.title || source.bvid,
+          message: `${error instanceof Error ? `${error.name}: ${error.message}` : String(error)} | mediaError=${audio.error?.code ?? '-'} readyState=${audio.readyState}`,
+          hidden: document.visibilityState !== 'visible',
+        })
         pendingSeekRef.current = null
         // 等待期间用户主动暂停会取消 play()，这不属于加载失败。
         if (shouldAutoplayRef.current || partLoadingRef.current || audio.error) {
@@ -497,40 +510,56 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
     async function loadAndPlay() {
       setLoadingAudio(true)
-      try {
-        const fallback = currentTrack!.aid && currentTrack!.cid
-          ? { aid: currentTrack!.aid, cid: currentTrack!.cid }
-          : undefined
-        const source = await getDownloadedSource(currentTrack!.id)
-          || await extractAudio(currentTrack!.bvid || currentTrack!.id, fallback)
-        if (cancelled) return
-        const targetProgress = progress > 0 ? progress : 0
-        sourceRef.current = source
-        durationRef.current = source.duration
-        setDuration(source.duration)
-        if (source.parts) {
-          const position = locatePlaybackPosition(source.parts, targetProgress)
-          await loadPart(position.partIndex, position.partProgress, position.partIndex === 0 ? source : undefined)
-        } else {
-          await loadPart(0, targetProgress, source)
-        }
-        if (cancelled) return
-
-        // 更新封面（提取到的可能更高清）
-        if (source.coverUrl) {
-          setCurrentTrack(prev => prev ? { ...prev, coverUrl: source.coverUrl } : null)
-        }
-        // 记录最近播放
-        addRecentTrack({ ...currentTrack!, coverUrl: source.coverUrl || currentTrack!.coverUrl })
-      } catch (error) {
-        if (!cancelled) {
-          // 降级：直接用原始信息触发 play（无音频源，标记为不可播放）
-          setIsPlaying(false)
-          setLoadingAudio(false)
-          partLoadingRef.current = false
-          showToast(error instanceof Error ? error.message : '音频加载失败，请重试')
+      // 后台换歌时网络偶发失败很常见，失败先重试两次再放弃，避免播完一首就停
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await loadOnce()
+          return
+        } catch (error) {
+          if (cancelled) return
+          recordPlaybackError({
+            stage: 'source',
+            track: currentTrack?.title || currentTrack?.bvid || '',
+            message: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+            hidden: document.visibilityState !== 'visible',
+          })
+          if (attempt >= 2) {
+            setIsPlaying(false)
+            setLoadingAudio(false)
+            partLoadingRef.current = false
+            showToast(error instanceof Error ? error.message : '音频加载失败，请重试')
+            return
+          }
+          await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 800 : 2000))
         }
       }
+    }
+
+    async function loadOnce() {
+      const fallback = currentTrack!.aid && currentTrack!.cid
+        ? { aid: currentTrack!.aid, cid: currentTrack!.cid }
+        : undefined
+      const source = await getDownloadedSource(currentTrack!.id)
+        || await extractAudio(currentTrack!.bvid || currentTrack!.id, fallback)
+      if (cancelled) return
+      const targetProgress = progress > 0 ? progress : 0
+      sourceRef.current = source
+      durationRef.current = source.duration
+      setDuration(source.duration)
+      if (source.parts) {
+        const position = locatePlaybackPosition(source.parts, targetProgress)
+        await loadPart(position.partIndex, position.partProgress, position.partIndex === 0 ? source : undefined)
+      } else {
+        await loadPart(0, targetProgress, source)
+      }
+      if (cancelled) return
+
+      // 更新封面（提取到的可能更高清）
+      if (source.coverUrl) {
+        setCurrentTrack(prev => prev ? { ...prev, coverUrl: source.coverUrl } : null)
+      }
+      // 记录最近播放
+      addRecentTrack({ ...currentTrack!, coverUrl: source.coverUrl || currentTrack!.coverUrl })
     }
 
     loadAndPlay()
