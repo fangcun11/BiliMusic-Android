@@ -1207,8 +1207,8 @@
 .bl-subpage__acts .bl-btn { flex: 1; height: 38px; font-size: 13px; }
 
 /* ---------- 我的 ---------- */
-.bl-mine__hero { position: relative; padding: 8px 16px 14px; background: linear-gradient(180deg, rgba(251, 114, 153, .13), var(--bl-card) 78%); }
-.bl-mine__gear { position: absolute; top: 10px; right: 12px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--bl-hover); color: var(--bl-text-2); display: grid; place-items: center; cursor: pointer; }
+.bl-mine__hero { position: relative; padding: calc(var(--bl-safe-t) + 8px) 16px 14px; background: linear-gradient(180deg, rgba(251, 114, 153, .13), var(--bl-card) 78%); }
+.bl-mine__gear { position: absolute; top: calc(var(--bl-safe-t) + 10px); right: 12px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--bl-hover); color: var(--bl-text-2); display: grid; place-items: center; cursor: pointer; }
 .bl-mine__id { display: flex; align-items: center; gap: 12px; padding: 2px 40px 0 0; }
 .bl-mine__av { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 50%; overflow: hidden; border: 2px solid rgba(251, 114, 153, .4); background: var(--bl-bg); display: grid; place-items: center; color: var(--bl-text-3); font-size: 14px; }
 .bl-mine__av img { width: 100%; height: 100%; object-fit: cover; }

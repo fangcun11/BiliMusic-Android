@@ -22,7 +22,8 @@ export default function TopBar() {
     return () => el.removeEventListener('scroll', onScroll)
   }, [location.pathname])
 
-  if (location.pathname.startsWith('/search')) return null
+  // 搜索页由页面自带输入框接管；「我的」页自带账号头部，不再需要全局顶栏
+  if (location.pathname.startsWith('/search') || location.pathname === '/mine') return null
 
   return (
     <header className="bl-top" style={{ boxShadow: scrolled ? '0 2px 8px rgba(24,25,28,.06)' : 'none', borderBottomColor: scrolled ? 'transparent' : undefined }}>
