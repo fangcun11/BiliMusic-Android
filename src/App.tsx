@@ -15,6 +15,7 @@ import Favorites from '@/pages/Favorites'
 import FavFolders from '@/pages/FavFolders'
 import Playlists from '@/pages/Playlists'
 import Downloads from '@/pages/Downloads'
+import Subscriptions from '@/pages/Subscriptions'
 import Settings from '@/pages/Settings'
 import { useDownloadManager } from '@/hooks/useDownloads'
 
@@ -54,6 +55,7 @@ export default function App() {
                   <Route path="/discover" element={<Navigate to="/recommend" replace />} />
                   <Route path="/search" element={<SearchPage />} />
                   <Route path="/recommend" element={<Recommend />} />
+                  <Route path="/subs" element={<Subscriptions />} />
                   <Route path="/recent" element={<Recent />} />
                   <Route path="/favorites" element={<Favorites />} />
                   <Route path="/favs" element={<FavFolders />} />
