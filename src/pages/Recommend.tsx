@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { MoreHorizontal, Music, RefreshCw, Settings2, Users } from 'lucide-react'
+import { MoreHorizontal, Music, RefreshCw, Users } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
 import ListActions from '@/components/bili/ListActions'
-import { Cover, Empty, Page, Section, Spinner } from '@/components/bili/ui'
+import { Cover, Empty, Page, Section, Spinner, TrackRow } from '@/components/bili/ui'
 import { fetchSubscriptionPage, loadSubscriptions, type SubFeedItem, type Subscription } from '@/services/subscriptions'
 import { formatAgo } from '@/utils/format'
 import type { Track } from '@/types'
@@ -34,6 +34,11 @@ function dayLabel(ts: number): string {
   return `${d.getMonth() + 1}月${d.getDate()}日`
 }
 
+function appendDedup(prev: SubFeedItem[], list: SubFeedItem[]): SubFeedItem[] {
+  const seen = new Set(prev.map((i) => i.bvid))
+  return [...prev, ...list.filter((i) => !seen.has(i.bvid))]
+}
+
 export default function Recommend() {
   const navigate = useNavigate()
   const player = usePlayer()
@@ -41,15 +46,26 @@ export default function Recommend() {
   const [subs] = useState<Subscription[]>(() => loadSubscriptions())
   const [items, setItems] = useState<SubFeedItem[]>([])
   const [selectedMid, setSelectedMid] = useState<number | null>(null)
+  const [compact, setCompact] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState(false)
+  // 加载更多失败单独记，不要和整页首屏失败共用 error（否则整页会被错误态替换）
+  const [moreError, setMoreError] = useState(false)
   const pageRef = useRef(1)
+
+  // 选中单个 UP 时，为其维护独立缓存、分页计数与加载状态，避免拉全部订阅的下一页
+  const [upCache, setUpCache] = useState<Record<number, SubFeedItem[]>>({})
+  const [upLoading, setUpLoading] = useState<Record<number, boolean>>({})
+  const [upDone, setUpDone] = useState<Record<number, boolean>>({})
+  const [upError, setUpError] = useState<Record<number, boolean>>({})
+  const upPageRef = useRef<Record<number, number>>({})
 
   const load = async (current: Subscription[]) => {
     setLoading(true)
     setError(false)
+    setMoreError(false)
     setDone(false)
     pageRef.current = 1
     setItems([])
@@ -75,32 +91,83 @@ export default function Recommend() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subs])
 
-  const loadMore = async () => {
-    if (loadingMore || done) return
-    setLoadingMore(true)
+  const loadUpFirst = async (sub: Subscription) => {
+    setUpLoading((prev) => ({ ...prev, [sub.mid]: true }))
+    setUpError((prev) => ({ ...prev, [sub.mid]: false }))
     try {
-      const next = pageRef.current + 1
-      const list = await fetchSubscriptionPage(subs, next)
-      pageRef.current = next
-      if (!list.length) {
-        setDone(true)
-      } else {
-        setItems((prev) => {
-          const seen = new Set(prev.map((i) => i.bvid))
-          return [...prev, ...list.filter((i) => !seen.has(i.bvid))]
-        })
-      }
+      const list = await fetchSubscriptionPage([sub], 1)
+      upPageRef.current[sub.mid] = 1
+      setUpCache((prev) => ({ ...prev, [sub.mid]: list }))
+      setUpDone((prev) => ({ ...prev, [sub.mid]: list.length === 0 }))
     } catch {
-      // 失败可重试
+      setUpError((prev) => ({ ...prev, [sub.mid]: true }))
     } finally {
-      setLoadingMore(false)
+      setUpLoading((prev) => ({ ...prev, [sub.mid]: false }))
     }
   }
 
-  const visible = useMemo(
-    () => (selectedMid === null ? items : items.filter((i) => i.mid === selectedMid)),
-    [items, selectedMid],
-  )
+  const selectUp = (mid: number | null) => {
+    setSelectedMid(mid)
+    if (mid === null) return
+    if (mid in upCache || upLoading[mid]) return
+    const sub = subs.find((s) => s.mid === mid)
+    if (sub) void loadUpFirst(sub)
+  }
+
+  const loadMore = async () => {
+    // 全部订阅：按全局分页计数拉取下一页
+    if (selectedMid === null) {
+      if (loadingMore || done) return
+      setLoadingMore(true)
+      setMoreError(false)
+      try {
+        const next = pageRef.current + 1
+        const list = await fetchSubscriptionPage(subs, next)
+        pageRef.current = next
+        if (!list.length) {
+          setDone(true)
+        } else {
+          setItems((prev) => appendDedup(prev, list))
+        }
+      } catch {
+        // 失败保留当前页，按钮进入可重试态；重试时 pageRef 未推进，会重拉同一页
+        setMoreError(true)
+      } finally {
+        setLoadingMore(false)
+      }
+      return
+    }
+
+    // 选中单个 UP：只拉这位 UP 的下一页，分页计数独立维护
+    const sub = subs.find((s) => s.mid === selectedMid)
+    if (!sub || upLoading[sub.mid] || upDone[sub.mid]) return
+    setUpLoading((prev) => ({ ...prev, [sub.mid]: true }))
+    setUpError((prev) => ({ ...prev, [sub.mid]: false }))
+    try {
+      const next = (upPageRef.current[sub.mid] ?? 1) + 1
+      const list = await fetchSubscriptionPage([sub], next)
+      upPageRef.current[sub.mid] = next
+      if (!list.length) {
+        setUpDone((prev) => ({ ...prev, [sub.mid]: true }))
+      } else {
+        setUpCache((prev) => ({ ...prev, [sub.mid]: appendDedup(prev[sub.mid] ?? [], list) }))
+      }
+    } catch {
+      setUpError((prev) => ({ ...prev, [sub.mid]: true }))
+    } finally {
+      setUpLoading((prev) => ({ ...prev, [sub.mid]: false }))
+    }
+  }
+
+  const selectedSub = subs.find((s) => s.mid === selectedMid) ?? null
+  const visible = selectedMid === null ? items : upCache[selectedMid] ?? []
+
+  // 一次遍历算出每个 mid 的投稿数，避免在 chips 的 map 里反复 filter 全量数组
+  const countByMid = useMemo(() => {
+    const map = new Map<number, number>()
+    for (const item of items) map.set(item.mid, (map.get(item.mid) ?? 0) + 1)
+    return map
+  }, [items])
 
   const grouped = useMemo(() => {
     const groups: { label: string; list: SubFeedItem[] }[] = []
@@ -115,6 +182,16 @@ export default function Recommend() {
 
   const handlePlay = (item: SubFeedItem) => player.playNow(feedToTrack(item))
   const tracks = visible.map(feedToTrack)
+
+  const moreState: 'idle' | 'loading' | 'error' | 'done' =
+    selectedMid === null
+      ? loadingMore ? 'loading' : moreError ? 'error' : done ? 'done' : 'idle'
+      : selectedSub
+        ? upLoading[selectedSub.mid] ? 'loading'
+          : upError[selectedSub.mid] ? 'error'
+          : upDone[selectedSub.mid] ? 'done'
+          : 'idle'
+        : 'idle'
 
   if (loading) {
     return <Page><div style={{ padding: 56, display: 'grid', placeItems: 'center' }}><Spinner size={26} /></div></Page>
@@ -146,6 +223,8 @@ export default function Recommend() {
     )
   }
 
+  const upFirstFailed = selectedSub != null && upError[selectedSub.mid] && visible.length === 0
+
   return (
     <Page>
       <div className="bl-subbar">
@@ -153,48 +232,102 @@ export default function Recommend() {
           <b>我的订阅</b>
           <span>{subs.length} 位 UP</span>
           <button type="button" className="bl-subbar__manage" onClick={() => navigate('/subs')}>
-            <Settings2 size={13} />管理
+            <Users size={13} />管理
           </button>
         </div>
         <div className="bl-subbar__chips">
           <button
             type="button"
             className={`bl-upchip${selectedMid === null ? ' is-on' : ''}`}
-            onClick={() => setSelectedMid(null)}
+            onClick={() => selectUp(null)}
           >
             <span className="bl-upchip__all">全部</span>
-            <i>{items.length}</i>
+            <span aria-hidden="true">{items.length}</span>
           </button>
           {subs.map((sub) => {
-            const count = items.filter((i) => i.mid === sub.mid).length
+            const count = countByMid.get(sub.mid) ?? 0
             return (
               <button
                 key={sub.mid}
                 type="button"
                 className={`bl-upchip${selectedMid === sub.mid ? ' is-on' : ''}`}
-                onClick={() => setSelectedMid(sub.mid)}
+                onClick={() => selectUp(sub.mid)}
                 title={sub.name}
               >
                 <img src={sub.avatar} alt="" loading="lazy" />
                 <span>{sub.name}</span>
-                {count > 0 && <i>{count}</i>}
+                {count > 0 && <span aria-hidden="true">{count}</span>}
               </button>
             )
           })}
         </div>
       </div>
 
+      <div className="bl-reco-sec">
       <Section
         title={<><Music size={16} color="var(--bl-text-2)" />订阅时间线</>}
         count={`${visible.length} 条`}
-        actions={<ListActions tracks={tracks} />}
+        actions={(
+          <>
+            <div className="bl-seg" role="group" aria-label="列表密度">
+              <button
+                type="button"
+                aria-pressed={!compact}
+                className={!compact ? 'is-on' : ''}
+                onClick={() => setCompact(false)}
+              >
+                大图
+              </button>
+              <button
+                type="button"
+                aria-pressed={compact}
+                className={compact ? 'is-on' : ''}
+                onClick={() => setCompact(true)}
+              >
+                紧凑
+              </button>
+            </div>
+            <ListActions tracks={tracks} />
+          </>
+        )}
       >
-        {visible.length === 0 ? (
+        {selectedSub && upLoading[selectedSub.mid] && visible.length === 0 ? (
+          <div style={{ padding: 40, display: 'grid', placeItems: 'center' }}><Spinner size={22} /></div>
+        ) : upFirstFailed ? (
+          <Empty
+            icon={<RefreshCw size={20} />}
+            title="这位 UP 的投稿加载失败"
+            desc="接口可能存在风控，点击重试重新拉取。"
+            action={(
+              <button
+                type="button"
+                className="bl-btn bl-btn--pri"
+                onClick={() => selectedSub && void loadUpFirst(selectedSub)}
+              >
+                重新加载
+              </button>
+            )}
+          />
+        ) : visible.length === 0 ? (
           <Empty
             icon={<Music size={20} />}
             title="这段时间还没有投稿"
             desc={selectedMid === null ? '换个时间再来看看。' : '这位 UP 最近没更新，或者还没加载到它的投稿。'}
           />
+        ) : compact ? (
+          <div className="bl-list">
+            {visible.map((item) => (
+              <TrackRow
+                key={item.bvid}
+                track={feedToTrack(item)}
+                current={player.currentTrack?.id === item.bvid}
+                playing={player.isPlaying}
+                subtitle={`${item.up} · ${formatAgo(item.created)}`}
+                onPlay={() => handlePlay(item)}
+                onMore={() => openMenu(feedToTrack(item))}
+              />
+            ))}
+          </div>
         ) : (
           <div className="bl-feed">
             {grouped.map((group) => (
@@ -243,11 +376,21 @@ export default function Recommend() {
         )}
 
         {visible.length > 0 && (
-          <button type="button" className="bl-tlmore" onClick={() => void loadMore()} disabled={loadingMore || done}>
-            {done ? '已经到底了' : loadingMore ? '加载中…' : '加载更多'}
+          <button
+            type="button"
+            className={`bl-tlmore${moreState === 'error' ? ' bl-tlmore--error' : ''}`}
+            disabled={moreState === 'loading' || moreState === 'done'}
+            onClick={() => void loadMore()}
+          >
+            {moreState === 'loading' ? '加载中…'
+              : moreState === 'error' ? '加载失败，点击重试'
+              : moreState === 'done'
+                ? selectedSub ? `已到 ${selectedSub.name} 的最新投稿` : '已经到底了'
+                : '加载更多'}
           </button>
         )}
       </Section>
+      </div>
     </Page>
   )
 }

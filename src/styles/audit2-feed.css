@@ -1,0 +1,79 @@
+/* ============================================================
+ * 第二轮审计：订阅时间线 + 订阅管理
+ * 仅承载本轮新增呈现；覆盖 bili.css 既有类时用 .bl-app 前缀提高优先级。
+ * ============================================================ */
+
+/* chips 计数由 <i> 改为带 aria-hidden 的 <span>，沿用原角标样式 */
+.bl-app .bl-upchip span[aria-hidden="true"],
+.bl-app .bl-fchip span[aria-hidden="true"] {
+  font-style: normal;
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+/* 加载更多 · 失败重试态：红色警示文案，可再次点击重拉同一页 */
+.bl-app .bl-tlmore--error {
+  color: var(--bl-red);
+  background: var(--bl-pink-soft);
+}
+
+/* 失败态按钮不沿用 disabled 的半透明，保证警示文案清晰可读 */
+.bl-app .bl-tlmore--error:disabled {
+  opacity: 1;
+}
+
+/* 区块标题右侧：密度分段控件与列表操作按钮并排间距 */
+.bl-app .bl-sec__acts .bl-seg {
+  margin-right: var(--bl-sp-2);
+}
+
+/* 窄屏：密度切换 + 列表操作挤不进一行时，标题独占一行，操作换到第二行右对齐，
+   避免标题被压缩成「订阅时…」半截字 */
+@media (max-width: 480px) {
+  .bl-app .bl-reco-sec .bl-sec {
+    flex-wrap: wrap;
+    row-gap: var(--bl-sp-2);
+  }
+  .bl-app .bl-reco-sec .bl-sec__t {
+    flex: 1 1 100%;
+  }
+  .bl-app .bl-reco-sec .bl-sec__acts {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+}
+
+/* 订阅管理 · 撤销临时条 */
+.bl-undo-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-sp-3);
+  margin: var(--bl-sp-2) var(--bl-sp-3) 0;
+  padding: var(--bl-sp-2) var(--bl-sp-3);
+  background: var(--bl-pink-soft);
+  border-radius: var(--bl-r-2);
+}
+
+.bl-undo-bar__msg {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--bl-fs-meta);
+  color: var(--bl-text-2);
+}
+
+.bl-undo-bar__btn {
+  flex: 0 0 auto;
+  border: 0;
+  background: none;
+  padding: var(--bl-sp-1) var(--bl-sp-2);
+  color: var(--bl-pink);
+  font-size: var(--bl-fs-meta);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 已全部订阅时，「全部订阅」按钮置灰，避免无操作可点 */
+.bl-app .bl-subpage__acts .bl-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

@@ -4,7 +4,7 @@
  * 粉色只保留给「当前播放 / 选中 / 喜欢」这类内容状态。
  * ============================================================ */
 
-/* 顶部搜索胶囊：全局顶栏在本页被隐藏，这里补同款可点入口，直达 /search */
+/* 顶部搜索胶囊：仅当底栏关闭了「搜索」时才由页内条件渲染，不保留空容器 */
 .bl-mine__top {
   display: flex;
   align-items: center;
@@ -35,29 +35,63 @@
   padding: 1px var(--bl-sp-1);
 }
 
-/* 统计行：数字与说明均为中性色，不使用粉色 */
+/* 统计行：数字与说明均为中性色，不使用粉色；整格为可点入口 */
 .bl-mine__stats {
   margin-top: var(--bl-sp-4);
   padding-bottom: var(--bl-sp-3);
 }
 
-.bl-mine__stats b {
+.bl-mine__stat {
+  flex: 1;
+  position: relative;
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: center;
+  cursor: pointer;
+  color: var(--bl-text-2);
+}
+
+.bl-mine__stat + .bl-mine__stat::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  height: 22px;
+  background: var(--bl-line);
+}
+
+.bl-mine__stat b {
+  display: block;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
   color: var(--bl-text);
 }
 
-.bl-mine__stats span {
+.bl-mine__stat span {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
   color: var(--bl-text-3);
 }
 
-/* 快捷入口：工具型两格；图标与文字走中性色，按压态也不着粉 */
+/* 快捷入口：一行两个紧凑胶囊并排；图标与文字走中性色，按压态也不着粉 */
 .bl-mine__quick {
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--bl-sp-2) 0;
-  padding: var(--bl-sp-3) var(--bl-sp-2) var(--bl-sp-1);
+  display: flex;
+  gap: var(--bl-sp-2);
+  padding: var(--bl-sp-3) var(--bl-sp-3) var(--bl-sp-1);
 }
 
 .bl-mine__q {
+  flex: 1;
+  flex-direction: row;
+  justify-content: center;
   gap: var(--bl-sp-2);
+  padding: 10px 12px;
+  background: var(--bl-card);
+  border-radius: var(--bl-r-2);
   color: var(--bl-text-2);
 }
 
@@ -87,4 +121,9 @@
 
 .bl-me-entry.is-locked .bl-me-entry__t small {
   color: var(--bl-text-3);
+}
+
+/* 未登录时的登录按钮：与「退出」同位（昵称右侧），中性描边，不着粉 */
+.bl-mine__loginbtn {
+  color: var(--bl-text-2);
 }

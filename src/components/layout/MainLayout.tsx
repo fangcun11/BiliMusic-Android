@@ -11,6 +11,7 @@ import NowPlaying from '@/components/NowPlaying'
 import { useNowPlaying } from '@/contexts/NowPlayingContext'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { ConfirmHost } from '@/components/bili/Confirm'
+import { RouteTransition } from '@/components/bili/Transitions'
 import { syncSystemBarsWithTheme } from '@/services/systemBars'
 import { dispatchBack } from '@/services/backStack'
 import { trimCache } from '@/services/autoCache'
@@ -76,7 +77,9 @@ export default function MainLayout() {
       <TitleBar />
       <TopBar />
       <main className="bl-view" id="bl-view" ref={viewRef}>
-        <Outlet />
+        <RouteTransition routeKey={location.pathname}>
+          <Outlet />
+        </RouteTransition>
       </main>
       <PlayerBar />
       <TabBar />

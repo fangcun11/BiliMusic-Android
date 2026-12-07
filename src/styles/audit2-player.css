@@ -1,0 +1,118 @@
+/* ============================================================
+ * 审计修复 2：悬浮迷你播放条（定时角标 / 上一首 / 喜欢 / 紧凑布局）
+ * 仅复用 bili.css 已定义的设计 token，不新增圆角/间距/字号档位；
+ * 全部为新增类名，不覆盖 bili.css 既有规则。
+ * ============================================================ */
+
+/* ---------- 左侧主区：封面 + 标题列 + 喜欢 ---------- */
+.bl-mini__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bl-mini__cover {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.bl-mini__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bl-mini__title {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.bl-mini__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+/* 歌手名参与省略，把空间让给定时角标 */
+.bl-mini__meta .bl-mini__mt {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-top: 0;
+}
+
+/* ---------- 操作按钮：统一 36px 见方 ---------- */
+.bl-mini__btn {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--bl-text-2);
+  cursor: pointer;
+}
+
+.bl-mini__btn:active {
+  background: var(--bl-hover);
+}
+
+.bl-mini__btn.is-on {
+  color: var(--bl-pink);
+}
+
+/* ---------- 定时播放角标：时钟图标 + 剩余时长 ---------- */
+.bl-mini__sleep {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--bl-line);
+  border-radius: var(--bl-r-1);
+  /* 中性色：定时是系统状态，不是「当前播放 / 喜欢」这类内容状态，不用粉色 */
+  background: var(--bl-hover);
+  color: var(--bl-text-2);
+  font-size: var(--bl-fs-cap);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.bl-mini__sleep:active {
+  background: var(--bl-card);
+}
+
+/* ---------- 窄屏（390 基准）：5 个方块按钮 + 封面 + 标题要挤进一行 ---------- */
+@media (max-width: 480px) {
+  .bl-app .bl-mini {
+    gap: 6px;
+    padding: 0 2px 0 6px;
+  }
+  .bl-app .bl-mini__main {
+    gap: 6px;
+  }
+  .bl-app .bl-mini__btn {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+  }
+}

@@ -11,6 +11,11 @@ import './styles/audit-pages.css'
 import './styles/audit-mine.css'
 import './styles/audit-settings.css'
 import './styles/audit-search.css'
+// 第二轮审计修复的覆盖层同样必须排在 bili.css 之后（组件内 import 会被 Vite 前置）
+import './styles/audit2-feed.css'
+import './styles/audit2-player.css'
+import './styles/audit2-empty.css'
+import './styles/audit2-motion.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

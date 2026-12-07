@@ -25,6 +25,7 @@ import {
   type UserResult,
 } from '@/services/api'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
+import { useViewMotion } from '@/components/bili/Transitions'
 import ListActions from '@/components/bili/ListActions'
 import { Btn, Empty, Sheet, Spinner, SubTabs, TrackRow } from '@/components/bili/ui'
 import { confirmAction } from '@/components/bili/Confirm'
@@ -148,6 +149,8 @@ export default function SearchPage() {
   const navigate = useNavigate()
   const player = usePlayer()
   const { openMenu } = useTrackMenu()
+  // 子视图（UP 主空间 / 加载中 / 结果 / 空态）统一走全站转场语言：淡入上浮，退出只淡出
+  const viewMotion = useViewMotion()
   const [query, setQuery] = useState('')
   const [searchType, setSearchType] = useState<SearchType>('video')
   const [resultType, setResultType] = useState<SearchType>('video')
@@ -484,16 +487,16 @@ export default function SearchPage() {
 
       <AnimatePresence mode="wait" initial={false}>
         {selectedUser ? (
-          <motion.div key="user-space" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.24 }}>
+          <motion.div key="user-space" {...viewMotion}>
             <UserSpaceView user={selectedUser} onBack={() => setSelectedUser(null)} />
           </motion.div>
         ) : loading ? (
-          <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.div key="loading" {...viewMotion}>
             <div className="bl-res-head"><span>正在搜索</span><span /></div>
             <SkeletonRows />
           </motion.div>
         ) : hasSearched ? (
-          <motion.section key={`${resultType}-${currentQueryRef.current}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.section key={`${resultType}-${currentQueryRef.current}`} {...viewMotion}>
             <div className="bl-res-head">
               <span>“{currentQueryRef.current}”</span>
               <span>
@@ -576,7 +579,7 @@ export default function SearchPage() {
             ) : null}
           </motion.section>
         ) : (
-          <motion.div key="empty" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+          <motion.div key="empty" {...viewMotion}>
             <EmptySearchMode
               searchType={searchType}
               history={searchHistory}

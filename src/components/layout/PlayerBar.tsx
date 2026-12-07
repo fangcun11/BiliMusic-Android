@@ -1,11 +1,22 @@
 import { usePlaybackMode } from '@/hooks/usePlaybackMode'
-import { ListMusic, Pause, Play, SkipForward, Volume2, VolumeX } from 'lucide-react'
+import { Heart, ListMusic, Pause, Play, SkipBack, SkipForward, Timer, Volume2, VolumeX } from 'lucide-react'
 import { usePlayer, usePlayerProgress } from '@/contexts/PlayerContext'
 import { useNowPlaying } from '@/contexts/NowPlayingContext'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { Range } from '@/components/bili/ui'
 
-/** 悬浮迷你播放条：封面 / 标题 / 播放 / 下一首 / 队列。 */
+/**
+ * 定时剩余时长格式化（与全屏播放页 formatSleep 完全同口径，单位：秒）：
+ * - 不足 1 分钟：「N 秒」
+ * - 1 分钟及以上：「m:ss」（分钟不进位到小时，与播放页一致）
+ */
+function formatSleepBadge(left: number): string {
+  const m = Math.floor(left / 60)
+  const s = left % 60
+  return m > 0 ? `${m}:${String(s).padStart(2, '0')}` : `${s} 秒`
+}
+
+/** 悬浮迷你播放条：封面 / 标题 / 喜欢 / 上一首 / 播放 / 下一首 / 队列 / 定时角标。 */
 export default function PlayerBar() {
   const player = usePlayer()
   const { progress, duration } = usePlayerProgress()
@@ -18,19 +29,60 @@ export default function PlayerBar() {
 
   const total = duration || track.duration || 0
   const percent = total > 0 ? Math.min(100, (progress / total) * 100) : 0
+  const sleepLeft = player.sleepRemaining
 
   return (
     <div className="bl-mini">
       <i className="bl-mini__bar" style={{ width: `${percent}%` }} />
-      <button type="button" className="bl-mini__info" onClick={() => open('lyrics')} aria-label="打开播放页">
-        <span className="bl-cv bl-cv--plain" style={{ width: 40, height: 40 }}>
-          {track.coverUrl ? <img src={track.coverUrl} alt="" /> : null}
-        </span>
-        <span style={{ minWidth: 0, flex: 1 }}>
-          <span className="bl-mini__tt" style={{ display: 'block' }}>{track.title}</span>
-          <span className="bl-mini__mt" style={{ display: 'block' }}>{track.artist}</span>
-        </span>
-      </button>
+
+      <div className="bl-mini__main">
+        <button
+          type="button"
+          className="bl-mini__cover"
+          onClick={() => open('lyrics')}
+          aria-label="打开播放页"
+        >
+          <span className="bl-cv bl-cv--plain" style={{ width: 40, height: 40 }}>
+            {track.coverUrl ? <img src={track.coverUrl} alt="" /> : null}
+          </span>
+        </button>
+
+        <div className="bl-mini__text">
+          <button
+            type="button"
+            className="bl-mini__title"
+            onClick={() => open('lyrics')}
+            aria-label="打开播放页"
+          >
+            <span className="bl-mini__tt">{track.title}</span>
+          </button>
+          <div className="bl-mini__meta">
+            <span className="bl-mini__mt">{track.artist}</span>
+            {sleepLeft !== null && (
+              <button
+                type="button"
+                className="bl-mini__sleep"
+                onClick={() => open('lyrics')}
+                aria-label="打开定时播放面板"
+                title="定时播放"
+              >
+                <Timer size={12} />
+                <span>{formatSleepBadge(sleepLeft)}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className={`bl-mini__btn ${track.isLiked ? 'is-on' : ''}`}
+          aria-label={track.isLiked ? '取消喜欢' : '喜欢'}
+          aria-pressed={Boolean(track.isLiked)}
+          onClick={() => player.toggleLike(track.id)}
+        >
+          <Heart size={18} fill={track.isLiked ? 'currentColor' : 'none'} />
+        </button>
+      </div>
 
       {!mobile && (
         <div className="bl-mini__vol">
@@ -55,20 +107,23 @@ export default function PlayerBar() {
         </div>
       )}
 
+      <button type="button" className="bl-mini__btn" aria-label="上一首" onClick={player.prev}>
+        <SkipBack size={19} fill="currentColor" />
+      </button>
       <button
         type="button"
-        className="bl-mini__ib"
+        className="bl-mini__btn"
         aria-label={player.isPlaying ? '暂停' : '播放'}
         onClick={player.togglePlay}
       >
         {player.isPlaying ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" />}
       </button>
-      <button type="button" className="bl-mini__ib" aria-label="下一首" onClick={player.next}>
+      <button type="button" className="bl-mini__btn" aria-label="下一首" onClick={player.next}>
         <SkipForward size={19} />
       </button>
       <button
         type="button"
-        className={`bl-mini__ib ${mode.active ? 'is-on' : ''}`}
+        className={`bl-mini__btn ${mode.active ? 'is-on' : ''}`}
         aria-label={`播放队列（${mode.label}）`}
         title={mode.label}
         onClick={() => open('queue')}

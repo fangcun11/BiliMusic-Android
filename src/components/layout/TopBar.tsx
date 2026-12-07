@@ -12,6 +12,7 @@ import { useAuth } from '@/contexts/AuthContext'
 const SHELLED_PREFIXES = [
   '/search',
   '/mine',
+  '/recent',
   '/downloads',
   '/settings',
   '/favorites',
@@ -35,7 +36,8 @@ export default function TopBar() {
     return () => el.removeEventListener('scroll', onScroll)
   }, [location.pathname])
 
-  // 这些页面自带 PageHeader（搜索页自带输入栏）；仅 tab 根页 /recommend、/recent 用区块标题，保留全局顶栏
+  // 这些页面自带 PageHeader（搜索页自带输入栏、我的页自带账号头、最近页用自己的页头）；
+  // 仅首页 /recommend 保留品牌顶栏，其余 tab 页与二级页都只保留各自一条页头
   if (SHELLED_PREFIXES.some(prefix => location.pathname.startsWith(prefix))) return null
 
   return (

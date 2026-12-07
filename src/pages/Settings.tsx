@@ -14,11 +14,8 @@ import {
 import { Page, PageHeader } from '@/components/bili/ui'
 import { useTheme } from '@/hooks/useTheme'
 import { useAppSettings } from '@/hooks/useAppSettings'
-import { MOBILE_TABS, normalizeMobileTabs } from '@/utils/mobileTabs'
 import { webdavGetConfig } from '@/utils/webdavWeb'
-import { getLastSync, SYNC_STATE_EVENT } from '@/utils/sync'
 import { loadPlaylists } from '@/utils/storage'
-import { EQ_PRESETS } from '@/services/audioFx'
 import type { SettingSection } from './settings/SettingsSection'
 import type { ThemeMode } from '@/types'
 
@@ -36,7 +33,6 @@ export default function Settings() {
 
   const [appVersion, setAppVersion] = useState('1.0.9')
   const [davConfigured, setDavConfigured] = useState(false)
-  const [lastSync, setLastSync] = useState(getLastSync())
 
   useEffect(() => {
     window.electronAPI?.getAppVersion?.()?.then((v) => {
@@ -51,38 +47,32 @@ export default function Settings() {
     } else {
       setDavConfigured(webdavGetConfig().configured)
     }
-    const onSyncState = () => setLastSync(getLastSync())
-    window.addEventListener(SYNC_STATE_EVENT, onSyncState)
-    return () => window.removeEventListener(SYNC_STATE_EVENT, onSyncState)
   }, [])
-
-  const selectedTabs = normalizeMobileTabs(settings.mobileTabs)
-  const eqLabel = EQ_PRESETS[settings.eqPreset]?.label ?? '自定义'
 
   const entries: { id: SettingSection; icon: LucideIcon; label: string; summary: string }[] = [
     {
       id: 'play',
       icon: Music2,
       label: '播放与音质',
-      summary: `${settings.playQuality} · 自动播放${settings.autoPlay ? '开' : '关'}`,
+      summary: settings.playQuality,
     },
     {
       id: 'fx',
       icon: SlidersHorizontal,
       label: '音效与均衡器',
-      summary: settings.fxEnabled ? `开 · ${eqLabel}` : '关闭',
+      summary: settings.fxEnabled ? '开' : '关闭',
     },
     {
       id: 'download',
       icon: Download,
       label: '下载与缓存',
-      summary: `${settings.downloadQuality} · ${settings.autoCache ? `缓存上限 ${formatCacheLimit(settings.cacheLimitMb)}` : '自动缓存关'}`,
+      summary: settings.autoCache ? `缓存上限 ${formatCacheLimit(settings.cacheLimitMb)}` : '自动缓存关',
     },
     {
       id: 'look',
       icon: Palette,
       label: '外观与底栏',
-      summary: `${THEME_LABEL[mode]} · 底栏 ${selectedTabs.length}/${MOBILE_TABS.length}`,
+      summary: THEME_LABEL[mode],
     },
     {
       id: 'transfer',
@@ -94,9 +84,7 @@ export default function Settings() {
       id: 'sync',
       icon: Cloud,
       label: '歌单云同步',
-      summary: davConfigured
-        ? (lastSync ? `已配置 · 上次同步 ${new Date(lastSync).toLocaleString()}` : '已配置 WebDAV')
-        : '未配置 WebDAV',
+      summary: davConfigured ? '已配置' : '未配置 WebDAV',
     },
     {
       id: 'about',

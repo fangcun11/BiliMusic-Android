@@ -1,13 +1,27 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Plus } from 'lucide-react'
 import { DEFAULT_SUBSCRIBED_MIDS, FEATURED_UPS, UP_CATEGORIES, type UpCategory } from '@/data/musicUps'
-import { loadSubscriptions, subscribeAll, toggleSubscription, type Subscription } from '@/services/subscriptions'
+import {
+  loadSubscriptions,
+  saveSubscriptions,
+  subscribeAll,
+  toggleSubscription,
+  type Subscription,
+} from '@/services/subscriptions'
+import { confirmAction } from '@/components/bili/Confirm'
 import { Page, PageHeader } from '@/components/bili/ui'
 import { formatCount } from '@/utils/format'
+
+const UNDO_WINDOW = 8000
 
 export default function Subscriptions() {
   const [subs, setSubs] = useState<Subscription[]>(() => loadSubscriptions())
   const [cat, setCat] = useState<UpCategory | '全部'>('全部')
+  const [undoLabel, setUndoLabel] = useState<string | null>(null)
+  const snapshotRef = useRef<Subscription[]>(subs)
+  const timerRef = useRef<number | undefined>(undefined)
+
+  useEffect(() => () => window.clearTimeout(timerRef.current), [])
 
   const list = useMemo(
     () => (cat === '全部' ? FEATURED_UPS : FEATURED_UPS.filter((u) => u.category === cat)),
@@ -15,7 +29,55 @@ export default function Subscriptions() {
   )
   const subscribed = useMemo(() => new Set(subs.map((s) => s.mid)), [subs])
 
+  // 分类计数一次算好，避免每次渲染在 filter 里重复统计
+  const countByCat = useMemo(() => {
+    const map = new Map<string, number>([['全部', FEATURED_UPS.length]])
+    for (const up of FEATURED_UPS) {
+      map.set(up.category, (map.get(up.category) ?? 0) + 1)
+    }
+    return map
+  }, [])
+
   const toggle = (mid: number) => setSubs((prev) => toggleSubscription(prev, mid))
+
+  const applyWithUndo = (next: Subscription[], label: string) => {
+    window.clearTimeout(timerRef.current)
+    snapshotRef.current = subs
+    setSubs(next)
+    setUndoLabel(label)
+    timerRef.current = window.setTimeout(() => setUndoLabel(null), UNDO_WINDOW)
+  }
+
+  const undo = () => {
+    window.clearTimeout(timerRef.current)
+    setSubs(snapshotRef.current)
+    saveSubscriptions(snapshotRef.current)
+    setUndoLabel(null)
+  }
+
+  const missingCount = FEATURED_UPS.filter((u) => !subs.some((s) => s.mid === u.mid)).length
+
+  const handleSubscribeAll = async () => {
+    if (missingCount === 0) return
+    const ok = await confirmAction({
+      title: `订阅全部 ${FEATURED_UPS.length} 位 UP 主？`,
+      desc: `当前已订阅 ${subs.length} 位，本次将新增 ${missingCount} 位；操作后 8 秒内可撤销。`,
+      confirmLabel: '全部订阅',
+    })
+    if (!ok) return
+    applyWithUndo(subscribeAll(subs, FEATURED_UPS.map((u) => u.mid)), `已订阅全部 ${FEATURED_UPS.length} 位`)
+  }
+
+  const handleRestoreDefault = async () => {
+    const ok = await confirmAction({
+      title: '恢复默认订阅？',
+      desc: `将覆盖当前订阅列表（现有 ${subs.length} 位），恢复为预置的 ${DEFAULT_SUBSCRIBED_MIDS.length} 位；操作后 8 秒内可撤销。`,
+      confirmLabel: '恢复默认',
+      danger: true,
+    })
+    if (!ok) return
+    applyWithUndo(subscribeAll([], DEFAULT_SUBSCRIBED_MIDS), '已恢复默认订阅')
+  }
 
   return (
     <Page>
@@ -35,7 +97,7 @@ export default function Subscriptions() {
             onClick={() => setCat(item as UpCategory | '全部')}
           >
             <span>{item}</span>
-            <i>{item === '全部' ? FEATURED_UPS.length : FEATURED_UPS.filter((u) => u.category === item).length}</i>
+            <span aria-hidden="true">{countByCat.get(item) ?? 0}</span>
           </button>
         ))}
       </div>
@@ -67,18 +129,26 @@ export default function Subscriptions() {
         })}
       </div>
 
+      {undoLabel && (
+        <div className="bl-undo-bar" role="status">
+          <span className="bl-undo-bar__msg">{undoLabel}</span>
+          <button type="button" className="bl-undo-bar__btn" onClick={undo}>撤销</button>
+        </div>
+      )}
+
       <div className="bl-subpage__acts">
         <button
           type="button"
           className="bl-btn"
-          onClick={() => setSubs(subscribeAll(subs, FEATURED_UPS.map((u) => u.mid)))}
+          disabled={missingCount === 0}
+          onClick={() => void handleSubscribeAll()}
         >
           全部订阅（{FEATURED_UPS.length} 位）
         </button>
         <button
           type="button"
           className="bl-btn bl-btn--ghost"
-          onClick={() => setSubs(subscribeAll([], DEFAULT_SUBSCRIBED_MIDS))}
+          onClick={() => void handleRestoreDefault()}
         >
           恢复默认
         </button>

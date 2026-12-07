@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Heart } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { FAVORITES_CHANGED_EVENT, loadFavoriteTracks, removeFavoriteTrack } from '@/utils/storage'
@@ -11,6 +12,7 @@ export default function Favorites() {
   const [tracks, setTracks] = useState<Track[]>(() => loadFavoriteTracks())
   const player = usePlayer()
   const { openMenu } = useTrackMenu()
+  const navigate = useNavigate()
 
   useEffect(() => {
     const refresh = () => setTracks(loadFavoriteTracks())
@@ -36,6 +38,12 @@ export default function Favorites() {
           icon={<Heart size={22} />}
           title="还没有喜欢的音乐"
           desc="在播放页或歌曲菜单点喜欢，喜欢的歌曲会出现在这里。"
+          action={(
+            <>
+              <button type="button" className="bl-btn bl-btn--pri" onClick={() => navigate('/search')}>去搜索喜欢的歌</button>
+              <button type="button" className="bl-btn" onClick={() => navigate('/subs')}>去订阅 UP 主</button>
+            </>
+          )}
         />
       ) : (
         <div className="bl-list">

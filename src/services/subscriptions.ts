@@ -119,6 +119,10 @@ async function fetchUpPage(sub: Subscription, page: number): Promise<SubFeedItem
 /**
  * 汇总所有订阅 UP 的第 page 页投稿，按发布时间倒序。
  * 并发控制为 3，避免一次打满 B 站空间接口触发风控。
+ *
+ * 单个 UP 失败不影响整条时间线，但**全部 UP 都失败**时必须抛错，
+ * 否则上层无法区分「真的没有更多投稿」和「这一页拉取失败」，
+ * 加载更多会静默退回「已经到底了」。
  */
 export async function fetchSubscriptionPage(
   subs: Subscription[],
@@ -126,6 +130,8 @@ export async function fetchSubscriptionPage(
 ): Promise<SubFeedItem[]> {
   const all: SubFeedItem[] = []
   const queue = [...subs]
+  const total = queue.length
+  let failed = 0
   const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
     while (queue.length) {
       const sub = queue.shift()!
@@ -133,10 +139,14 @@ export async function fetchSubscriptionPage(
         all.push(...await fetchUpPage(sub, page))
       } catch {
         // 单个 UP 失败不影响整条时间线
+        failed += 1
       }
     }
   })
   await Promise.all(workers)
+  if (total > 0 && failed === total) {
+    throw new Error('订阅时间线加载失败')
+  }
   const seen = new Set<string>()
   return all
     .filter((item) => {

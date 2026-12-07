@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Check, Download, ListPlus, Music, RefreshCw, Trash2, X } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { useDownloads } from '@/hooks/useDownloads'
@@ -24,6 +25,7 @@ type TabId = 'all' | 'completed' | 'tasks'
 export default function Downloads() {
   const records = useDownloads()
   const player = usePlayer()
+  const navigate = useNavigate()
   const [tab, setTab] = useState<TabId>('all')
   const [refreshing, setRefreshing] = useState(false)
 
@@ -97,7 +99,13 @@ export default function Downloads() {
         <Empty
           icon={tab === 'tasks' ? <Download size={22} /> : <Music size={22} />}
           title={tab === 'tasks' ? '暂无下载任务' : '还没有本地音乐'}
-          desc="在歌曲菜单或播放页点下载，完成后即可离线播放。"
+          desc={tab === 'tasks' ? '在歌曲菜单或播放页点下载，完成后即可离线播放。' : '在歌曲菜单点下载后会出现在这里，完成后即可离线播放。'}
+          action={tab === 'tasks' ? undefined : (
+            <>
+              <button type="button" className="bl-btn bl-btn--pri" onClick={() => navigate('/search')}>去搜索</button>
+              <button type="button" className="bl-btn" onClick={() => navigate('/subs')}>管理订阅</button>
+            </>
+          )}
         />
       ) : visible.map(record => (
         <DownloadRow
