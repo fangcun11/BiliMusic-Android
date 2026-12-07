@@ -138,3 +138,44 @@ npm run build                        # 通过（vite build）
 - `npx tsc --noEmit -p tsconfig.json`、`npm run build`、`npx cap sync android`、`./gradlew assembleDebug` 全通过（`android/app/build/outputs/apk/debug/app-debug.apk`）。
 - Playwright（390×844，路由 mock）逐页截图核对：我的、设置首页与 `play/fx/look/download/sync/about` 子页、我喜欢、歌单列表与详情、本地、订阅管理、最近、搜索（含聚合与「N 个版本」Sheet）、推荐、深色模式。
 - 覆盖层样式必须在 `bili.css` 之后加载，这是 `audit-*.css` 唯一的加载约束。
+
+## 2026-12 UIUX 复查修复 · 第二轮（17 条）
+
+上一轮修复后复查出的遗留问题，按 P0 → P1 → P2 处理，全部落在既有玩法之内，不新增功能。
+
+### P0
+
+1. **加载更多失败有出口**：`Recommend` 的「加载更多」区分为 `idle / loading / error / done` 四态，失败时按钮变「加载失败，点击重试」并保持可点；分页计数在失败时**不推进**，重试重拉的是同一页。
+   - 根因在服务层：`fetchSubscriptionPage` 原来把每个 UP 的失败都吞掉，全失败时返回 `[]`，上层无法区分「真的没有更多」和「这一页拉挂了」，于是静默退回「已经到底了」。现在单个 UP 失败仍不影响时间线，但**全部失败会抛错**，让失败态真正可达。
+2. **选中 UP 后只拉这位 UP**：每位 UP 独立缓存 `upCache` / 分页计数 `upPageRef` / 加载与结束状态；点选时懒加载其第 1 页，之后「加载更多」只递增这位 UP 的页码，返回空页即显示「已到 {UP 名} 的最新投稿」并禁用按钮，不再出现「点了一直 0 条像卡死」。切换 UP 不清空他人缓存，重复点选不再重新请求。
+3. **订阅管理三个批量动作都要确认**：「全部订阅（12 位）」与「恢复默认」都走 `confirmAction` 弹层，描述里写明当前已订阅数、本次新增数（恢复默认标红为覆盖操作）；确认后出现 8 秒撤销条，点「撤销」用快照回滚并落盘。已全部订阅时「全部订阅」按钮置灰。
+4. **定时播放可见**：迷你播放条在 `sleepRemaining !== null` 时显示「时钟图标 + 剩余时长」角标（与全屏播放页 `formatSleep` 同口径：`m:ss` / `N 秒`），点击进入播放页定时面板；未开定时不显示任何角标。
+5. **迷你条补上一首与喜欢**：`player.prev` 与 `player.toggleLike(currentTrack.id)`，喜欢用实心心脏 + 粉色 + `aria-pressed`，与全屏播放页一致。
+
+### P1
+
+6. **搜索胶囊只在搜索 tab 被关掉时出现**：`normalizeMobileTabs(settings.mobileTabs).includes('search')` 为真时整块不渲染（连容器一起），底栏含搜索时页首不留空容器与多余留白。
+7. **数据数字只留一处**：头部统计行（喜欢 / 歌单 / 订阅 UP）保留大数字并改为可点入口，分别跳 `/favorites`、`/playlists`、`/subs`，各带 `aria-label`；「我的服务」行去掉右侧数字与副标题里的计数。
+8. **快捷区不再占整行的空洞**：最近播放 / 本地由 4 列网格改为一行横向紧凑胶囊（术语统一为「本地」）。
+9. **未登录登录按钮上移**：登录移到昵称右侧，与已登录「退出」同槽位的中性描边按钮，页底大按钮删除。
+10. **订阅流密度切换**：区块标题右侧加「大图 / 紧凑」分段控件（`aria-pressed`），默认大图（原分组大图行），紧凑模式用既有 `TrackRow compact`；切换不触发请求。窄屏（≤480px）下标题独占一行、控件与列表操作换到第二行右对齐，避免标题被压成半截字。
+11. **空态给动作**：我喜欢（去搜索喜欢的歌 / 去订阅 UP 主）、最近（去搜索听歌）、本地（去搜索 / 管理订阅，desc 说明下载入口在歌曲菜单）。
+12. **设置首页每行只留一个状态**：音质档位 / 音效开关 / 缓存上限或「自动缓存关」 / 主题 / 本地歌单数 / 已配置或未配置 WebDAV / 版本号，全部取真实数据。
+
+### P2
+
+13. **chips 计数标签**：订阅流与订阅管理的计数由 `<i>` 改为 `<span aria-hidden="true">`，样式在新覆盖层里按原观感复刻。
+14. **计数不再每次渲染 filter**：订阅管理 `countByCat`、订阅流 `countByMid` 均用 `useMemo` 一次算好。
+15. **统一转场语言**：新增 `src/components/bili/Transitions.tsx` 作为参数唯一来源——进入 `opacity 0→1 + y 8px`、0.20s ease-out，退出只淡出 0.15s，只动 `opacity/transform`；`useViewMotion()` 供页内子视图（搜索的 UP 主空间 / 加载中 / 结果 / 空态，已去掉原 `x: 24` 横滑），`RouteTransition` 包住 `MainLayout` 的 `Outlet`，tab 切换与进二级页共用一套。`prefers-reduced-motion` 在 JS 与 CSS 两层都降级。
+16. **「管理」图标语义**：订阅条右侧的齿轮 `Settings2` 换成 `Users`，与设置入口区分。
+17. **顶栏策略**：品牌顶栏只保留在首页 `/recommend`，`TopBar` 隐藏名单补 `/recent`；最近页改用自带 `PageHeader`（无返回箭头、右侧播放全部 / 全部入列 / 清空），原区块标题拆除，不再出现「顶栏 + 页头」两条。
+
+### 覆盖层加载顺序
+
+新增的 `audit2-feed.css`、`audit2-player.css`、`audit2-empty.css`、`audit2-motion.css` 统一在 `src/main.tsx` 里紧跟 `audit-search.css` 之后 import，**不要**在组件内 import（Vite 会把组件级 CSS 排到 `bili.css` 之前，同优先级规则会被基础样式盖掉）。
+
+### 验证
+
+- `npx tsc --noEmit -p tsconfig.json` 通过；`npm run build`、`npx cap sync android`、`./gradlew assembleDebug` 通过（`android/app/build/outputs/apk/debug/app-debug.apk`）。
+- Playwright 390×844 全量走查（路由桩模拟 nav / 空间投稿 / 搜索接口）：推荐默认与紧凑、加载更多失败与重试、单 UP 到末尾、订阅确认与撤销、我的页四态（登录 × 搜索 tab 开关）、最近（有数据/空态）、我喜欢空态、本地空态、设置首页、迷你条（含定时角标与喜欢切换）、搜索空态与结果。断言覆盖：chips 无 `<i>`、标题不溢出、空态按钮文案、撤销回滚到 6 位、四个迷你条按钮的 `aria-label`、减动效无报错。
+- **真机未验证**：`adb connect 192.168.31.191:33869 / :5555` 均为 `offline`，`ping 192.168.31.191` 无响应（超时），`adb mdns services` 无结果，真机走查无法进行；需在手机上重新打开无线调试并提供配对码后再补一次真机核对。
