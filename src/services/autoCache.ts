@@ -26,7 +26,19 @@ const nativeCache = registerPlugin<AutoCacheApi>('AutoCache')
 const available = () => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
 
 const INDEX_TTL = 4000
+/** 换歌链路不能被跨桥查询拖住：超时按「未缓存」继续播放，下次再查。 */
+const QUERY_TIMEOUT = 1000
 let cachedIndex: { ids: Set<string>; at: number } | null = null
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(null), ms)
+    promise.then(
+      value => { clearTimeout(timer); resolve(value) },
+      () => { clearTimeout(timer); resolve(null) },
+    )
+  })
+}
 
 export const cacheAvailable = () => available()
 export const cacheLimitBytes = (mb: number) => Math.max(64, Math.round(Number(mb) || 1024)) * 1024 * 1024
@@ -41,15 +53,12 @@ export async function cachedIds(force = false): Promise<Set<string>> {
   if (!available()) return new Set()
   const now = Date.now()
   if (!force && cachedIndex && now - cachedIndex.at < INDEX_TTL) return cachedIndex.ids
-  try {
-    const result = await nativeCache.list()
-    const ids = new Set((result.files || []).map(file => String(file.id)))
-    cachedIndex = { ids, at: now }
-    return ids
-  } catch {
-    cachedIndex = { ids: new Set(), at: now }
-    return cachedIndex.ids
-  }
+  const result = await withTimeout(nativeCache.list(), QUERY_TIMEOUT)
+  // 超时或失败都不写缓存：否则会把「暂时查不到」当成「没有缓存」，后面一直走在线音源
+  if (!result) return new Set()
+  const ids = new Set((result.files || []).map(file => String(file.id)))
+  cachedIndex = { ids, at: now }
+  return ids
 }
 
 export async function touchCached(id: string | number) {

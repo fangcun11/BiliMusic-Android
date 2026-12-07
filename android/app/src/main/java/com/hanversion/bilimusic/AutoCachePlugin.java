@@ -41,7 +41,10 @@ public class AutoCachePlugin extends Plugin {
     private static final String INDEX = "bilimusic_audio_cache";
     private static final String DIRECTORY = "bilimusic-cache";
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    /** 下载占用的线程池：只跑 enqueue，长任务不会堵住元数据查询。 */
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
+    /** 元数据线程池：list / touch / trim / remove / clear 必须随时能响应。 */
+    private final ExecutorService meta = Executors.newSingleThreadExecutor();
     private static final Set<String> running = ConcurrentHashMap.newKeySet();
 
     private static SharedPreferences index(Context context) {
@@ -224,12 +227,15 @@ public class AutoCachePlugin extends Plugin {
             call.reject("缓存参数无效");
             return;
         }
-        touch(getContext(), id);
-        call.resolve();
+        meta.execute(() -> {
+            touch(getContext(), id);
+            call.resolve();
+        });
     }
 
     @PluginMethod
     public void list(PluginCall call) {
+        meta.execute(() -> {
         JSArray files = new JSArray();
         long total = 0;
         for (String id : index(getContext()).getAll().keySet()) {
@@ -239,6 +245,7 @@ public class AutoCachePlugin extends Plugin {
             files.put(new JSObject().put("id", id).put("size", size).put("lastUsed", lastUsed(getContext(), id)));
         }
         call.resolve(new JSObject().put("files", files).put("total", total));
+        });
     }
 
     @PluginMethod
@@ -248,24 +255,30 @@ public class AutoCachePlugin extends Plugin {
             call.reject("缓存参数无效");
             return;
         }
-        removeEntry(getContext(), id);
-        call.resolve();
+        meta.execute(() -> {
+            removeEntry(getContext(), id);
+            call.resolve();
+        });
     }
 
     @PluginMethod
     public void trim(PluginCall call) {
         Double limit = call.getDouble("limitBytes", 0d);
-        trim(getContext(), limit == null ? 0L : limit.longValue());
-        call.resolve(new JSObject().put("total", totalSize(getContext())));
+        meta.execute(() -> {
+            trim(getContext(), limit == null ? 0L : limit.longValue());
+            call.resolve(new JSObject().put("total", totalSize(getContext())));
+        });
     }
 
     @PluginMethod
     public void clear(PluginCall call) {
-        for (String id : new ArrayList<>(index(getContext()).getAll().keySet())) removeEntry(getContext(), id);
-        File[] leftover = directory(getContext()).listFiles();
-        if (leftover != null) for (File file : leftover) //noinspection ResultOfMethodCallIgnored
-            file.delete();
-        call.resolve();
+        meta.execute(() -> {
+            for (String id : new ArrayList<>(index(getContext()).getAll().keySet())) removeEntry(getContext(), id);
+            File[] leftover = directory(getContext()).listFiles();
+            if (leftover != null) for (File file : leftover) //noinspection ResultOfMethodCallIgnored
+                file.delete();
+            call.resolve();
+        });
     }
 
     /** 与 /__downloads/ 相同的同源路由，带真实 Range 支持，供 <audio> 拖动进度。 */
@@ -351,6 +364,7 @@ public class AutoCachePlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         executor.shutdown();
+        meta.shutdown();
         super.handleOnDestroy();
     }
 }
