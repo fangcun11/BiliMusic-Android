@@ -56,6 +56,8 @@ export interface AppSettings {
   eqPreset: string
   /** 10 段增益（dB） */
   eqBands: number[]
+  /** 音量增强（dB，0~10），输出端有限幅器兜底 */
+  boostDb: number
   /** 播放倍速 */
   playbackRate: number
 }

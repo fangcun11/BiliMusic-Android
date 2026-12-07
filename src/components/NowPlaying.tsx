@@ -37,7 +37,7 @@ import { canDownload, startDownload } from '@/services/downloads'
 import { getVideoComments, type VideoComment } from '@/services/api'
 import LyricsView from '@/components/LyricsView'
 import QueueList from '@/components/QueueList'
-import { Range, Sheet, Spinner } from '@/components/bili/ui'
+import { Range, Sheet, Spectrum, Spinner } from '@/components/bili/ui'
 import { formatCount, formatDuration } from '@/utils/format'
 import type { LyricCandidate } from '@/services/lyrics'
 import type { Track } from '@/types'
@@ -299,6 +299,7 @@ export default function NowPlaying() {
             </div>
           </div>
 
+          <Spectrum />
           <div className="bl-player__seek">
             <span>{formatDuration(progress)}</span>
             <Range label="播放进度" value={progress} max={duration} onChange={setProgress} />

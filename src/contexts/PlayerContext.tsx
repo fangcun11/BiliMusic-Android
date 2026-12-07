@@ -7,7 +7,7 @@ import { addRecentTrack, toggleFavoriteTrack, loadFavoriteTracks, FAVORITES_CHAN
 import { syncMediaState, stopMediaService, onMediaCommand, onMediaSeek } from '@/utils/mediaBridge'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
 import { useAppSettings } from '@/hooks/useAppSettings'
-import { attachMedia, fxAttached, needsCors, resume as resumeFx, setEnabled as setFxEnabled, setGains as setFxGains } from '@/services/audioFx'
+import { attachMedia, fxAttached, needsCors, resume as resumeFx, setBoost as setFxBoost, setEnabled as setFxEnabled, setGains as setFxGains } from '@/services/audioFx'
 import { getDownloadedSource } from '@/services/downloads'
 import { cachedIds, cacheUrl, touchCached, enqueueCache, cacheLimitBytes } from '@/services/autoCache'
 import { recordPlaybackError } from '@/utils/playbackLog'
@@ -480,6 +480,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     fxEnabledRef.current = settings.fxEnabled
     setFxEnabled(settings.fxEnabled)
     setFxGains(settings.eqBands)
+    setFxBoost(settings.boostDb)
     if (!settings.fxEnabled) return
     resumeFx()
     if (!wasEnabled) {
@@ -490,7 +491,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         showToast('正在以音效模式重新加载当前歌曲')
       }
     }
-  }, [settings.fxEnabled, settings.eqBands, currentTrack?.id, showToast])
+  }, [settings.fxEnabled, settings.eqBands, settings.boostDb, currentTrack?.id, showToast])
 
   // 后台 WebView 会把 AudioContext 挂起，播放期间持续唤回，否则会「进度在走但没声」
   useEffect(() => {

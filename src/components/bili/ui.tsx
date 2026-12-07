@@ -1,10 +1,11 @@
-import { useEffect, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronDown, Loader2, MoreHorizontal, Music, Play, X } from 'lucide-react'
 import type { Track } from '@/types'
 import { formatCount, formatDuration } from '@/utils/format'
 import { useBackHandler } from '@/hooks/useBackHandler'
+import { subscribeSpectrum } from '@/services/audioFx'
 
 /** 页面容器：统一最大宽度与底部留白。 */
 export function Page({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -70,12 +71,67 @@ export function Section({
   )
 }
 
+/**
+ * 播放指示条。音效开着且链路接通时用分析器给的真实频谱驱动，
+ * 否则回退到原来的 CSS 动画，保证关掉音效时观感不变。
+ */
 export function Equalizer({ active }: { active: boolean }) {
+  const levels = useSpectrum(active)
+  const trio = levels ? foldSpectrum(levels) : null
   return (
-    <span className={`bl-eq ${active ? 'bl-eq--on' : ''}`} aria-hidden="true">
-      <i /><i /><i />
+    <span className={`bl-eq ${active && !trio ? 'bl-eq--on' : ''}`} aria-hidden="true">
+      {trio ? (
+        trio.map((level, index) => (
+          <i key={index} style={{ height: `${4 + Math.round(level * 9)}px` }} />
+        ))
+      ) : (
+        <><i /><i /><i /></>
+      )}
     </span>
   )
+}
+
+/** 播放页的大频谱条：只走真实数据，没有分析器时整体隐藏 */
+export function Spectrum() {
+  const levels = useSpectrum(true)
+  if (!levels) return null
+  return (
+    <div className="bl-spec" aria-hidden="true">
+      {levels.map((level, index) => (
+        <i key={index} style={{ height: `${3 + Math.round(level * 17)}px` }} />
+      ))}
+    </div>
+  )
+}
+
+/** 32 条柱子压成低/中/高三组，给列表里的小指示用 */
+function foldSpectrum(levels: number[]) {
+  const size = levels.length
+  const ranges: Array<[number, number]> = [
+    [0, Math.ceil(size * 0.34)],
+    [Math.ceil(size * 0.34), Math.ceil(size * 0.72)],
+    [Math.ceil(size * 0.72), size],
+  ]
+  return ranges.map(([from, to]) => {
+    let top = 0
+    for (let i = from; i < Math.max(to, from + 1) && i < size; i++) {
+      if (levels[i] > top) top = levels[i]
+    }
+    return top
+  })
+}
+
+function useSpectrum(active: boolean) {
+  const [levels, setLevels] = useState<number[] | null>(null)
+  useEffect(() => {
+    if (!active) {
+      setLevels(null)
+      return
+    }
+    setLevels(null)
+    return subscribeSpectrum(setLevels)
+  }, [active])
+  return levels
 }
 
 export function Cover({

@@ -53,7 +53,7 @@ import { Accordion, Btn, Page, Range, Spinner } from '@/components/bili/ui'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
 import { cacheAvailable, cacheStats, clearCache, formatBytes, trimCache } from '@/services/autoCache'
 import { clearPlaybackErrors, loadPlaybackErrors, type PlaybackError } from '@/utils/playbackLog'
-import { EQ_BANDS, EQ_GAIN_RANGE, EQ_PRESETS, flatGains } from '@/services/audioFx'
+import { BOOST_RANGE, EQ_BANDS, EQ_GAIN_RANGE, EQ_PRESETS, flatGains } from '@/services/audioFx'
 import type { AppSettings, ThemeMode } from '@/types'
 
 type GroupId = 'tabs' | 'look' | 'play' | 'fx' | 'download' | 'transfer' | 'sync' | 'about'
@@ -443,6 +443,26 @@ export default function Settings() {
         </div>
         {settings.fxEnabled && (
           <>
+            <div className="bl-cell">
+              <span className="bl-cell__lb">
+                音量增强
+                <small>补偿音量偏小的音源；输出端有限幅器，不会削波</small>
+              </span>
+              <span className="bl-cell__val">{settings.boostDb > 0 ? `+${settings.boostDb} dB` : '关闭'}</span>
+            </div>
+            <div className="bl-fx">
+              <div className="bl-fx__row">
+                <span className="bl-fx__lb">0–10 dB</span>
+                <Range
+                  value={settings.boostDb}
+                  min={0}
+                  max={BOOST_RANGE}
+                  label="音量增强"
+                  onChange={(value) => setAppSettings({ boostDb: value })}
+                />
+                <span className="bl-fx__val">{settings.boostDb > 0 ? `+${settings.boostDb}` : '0'}</span>
+              </div>
+            </div>
             <div className="bl-cell">
               <span className="bl-cell__lb">
                 均衡器预设
