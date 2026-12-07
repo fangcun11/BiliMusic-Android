@@ -83,17 +83,6 @@
 - 默认关闭，上限 300MB / 1GB / 2GB（默认 1GB）。
 
 原生实现：`AutoCachePlugin`（`enqueue` / `list` / `touch` / `remove` / `trim` / `clear` + 静态 `openLocal`），`MainActivity` 注册插件并把 `/__cache/` 路由接到 `openLocal`。
-
-## 后台播放（锁屏 / 切后台）
-
-WebView 里的音频在前台正常，退到后台会「进度在走但没声音」：Chromium 在 App 不可见时会释放自己的音频焦点，系统随即静音，但 media 元素的播放状态没有变。修复放在前台服务里：
-
-- `MediaPlaybackService` 在播放时申请 `AUDIOFOCUS_GAIN`（`USAGE_MEDIA` / `CONTENT_TYPE_MUSIC`），暂停时释放，音频输出不再被系统掐掉；
-- 同时持有 `PARTIAL_WAKE_LOCK` 与 `WIFI_MODE_FULL_HIGH_PERF`，避免锁屏后 CPU 休眠 / 网络降速影响流式播放；
-- 焦点真正丢失（`AUDIOFOCUS_LOSS`）时向前端发 `pause`，状态与通知栏保持一致；
-- 只在播放状态翻转时申请/释放，避免 `syncState` 高频调用重复请求焦点。
-
-前端配合：播放内核（`audio` / `video`）统一挂到不可见容器而不是 `new Audio()` 游离对象，避免被 WebView 当作临时媒体；`visibilitychange` 回前台时若该播但已暂停，自动续播一次。
 ## 验证
 
 ```bash

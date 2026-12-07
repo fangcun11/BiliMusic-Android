@@ -207,13 +207,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
    * 切换 audio / video 内核时直接替换元素，不残留上一段源。
    */
   const createMedia = useCallback((kind: 'audio' | 'video') => {
-    const media: HTMLMediaElement = kind === 'video' ? document.createElement('video') : document.createElement('audio')
-    if (kind === 'video') (media as HTMLVideoElement).playsInline = true
-    media.preload = 'auto'
-    // 未挂载的 Audio 在 WebView 里会被当成临时对象，退后台更容易被系统静音；
-    // 统一挂到不可见容器里，audio 不渲染 UI、video 只出声不出画。
-    media.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none'
-    document.body.appendChild(media)
+    const media = kind === 'video' ? document.createElement('video') : new Audio()
+    if (kind === 'video') {
+      const video = media as HTMLVideoElement
+      video.playsInline = true
+      video.preload = 'auto'
+      // 只出声不出画：移出可视区域且不参与布局。
+      video.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none'
+      document.body.appendChild(video)
+    }
     // 移动端：APP 内音量恒为最大，用户用系统音量键调节（WebView 默认音量 1）
     media.volume = 1
     media.muted = false
@@ -278,7 +280,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       media.pause()
       media.removeAttribute('src')
       media.load() // 让 WebView 释放解码器，否则切内核后旧流仍在缓冲
-      media.remove()
+      if (kind === 'video') media.remove()
     }
     return { media, dispose }
   }, [showToast])
@@ -540,20 +542,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       partLoadingRef.current = false
     }
   }, [currentTrack?.id, currentTrack?.bvid, loadPart, playbackRequest])
-
-  // 从后台回前台时兜底续播：系统若在后台挂起了媒体，回到 App 应自动接上
-  useEffect(() => {
-    const resumeIfNeeded = () => {
-      if (document.visibilityState !== 'visible') return
-      const media = audioRef.current
-      if (!media || !shouldAutoplayRef.current || !media.paused) return
-      void media.play().then(() => {
-        if (shouldAutoplayRef.current) setIsPlaying(true)
-      }).catch(() => {})
-    }
-    document.addEventListener('visibilitychange', resumeIfNeeded)
-    return () => document.removeEventListener('visibilitychange', resumeIfNeeded)
-  }, [])
 
   // ended 由播放内核统一派发：内核可能在播放中重建，监听挂在元素上会丢。
   useEffect(() => {
