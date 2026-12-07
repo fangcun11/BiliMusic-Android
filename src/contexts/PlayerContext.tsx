@@ -188,6 +188,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const handleTrackEndRef = useRef<() => void>(() => {})
   const volumeStateRef = useRef({ volume, isMuted })
   const [sleepRemaining, setSleepRemaining] = useState<number | null>(null)
+  // 音量统一出口：基准音量 × 定时渐弱系数 × 歌曲过渡系数，避免多处直接改 media.volume
+  const sleepFactorRef = useRef(1)
+  const transitionFactorRef = useRef(1)
+  const fadeInPendingRef = useRef(false)
+  const fadeInStartedAtRef = useRef<number | null>(null)
+  const transitionRef = useRef({ enabled: settings.transitionFade, seconds: settings.transitionSeconds })
   // 用结束时间戳而不是每秒递减：后台定时器会被系统降频，按秒减会越走越慢
   const sleepEndsAtRef = useRef<number | null>(null)
   // 缓存开关只影响「是否新缓存」，不参与 loadPart 的身份，避免改设置导致当前歌重播
@@ -262,6 +268,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
     }
     const onEnded = () => handleTrackEndRef.current()
+    // 淡入从真正出声那一刻起算，避免把加载耗时算进渐强时间
+    const onPlaying = () => {
+      if (!fadeInPendingRef.current) return
+      fadeInPendingRef.current = false
+      if (!transitionRef.current.enabled) return
+      fadeInStartedAtRef.current = Date.now()
+      transitionFactorRef.current = 0
+      applyVolume()
+    }
     const onError = () => {
       if (partLoadingRef.current) return
       console.error('[BiliMusic audio error]', media.error?.code, media.error?.message,
@@ -284,6 +299,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     media.addEventListener('seeked', onSeekReady)
     media.addEventListener('canplay', onSeekReady)
     media.addEventListener('ended', onEnded)
+    media.addEventListener('playing', onPlaying)
     media.addEventListener('error', onError)
 
     const dispose = () => {
@@ -293,6 +309,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       media.removeEventListener('seeked', onSeekReady)
       media.removeEventListener('canplay', onSeekReady)
       media.removeEventListener('ended', onEnded)
+      media.removeEventListener('playing', onPlaying)
       media.removeEventListener('error', onError)
       media.pause()
       media.removeAttribute('src')
@@ -339,42 +356,37 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return media
   }, [createMedia])
 
-  // volume 同步到播放内核（移动端恒最大，不响应音量状态）
-  useEffect(() => {
-    volumeStateRef.current = { volume, isMuted }
-    if (audioRef.current) {
-      if (IS_MOBILE) {
-        audioRef.current.volume = 1
-        audioRef.current.muted = false
-      } else {
-        audioRef.current.volume = volume / 100
-        audioRef.current.muted = isMuted
-      }
-    }
-    if (!IS_MOBILE) localStorage.setItem('bilimusic_volume', String(volume))
-  }, [volume, isMuted])
-
-  /** 定时结束或取消时把音量恢复到用户设定值，避免下次播放无声 */
-  const restoreVolume = useCallback(() => {
+  /** 按基准音量与各渐变系数统一写入播放内核（移动端基准恒为最大音量） */
+  const applyVolume = useCallback(() => {
     const media = audioRef.current
     if (!media) return
     const { volume: v, isMuted: m } = volumeStateRef.current
-    if (IS_MOBILE) { media.volume = 1; media.muted = false }
-    else { media.volume = v / 100; media.muted = m }
+    const base = IS_MOBILE ? 1 : v / 100
+    const factor = Math.min(1, Math.max(0, sleepFactorRef.current * transitionFactorRef.current))
+    media.volume = base * factor
+    media.muted = IS_MOBILE ? false : m
   }, [])
+
+  // volume 同步到播放内核（移动端恒最大，不响应音量状态）
+  useEffect(() => {
+    volumeStateRef.current = { volume, isMuted }
+    applyVolume()
+    if (!IS_MOBILE) localStorage.setItem('bilimusic_volume', String(volume))
+  }, [volume, isMuted, applyVolume])
 
   const setSleepTimer = useCallback((minutes: number | null) => {
     if (minutes === null || minutes <= 0) {
       sleepEndsAtRef.current = null
       setSleepRemaining(null)
-      restoreVolume()
+      sleepFactorRef.current = 1
+      applyVolume()
       if (minutes === null) showToast('已取消定时播放')
       return
     }
     sleepEndsAtRef.current = Date.now() + minutes * 60_000
     setSleepRemaining(minutes * 60)
     showToast(`将在 ${minutes} 分钟后停止播放`)
-  }, [restoreVolume, showToast])
+  }, [applyVolume, showToast])
 
   const sleepActive = sleepRemaining !== null
 
@@ -391,22 +403,65 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setSleepRemaining(null)
         shouldAutoplayRef.current = false
         media?.pause()
-        restoreVolume()
+        sleepFactorRef.current = 1
+        transitionFactorRef.current = 1
+        fadeInPendingRef.current = false
+        fadeInStartedAtRef.current = null
+        applyVolume()
         setIsPlaying(false)
         void stopMediaService()
         showToast('定时播放已结束')
         return
       }
       setSleepRemaining(Math.ceil(left))
-      if (media && !media.muted) {
-        const base = IS_MOBILE ? 1 : volumeStateRef.current.volume / 100
-        media.volume = left < SLEEP_FADE_SECONDS ? Math.max(0, base * (left / SLEEP_FADE_SECONDS)) : base
-      }
+      sleepFactorRef.current = left < SLEEP_FADE_SECONDS ? Math.max(0, left / SLEEP_FADE_SECONDS) : 1
+      applyVolume()
     }
     tick()
     const timer = setInterval(tick, 500)
     return () => clearInterval(timer)
-  }, [sleepActive, restoreVolume, showToast])
+  }, [sleepActive, applyVolume, showToast])
+
+  // 歌曲过渡：结尾按剩余时间线性渐弱，换歌后按时间戳线性渐强
+  useEffect(() => {
+    transitionRef.current = { enabled: settings.transitionFade, seconds: settings.transitionSeconds }
+    if (!settings.transitionFade) {
+      transitionFactorRef.current = 1
+      fadeInPendingRef.current = false
+      fadeInStartedAtRef.current = null
+      applyVolume()
+      return
+    }
+    const seconds = Math.max(1, settings.transitionSeconds)
+    const tick = () => {
+      const media = audioRef.current
+      if (!media || partLoadingRef.current) return
+      // 渐强：按时间戳推进，后台定时器被降频也不会漂移
+      if (fadeInStartedAtRef.current !== null) {
+        const passed = (Date.now() - fadeInStartedAtRef.current) / 1000
+        if (passed >= seconds || media.paused) {
+          fadeInStartedAtRef.current = null
+          transitionFactorRef.current = 1
+        } else {
+          transitionFactorRef.current = Math.max(0, passed / seconds)
+        }
+        applyVolume()
+        return
+      }
+      if (media.paused || fadeInPendingRef.current) return
+      const remaining = media.duration - media.currentTime
+      if (Number.isFinite(remaining) && remaining <= seconds) {
+        transitionFactorRef.current = Math.max(0, remaining / seconds)
+        applyVolume()
+      } else if (transitionFactorRef.current !== 1) {
+        // 用户把进度拖回前面：恢复音量
+        transitionFactorRef.current = 1
+        applyVolume()
+      }
+    }
+    const timer = setInterval(tick, 200)
+    return () => clearInterval(timer)
+  }, [settings.transitionFade, settings.transitionSeconds, applyVolume])
 
   useEffect(() => {
     progressRef.current = progress
@@ -456,6 +511,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       partOffsetRef.current = offset
       // MP4 合一流要交给 <video>，必要时在这里换内核。
       audio = ensureMedia(partSource.container)
+      // 换源属于「歌曲过渡」的场景：重置上一首的淡出残留，并预约淡入
+      transitionFactorRef.current = 1
+      fadeInStartedAtRef.current = null
+      fadeInPendingRef.current = transitionRef.current.enabled
+      applyVolume()
       audio.src = partSource.audioUrl
       audio.currentTime = Math.min(Math.max(partProgress, 0), partSource.duration || partProgress)
       // 边听边存；本地来源（下载 / 已缓存）不再重复入队，MP4 合流体积太大也不缓存

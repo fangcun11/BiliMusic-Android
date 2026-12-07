@@ -380,6 +380,36 @@ export default function Settings() {
         </div>
         <div className="bl-cell">
           <span className="bl-cell__lb">
+            歌曲过渡
+            <small>上一首结束前音量逐渐减小，下一首开始时逐渐增大</small>
+          </span>
+          <button
+            type="button"
+            className={`bl-sw ${settings.transitionFade ? 'is-on' : ''}`}
+            role="switch"
+            aria-checked={settings.transitionFade}
+            aria-label="歌曲过渡"
+            onClick={() => setAppSettings({ transitionFade: !settings.transitionFade })}
+          />
+        </div>
+        {settings.transitionFade && (
+          <div className="bl-cell">
+            <span className="bl-cell__lb">
+              过渡时长
+              <small>渐弱与渐强各占用的时间</small>
+            </span>
+            <select
+              className="bl-sel"
+              value={settings.transitionSeconds}
+              aria-label="过渡时长"
+              onChange={(event) => setAppSettings({ transitionSeconds: Number(event.target.value) })}
+            >
+              {[2, 3, 5, 8].map(option => <option key={option} value={option}>{option} 秒</option>)}
+            </select>
+          </div>
+        )}
+        <div className="bl-cell">
+          <span className="bl-cell__lb">
             歌词显示
             <small>打开播放页时自动显示歌词</small>
           </span>

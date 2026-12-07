@@ -43,6 +43,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   showLyrics: false,
   autoCache: false,
   cacheLimitMb: 1024,
+  transitionFade: false,
+  transitionSeconds: 3,
 }
 
 function notifySettingsChanged() {

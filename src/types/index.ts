@@ -46,6 +46,10 @@ export interface AppSettings {
   autoCache: boolean
   /** 自动缓存容量上限（MB） */
   cacheLimitMb: number
+  /** 歌曲过渡：上一首结束前音量渐弱，下一首开始时渐强 */
+  transitionFade: boolean
+  /** 过渡时长（秒） */
+  transitionSeconds: number
 }
 
 export type NavItem = {
