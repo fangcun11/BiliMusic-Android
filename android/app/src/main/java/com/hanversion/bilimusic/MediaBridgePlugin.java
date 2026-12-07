@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.webkit.CookieManager;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -54,6 +55,28 @@ public class MediaBridgePlugin extends Plugin {
         } catch (Exception e) {
             // 前台服务启动被系统拒绝（如应用处于后台限制）时降级：不起服务，播放仍继续
         }
+        call.resolve();
+    }
+
+    /**
+     * 取当前 B 站登录 Cookie（CookieManager 优先，持久层补齐）。
+     * 前端把它放进 CapacitorHttp 的 Cookie 头，绕开冷启动时 CookieHandler 读不到的问题。
+     */
+    @PluginMethod
+    public void getBiliCookie(PluginCall call) {
+        JSObject ret = new JSObject();
+        String cookie = BiliCookieStore.requestCookie();
+        ret.put("cookie", cookie == null ? "" : cookie);
+        call.resolve(ret);
+    }
+
+    /** 退出登录：清持久层与 CookieManager */
+    @PluginMethod
+    public void clearBiliCookie(PluginCall call) {
+        BiliCookieStore.clear();
+        CookieManager manager = CookieManager.getInstance();
+        manager.removeAllCookies(null);
+        manager.flush();
         call.resolve();
     }
 

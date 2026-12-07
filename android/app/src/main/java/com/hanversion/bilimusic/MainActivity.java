@@ -31,10 +31,23 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         enableEdgeToEdge();
+        BiliCookieStore.init(this);
         registerPlugin(MediaBridgePlugin.class);
         registerPlugin(WebdavPlugin.class);
         registerPlugin(DownloadsPlugin.class);
         super.onCreate(savedInstanceState);
+        // 冷启动时 CookieManager 还没从磁盘恢复，先用持久层同步回灌，
+        // 保证启动后的第一次 nav 检查就带上登录态
+        BiliCookieStore.injectInto(CookieManager.getInstance());
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        // 进程可能随时被系统回收，离开前台时把登录 cookie 落盘
+        CookieManager manager = CookieManager.getInstance();
+        BiliCookieStore.captureFrom(manager);
+        manager.flush();
     }
 
     /**
@@ -129,6 +142,7 @@ public class MainActivity extends BridgeActivity {
                 cookie = CookieManager.getInstance().getCookie(url);
             } catch (Exception ignored) {
             }
+            if (cookie == null || cookie.isEmpty()) cookie = BiliCookieStore.storedHeader();
 
             // 音频流是 CDN 重定向链；带 Range 的请求 HttpURLConnection 不自动跟随，手动跟
             String currentUrl = url;
@@ -270,10 +284,11 @@ public class MainActivity extends BridgeActivity {
                 // 只保留 name=value；Domain/Path 等属性由 CookieManager 自行处理
                 String pair = cookieValue.split(";")[0].trim();
                 if (pair.isEmpty()) return;
+                BiliCookieStore.acceptSetCookie(cookieValue);
                 CookieManager cm = CookieManager.getInstance();
-                String target = url.startsWith("https://passport.")
-                    ? "https://.bilibili.com" : url;
-                cm.setCookie(target, pair);
+                // 统一写到 bilibili.com 主域，避免 cookie 的 Path 被限定在当前接口路径
+                String target = "https://www.bilibili.com";
+                cm.setCookie(target, pair + "; Domain=.bilibili.com; Path=/; Secure");
                 // flush 需要在主线程调用，持久化到磁盘
                 new Handler(Looper.getMainLooper()).post(() -> cm.flush());
             } catch (Exception ignored) {

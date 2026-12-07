@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, FolderHeart, Loader2, Lock, LogIn, Music, RotateCw } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { getUserInfo } from '@/services/api'
+import { invalidateBiliCookie } from '@/utils/biliRequest'
 import { getFavoriteFolders, getFavVideos, type FavMedia, type FavoriteFolder } from '@/services/bilibiliApi'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
 import ListActions from '@/components/bili/ListActions'
@@ -52,8 +53,15 @@ function FavFolderList() {
     setError('')
     setNeedLogin(false)
     try {
-      // 以 nav 接口为准：本地缓存的登录态可能已过期
-      const user = await getUserInfo()
+      // 以 nav 接口为准：本地缓存的登录态可能已过期。
+      // 冷启动第一次可能因原生 Cookie 尚未就绪而读到未登录，重试一次再下结论。
+      invalidateBiliCookie()
+      let user = await getUserInfo()
+      if (!user.isLogin) {
+        await new Promise(resolve => setTimeout(resolve, 600))
+        invalidateBiliCookie()
+        user = await getUserInfo()
+      }
       if (!user.isLogin || !user.mid) {
         setFolders([])
         setNeedLogin(true)

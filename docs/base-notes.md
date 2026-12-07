@@ -56,6 +56,7 @@ cd android
 - 播放（dash 音频选流）、分 P 合集连续进度、后台播放 + 系统媒体卡片
 - 下载/离线、WebDAV 同步、歌单、最近播放（本地）、喜欢（本地）
 - 扫码登录（QRCode 渲染 + 轮询）
+- 登录态持久化：`BiliCookieStore` 把 SESSDATA / bili_jct 等存 SharedPreferences，启动时回灌 CookieManager，请求时显式带 Cookie 头；前端检查登录失败会重试 3 次
 
 缺口：
 - B 站收藏夹：已接只读播放（`/x/v3/fav/folder/created/list-all` + `/x/v3/fav/resource/list`），入口在「设置（我的）→ 我的收藏夹」；收藏/取消收藏等写操作未做
