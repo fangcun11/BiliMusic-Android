@@ -13,6 +13,8 @@ import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
+import android.net.wifi.WifiManager;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
@@ -45,6 +47,38 @@ public class MediaPlaybackService extends Service {
     private Bitmap fallbackArtwork;
     private MediaArtworkLoader artworkLoader;
     private boolean foregroundStarted;
+    private PowerManager.WakeLock wakeLock;
+    private WifiManager.WifiLock wifiLock;
+
+    /**
+     * 锁屏保活：只持有唤醒锁与 WiFi 锁，**不申请音频焦点**。
+     * 焦点仍归 WebView 的媒体元素所有——服务去抢焦点会让 WebView 自己的请求失败，
+     * 结果前台也被静音，所以这条路明确不走。
+     */
+    private void startPlaybackGuards() {
+        if (wakeLock == null) {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiliMusic:Playback");
+            wakeLock.setReferenceCounted(false);
+        }
+        if (!wakeLock.isHeld()) wakeLock.acquire();
+        if (wifiLock == null) {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm != null) {
+                int mode = Build.VERSION.SDK_INT >= 29
+                    ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                wifiLock = wm.createWifiLock(mode, "BiliMusic:Stream");
+                wifiLock.setReferenceCounted(false);
+            }
+        }
+        if (wifiLock != null && !wifiLock.isHeld()) wifiLock.acquire();
+    }
+
+    private void stopPlaybackGuards() {
+        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+    }
 
     @Override
     public void onCreate() {
@@ -63,6 +97,7 @@ public class MediaPlaybackService extends Service {
                 MediaBridge.emit("play");
                 playing = true;
                 updatePlaybackState();
+                startPlaybackGuards();
                 startForegroundWithNotification();
             }
 
@@ -70,6 +105,7 @@ public class MediaPlaybackService extends Service {
             public void onPause() {
                 MediaBridge.emit("pause");
                 playing = false;
+                stopPlaybackGuards();
                 updatePlaybackState();
                 updateNotification();
             }
@@ -95,6 +131,7 @@ public class MediaPlaybackService extends Service {
             public void onStop() {
                 MediaBridge.emit("pause");
                 playing = false;
+                stopPlaybackGuards();
                 foregroundStarted = false;
                 stopForeground(true);
                 stopSelf();
@@ -127,6 +164,10 @@ public class MediaPlaybackService extends Service {
             if (metadataChanged) updateMetadata();
             if (!foregroundStarted) startForegroundWithNotification();
             else if (metadataChanged || playingChanged) updateNotification();
+            // 只在播放状态翻转时取/放锁：syncState 每秒都会来
+            if (playingChanged) {
+                if (playing) startPlaybackGuards(); else stopPlaybackGuards();
+            }
             updatePlaybackState();
             if (coverChanged) {
                 artworkLoader.load(coverUrl, bitmap -> {
@@ -242,6 +283,7 @@ public class MediaPlaybackService extends Service {
 
     @Override
     public void onDestroy() {
+        stopPlaybackGuards();
         foregroundStarted = false;
         if (artworkLoader != null) artworkLoader.close();
         if (mediaSession != null) {
