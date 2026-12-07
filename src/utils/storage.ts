@@ -45,6 +45,10 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   cacheLimitMb: 1024,
   transitionFade: false,
   transitionSeconds: 3,
+  fxEnabled: false,
+  eqPreset: 'flat',
+  eqBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  playbackRate: 1,
 }
 
 function notifySettingsChanged() {

@@ -20,6 +20,7 @@ import {
   PanelBottom,
   RefreshCw,
   Settings as SettingsIcon,
+  SlidersHorizontal,
   Sun,
   UserRound,
 } from 'lucide-react'
@@ -48,13 +49,14 @@ import {
   WEBDAV_CONFIGURED_EVENT,
   type SyncResult,
 } from '@/utils/sync'
-import { Accordion, Btn, Page, Spinner } from '@/components/bili/ui'
+import { Accordion, Btn, Page, Range, Spinner } from '@/components/bili/ui'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
 import { cacheAvailable, cacheStats, clearCache, formatBytes, trimCache } from '@/services/autoCache'
 import { clearPlaybackErrors, loadPlaybackErrors, type PlaybackError } from '@/utils/playbackLog'
+import { EQ_BANDS, EQ_GAIN_RANGE, EQ_PRESETS, flatGains } from '@/services/audioFx'
 import type { AppSettings, ThemeMode } from '@/types'
 
-type GroupId = 'tabs' | 'look' | 'play' | 'download' | 'transfer' | 'sync' | 'about'
+type GroupId = 'tabs' | 'look' | 'play' | 'fx' | 'download' | 'transfer' | 'sync' | 'about'
 
 export default function Settings() {
   const { showToast } = usePlayer()
@@ -66,7 +68,7 @@ export default function Settings() {
   const importInputRef = useRef<HTMLInputElement | null>(null)
 
   const [openGroups, setOpenGroups] = useState<Record<GroupId, boolean>>({
-    tabs: false, look: true, play: false, download: false, transfer: false, sync: false, about: false,
+    tabs: false, look: true, play: false, fx: false, download: false, transfer: false, sync: false, about: false,
   })
   const toggleGroup = (id: GroupId) => setOpenGroups(prev => ({ ...prev, [id]: !prev[id] }))
 
@@ -422,6 +424,76 @@ export default function Settings() {
             onClick={() => setAppSettings({ showLyrics: !settings.showLyrics })}
           />
         </div>
+      </Accordion>
+
+      <Accordion title="音效" icon={<SlidersHorizontal size={18} />} open={openGroups.fx} onToggle={() => toggleGroup('fx')}>
+        <div className="bl-cell">
+          <span className="bl-cell__lb">
+            音效
+            <small>接入 Web Audio 均衡器；开启后音源需要支持跨域</small>
+          </span>
+          <button
+            type="button"
+            className={`bl-sw ${settings.fxEnabled ? 'is-on' : ''}`}
+            role="switch"
+            aria-checked={settings.fxEnabled}
+            aria-label="音效"
+            onClick={() => setAppSettings({ fxEnabled: !settings.fxEnabled })}
+          />
+        </div>
+        {settings.fxEnabled && (
+          <>
+            <div className="bl-cell">
+              <span className="bl-cell__lb">
+                均衡器预设
+                <small>选择预设会覆盖下面 10 段的手动调节</small>
+              </span>
+              <select
+                className="bl-sel"
+                value={settings.eqPreset}
+                aria-label="均衡器预设"
+                onChange={(event) => {
+                  const preset = event.target.value
+                  setAppSettings({
+                    eqPreset: preset,
+                    eqBands: preset === 'custom' ? settings.eqBands : [...(EQ_PRESETS[preset]?.gains || flatGains())],
+                  })
+                }}
+              >
+                {Object.entries(EQ_PRESETS).map(([key, preset]) => (
+                  <option key={key} value={key}>{preset.label}</option>
+                ))}
+                {settings.eqPreset === 'custom' && <option value="custom">自定义</option>}
+              </select>
+            </div>
+            <div className="bl-fx">
+              {EQ_BANDS.map((frequency, index) => (
+                <div className="bl-fx__row" key={frequency}>
+                  <span className="bl-fx__lb">{frequency < 1000 ? `${frequency}Hz` : `${frequency / 1000}kHz`}</span>
+                  <Range
+                    value={settings.eqBands[index] ?? 0}
+                    min={-EQ_GAIN_RANGE}
+                    max={EQ_GAIN_RANGE}
+                    label={`${frequency} 赫兹增益`}
+                    onChange={(value) => {
+                      const next = [...settings.eqBands]
+                      next[index] = value
+                      setAppSettings({ eqBands: next, eqPreset: 'custom' })
+                    }}
+                  />
+                  <span className="bl-fx__val">{settings.eqBands[index] > 0 ? `+${settings.eqBands[index]}` : `${settings.eqBands[index] ?? 0}`}</span>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="bl-btn bl-btn--ghost bl-fx__reset"
+                onClick={() => setAppSettings({ eqBands: flatGains(), eqPreset: 'flat' })}
+              >
+                全部归零
+              </button>
+            </div>
+          </>
+        )}
       </Accordion>
 
       <Accordion title="下载" icon={<Download size={18} />} open={openGroups.download} onToggle={() => toggleGroup('download')}>

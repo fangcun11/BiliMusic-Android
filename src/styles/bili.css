@@ -1098,3 +1098,11 @@
 .bl-sleep__chips button.is-on { background: var(--bl-pink); color: #fff; }
 .bl-sleep__acts { display: flex; gap: 10px; padding-top: 4px; }
 .bl-sleep__acts .bl-btn { flex: 1; height: 38px; font-size: 14px; }
+
+/* 音效 · 均衡器面板 */
+.bl-fx__row { display: flex; align-items: center; gap: 10px; }
+.bl-fx__lb { flex: 0 0 44px; font-size: 11px; color: var(--bl-text-3); font-variant-numeric: tabular-nums; }
+.bl-fx__row input[type="range"] { flex: 1; min-width: 0; }
+.bl-fx__val { flex: 0 0 30px; text-align: right; font-size: 11px; color: var(--bl-text-2); font-variant-numeric: tabular-nums; }
+.bl-fx { padding: 6px 16px 14px; display: flex; flex-direction: column; gap: 8px; }
+.bl-fx__reset { align-self: center; margin-top: 4px; }

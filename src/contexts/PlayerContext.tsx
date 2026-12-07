@@ -7,6 +7,7 @@ import { addRecentTrack, toggleFavoriteTrack, loadFavoriteTracks, FAVORITES_CHAN
 import { syncMediaState, stopMediaService, onMediaCommand, onMediaSeek } from '@/utils/mediaBridge'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
 import { useAppSettings } from '@/hooks/useAppSettings'
+import { attachMedia, fxAttached, needsCors, resume as resumeFx, setEnabled as setFxEnabled, setGains as setFxGains } from '@/services/audioFx'
 import { getDownloadedSource } from '@/services/downloads'
 import { cachedIds, cacheUrl, touchCached, enqueueCache, cacheLimitBytes } from '@/services/autoCache'
 import { recordPlaybackError } from '@/utils/playbackLog'
@@ -26,6 +27,7 @@ interface PlayerState {
   isShuffled: boolean
   queue: Track[]
   loadingAudio: boolean
+  playbackRate: number
 }
 
 interface PlayerActions {
@@ -55,6 +57,8 @@ interface PlayerActions {
   sleepRemaining: number | null
   /** 设定定时播放（分钟）；传 null 取消 */
   setSleepTimer: (minutes: number | null) => void
+  /** 播放倍速 */
+  setPlaybackRate: (rate: number) => void
 }
 
 interface PlayerProgress {
@@ -163,7 +167,7 @@ function clearMediaSessionActions(actions: MediaSessionAction[]): void {
 }
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
-  const { settings } = useAppSettings()
+  const { settings, setAppSettings } = useAppSettings()
   const restoredRef = useRef(loadPersistedPlayerState())
   const [currentTrack, setCurrentTrack] = useState<Track | null>(() => restoredRef.current.currentTrack)
   const [isPlaying, setIsPlaying] = useState(() => Boolean(restoredRef.current.currentTrack && restoredRef.current.wasPlaying))
@@ -194,6 +198,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const fadeInPendingRef = useRef(false)
   const fadeInStartedAtRef = useRef<number | null>(null)
   const transitionRef = useRef({ enabled: settings.transitionFade, seconds: settings.transitionSeconds })
+  // 音效：接上 Web Audio 后音量仍走 media.volume，这里只负责链路与均衡器增益
+  const fxEnabledRef = useRef(settings.fxEnabled)
+  const playbackRateRef = useRef(settings.playbackRate)
+  // 打开音效时，当前元素可能是在没有 CORS 的情况下加载的，只能重建内核再重新加载
+  const fxRebuildRef = useRef(false)
   // 用结束时间戳而不是每秒递减：后台定时器会被系统降频，按秒减会越走越慢
   const sleepEndsAtRef = useRef<number | null>(null)
   // 缓存开关只影响「是否新缓存」，不参与 loadPart 的身份，避免改设置导致当前歌重播
@@ -236,6 +245,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     // 移动端：APP 内音量恒为最大，用户用系统音量键调节（WebView 默认音量 1）
     media.volume = 1
     media.muted = false
+    media.playbackRate = playbackRateRef.current
+    media.preservesPitch = true
     // 仅调试 APK 暴露实际音频对象，供安卓端到端检查读取解码/缓冲/seek 状态。
     if ((window as any).Capacitor?.DEBUG) (window as any).__bilimusicAudio = media
 
@@ -336,10 +347,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
    * 按音源类型切换播放内核。同类复用现有元素，避免每次切歌都重建；
    * 跨类替换时把上一段源彻底销毁，重建后按当前音量状态恢复。
    */
-  const ensureMedia = useCallback((container: 'audio' | 'video' | undefined) => {
+  const ensureMedia = useCallback((container: 'audio' | 'video' | undefined, force = false) => {
     const kind: 'audio' | 'video' = container === 'video' ? 'video' : 'audio'
     const current = audioRef.current
-    if (current && mediaKindRef.current === kind) return current
+    if (current && mediaKindRef.current === kind && !force) return current
     disposeMediaRef.current?.()
     const { media, dispose } = createMedia(kind)
     audioRef.current = media
@@ -463,6 +474,52 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(timer)
   }, [settings.transitionFade, settings.transitionSeconds, applyVolume])
 
+  // 音效：开关与增益同步；由关转开时，当前元素若是无 CORS 加载的，只能重建内核重新加载
+  useEffect(() => {
+    const wasEnabled = fxEnabledRef.current
+    fxEnabledRef.current = settings.fxEnabled
+    setFxEnabled(settings.fxEnabled)
+    setFxGains(settings.eqBands)
+    if (!settings.fxEnabled) return
+    resumeFx()
+    if (!wasEnabled) {
+      const media = audioRef.current
+      if (media && media.src && !fxAttached(media) && currentTrack) {
+        fxRebuildRef.current = true
+        setPlaybackRequest(request => request + 1)
+        showToast('正在以音效模式重新加载当前歌曲')
+      }
+    }
+  }, [settings.fxEnabled, settings.eqBands, currentTrack?.id, showToast])
+
+  // 后台 WebView 会把 AudioContext 挂起，播放期间持续唤回，否则会「进度在走但没声」
+  useEffect(() => {
+    if (!isPlaying || !settings.fxEnabled) return
+    resumeFx()
+    const timer = setInterval(resumeFx, 2000)
+    return () => clearInterval(timer)
+  }, [isPlaying, settings.fxEnabled])
+
+  useEffect(() => {
+    if (!settings.fxEnabled) return
+    const wake = () => resumeFx()
+    document.addEventListener('visibilitychange', wake)
+    window.addEventListener('focus', wake)
+    return () => {
+      document.removeEventListener('visibilitychange', wake)
+      window.removeEventListener('focus', wake)
+    }
+  }, [settings.fxEnabled])
+
+  // 倍速：直接落在播放内核上，换歌时由 createMedia 套用同一个值
+  useEffect(() => {
+    playbackRateRef.current = settings.playbackRate
+    const media = audioRef.current
+    if (!media) return
+    media.playbackRate = settings.playbackRate
+    media.preservesPitch = true
+  }, [settings.playbackRate])
+
   useEffect(() => {
     progressRef.current = progress
   }, [progress])
@@ -509,8 +566,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (!isCurrent()) return
       partIndexRef.current = partIndex
       partOffsetRef.current = offset
-      // MP4 合一流要交给 <video>，必要时在这里换内核。
-      audio = ensureMedia(partSource.container)
+      // MP4 合一流要交给 <video>，必要时在这里换内核；开启音效且当前元素没带 CORS 时强制重建。
+      const forceRebuild = fxRebuildRef.current
+      fxRebuildRef.current = false
+      audio = ensureMedia(partSource.container, forceRebuild)
+      // 音效走 Web Audio 时，远端音源必须带 crossOrigin，否则拿到的是静音。
+      // 关闭音效时不加，保持原来的直出行为，避免给任何音源引入新的失败点。
+      if (fxEnabledRef.current && needsCors(partSource.audioUrl)) {
+        try { audio.crossOrigin = 'anonymous' } catch { /* 个别内核不支持则保持原样 */ }
+        attachMedia(audio)
+      } else {
+        try { audio.crossOrigin = null } catch { /* ignore */ }
+      }
       // 换源属于「歌曲过渡」的场景：重置上一首的淡出残留，并预约淡入
       transitionFactorRef.current = 1
       fadeInStartedAtRef.current = null
@@ -647,6 +714,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             message: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
             hidden: document.visibilityState !== 'visible',
           })
+          // 音效靠 crossOrigin 才能出声，个别 CDN 若不支持跨域会整首放不出来：
+          // 第一次失败就自动关掉音效重建内核重试，宁可没有音效也不能没声音。
+          if (attempt === 0 && fxEnabledRef.current && audioRef.current?.crossOrigin === 'anonymous') {
+            fxEnabledRef.current = false
+            fxRebuildRef.current = true
+            setFxEnabled(false)
+            setAppSettings({ fxEnabled: false })
+            showToast('音源可能不支持音效，已自动关闭音效重试')
+            await new Promise(resolve => setTimeout(resolve, 300))
+            continue
+          }
           if (attempt >= 2) {
             setIsPlaying(false)
             setLoadingAudio(false)
@@ -809,6 +887,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const handleSetVolume = useCallback((v: number) => {
     setVolumeState(v)
   }, [])
+
+  const setPlaybackRate = useCallback((rate: number) => {
+    setAppSettings({ playbackRate: rate })
+  }, [setAppSettings])
 
   const addTracksToQueue = useCallback((tracks: Track[]) => {
     if (!tracks.length) return
@@ -1180,6 +1262,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     isShuffled,
     queue,
     loadingAudio,
+    playbackRate: settings.playbackRate,
     play,
     pause,
     togglePlay,
@@ -1204,12 +1287,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     showToast,
     sleepRemaining,
     setSleepTimer,
+    setPlaybackRate,
   }), [
     currentTrack, isPlaying, volume, isMuted, repeatMode, isShuffled, queue, loadingAudio,
+    settings.playbackRate,
     play, pause, togglePlay, next, prev, handleSetVolume, setIsMuted, setRepeatMode, setIsShuffled,
     addToQueue, addTracksToQueue, removeFromQueue, removeMultipleFromQueue, moveInQueue,
     playNow, playNext, playTracksNext, clearQueue, toggleLike, playAll, playFromQueue, showToast,
-    sleepRemaining, setSleepTimer,
+    sleepRemaining, setSleepTimer, setPlaybackRate,
   ])
 
   // 进度高频更新（timeupdate ~4Hz）独立成 context，仅 PlayerBar/NowPlaying 订阅

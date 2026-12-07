@@ -50,6 +50,14 @@ export interface AppSettings {
   transitionFade: boolean
   /** 过渡时长（秒） */
   transitionSeconds: number
+  /** 音效（Web Audio 均衡器）总开关 */
+  fxEnabled: boolean
+  /** 均衡器预设 key */
+  eqPreset: string
+  /** 10 段增益（dB） */
+  eqBands: number[]
+  /** 播放倍速 */
+  playbackRate: number
 }
 
 export type NavItem = {

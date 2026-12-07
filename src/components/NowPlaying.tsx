@@ -23,6 +23,7 @@ import {
   SkipForward,
   ThumbsUp,
   Timer,
+  Gauge,
 } from 'lucide-react'
 import { usePlayer, usePlayerProgress } from '@/contexts/PlayerContext'
 import { useNowPlaying } from '@/contexts/NowPlayingContext'
@@ -62,6 +63,7 @@ export default function NowPlaying() {
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [sleepOpen, setSleepOpen] = useState(false)
+  const [rateOpen, setRateOpen] = useState(false)
   const [sleepMinutes, setSleepMinutes] = useState(30)
   const [lyricSearchTick, setLyricSearchTick] = useState(0)
   const [fullscreen, setFullscreen] = useState(false)
@@ -338,6 +340,7 @@ export default function NowPlaying() {
               onOpenVideo={() => { setMoreOpen(false); openSourceVideo() }}
               onSearchLyrics={openLyricSearch}
               onOpenSleep={() => { setMoreOpen(false); setSleepOpen(true) }}
+              onOpenRate={() => { setMoreOpen(false); setRateOpen(true) }}
               fullscreen={mobile ? null : { value: fullscreen, onToggle: () => { setMoreOpen(false); toggleFullscreen() } }}
             />
           </Sheet>
@@ -398,6 +401,27 @@ export default function NowPlaying() {
           </Sheet>
 
           <Sheet
+            open={rateOpen}
+            title="播放速度"
+            subtitle={`当前 ${player.playbackRate}×，保持音调不变`}
+            onClose={() => setRateOpen(false)}
+          >
+            <div className="bl-mmenu">
+              {PLAYBACK_RATES.map(rate => (
+                <button
+                  key={rate}
+                  type="button"
+                  className="bl-mmenu__row"
+                  onClick={() => { player.setPlaybackRate(rate); setRateOpen(false) }}
+                >
+                  <Gauge size={20} />
+                  <span>{rate}×{player.playbackRate === rate ? '（当前）' : ''}</span>
+                </button>
+              ))}
+            </div>
+          </Sheet>
+
+          <Sheet
             open={queueOpen}
             title={`播放队列 · ${player.queue.length} 首`}
             onClose={() => setQueueOpen(false)}
@@ -428,6 +452,7 @@ export default function NowPlaying() {
 }
 
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90]
+const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2]
 /** 拖动条上限：2 小时足够睡前使用，步长固定 1 分钟 */
 const SLEEP_MAX = 120
 
@@ -444,6 +469,7 @@ function MoreMenu({
   onOpenVideo,
   onSearchLyrics,
   onOpenSleep,
+  onOpenRate,
   fullscreen,
 }: {
   track: Track
@@ -451,10 +477,11 @@ function MoreMenu({
   onOpenVideo: () => void
   onSearchLyrics: () => void
   onOpenSleep: () => void
+  onOpenRate: () => void
   fullscreen: { value: boolean; onToggle: () => void } | null
 }) {
   const record = useDownloadRecord(track.id)
-  const { showToast, sleepRemaining } = usePlayer()
+  const { showToast, sleepRemaining, playbackRate } = usePlayer()
   const busy = Boolean(record && ['preparing', 'queued', 'downloading', 'paused'].includes(record.state))
   const done = record?.state === 'completed'
 
@@ -487,6 +514,10 @@ function MoreMenu({
       <button type="button" className="bl-mmenu__row" onClick={onSearchLyrics}>
         <Search size={20} />
         <span>搜索歌词</span>
+      </button>
+      <button type="button" className="bl-mmenu__row" onClick={onOpenRate}>
+        <Gauge size={20} />
+        <span>{playbackRate !== 1 ? `播放速度 · ${playbackRate}×` : '播放速度'}</span>
       </button>
       <button type="button" className="bl-mmenu__row" onClick={onOpenSleep}>
         <Timer size={20} />
