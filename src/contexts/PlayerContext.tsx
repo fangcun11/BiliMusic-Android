@@ -570,10 +570,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const forceRebuild = fxRebuildRef.current
       fxRebuildRef.current = false
       audio = ensureMedia(partSource.container, forceRebuild)
-      // 音效走 Web Audio 时，远端音源必须带 crossOrigin，否则拿到的是静音。
-      // 关闭音效时不加，保持原来的直出行为，避免给任何音源引入新的失败点。
-      if (fxEnabledRef.current && needsCors(partSource.audioUrl)) {
-        try { audio.crossOrigin = 'anonymous' } catch { /* 个别内核不支持则保持原样 */ }
+      // 音效走 Web Audio：本地音源（缓存/下载）直接接链路；远端音源还必须带 crossOrigin，
+      // 否则拿到的是静音。关闭音效时一律不接，保持原来的直出行为。
+      if (fxEnabledRef.current) {
+        if (needsCors(partSource.audioUrl)) {
+          try { audio.crossOrigin = 'anonymous' } catch { /* 个别内核不支持则保持原样 */ }
+        } else {
+          try { audio.crossOrigin = null } catch { /* ignore */ }
+        }
         attachMedia(audio)
       } else {
         try { audio.crossOrigin = null } catch { /* ignore */ }

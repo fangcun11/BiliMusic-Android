@@ -32,6 +32,8 @@ let filters: BiquadFilterNode[] = []
 const sources = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>()
 let enabledState = false
 let gainsState: number[] = flatGains()
+// 调试构建里暴露真实链路状态，便于真机排查「是否接上、上下文是否在跑」
+let attachedCount = 0
 
 function context(): AudioContext | null {
   if (ctx && ctx.state !== 'closed') return ctx
@@ -72,7 +74,9 @@ export function attachMedia(media: HTMLMediaElement): boolean {
     const source = audioCtx.createMediaElementSource(media)
     source.connect(filters[0])
     sources.set(media, source)
+    attachedCount += 1
     applyGains()
+    exposeDebug()
     return true
   } catch (error) {
     console.warn('[BiliMusic audio fx] attach failed', error)
@@ -101,6 +105,7 @@ function applyGains() {
   filters.forEach((filter, index) => {
     filter.gain.value = enabledState ? (gainsState[index] || 0) : 0
   })
+  exposeDebug()
 }
 
 /** 后台 WebView 可能把 AudioContext 挂起，播放期间需要不断把它唤回运行态。 */
@@ -110,3 +115,14 @@ export function resume() {
 }
 
 export const fxState = () => ctx?.state ?? 'none'
+
+function exposeDebug() {
+  if (!(window as unknown as { Capacitor?: { DEBUG?: boolean } }).Capacitor?.DEBUG) return
+  ;(window as unknown as { __bilimusicFx?: unknown }).__bilimusicFx = () => ({
+    supported: fxSupported(),
+    state: ctx?.state ?? 'none',
+    enabled: enabledState,
+    attached: attachedCount,
+    gains: filters.map(filter => filter.gain.value),
+  })
+}
