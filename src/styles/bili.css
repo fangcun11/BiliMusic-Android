@@ -1126,3 +1126,37 @@
 .bl-fx__val { flex: 0 0 30px; text-align: right; font-size: 11px; color: var(--bl-text-2); font-variant-numeric: tabular-nums; }
 .bl-fx { padding: 6px 16px 14px; display: flex; flex-direction: column; gap: 8px; }
 .bl-fx__reset { align-self: center; margin-top: 4px; }
+
+/* ---------- 推荐页 v2：最新投稿时间线 ---------- */
+.bl-hero { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; overflow: hidden; background: #000; cursor: pointer; text-align: left; }
+.bl-hero img { width: 100%; height: 100%; object-fit: cover; }
+.bl-hero__mask { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .12) 0%, rgba(0, 0, 0, 0) 38%, rgba(0, 0, 0, .74) 100%); }
+.bl-hero__tag { position: absolute; left: 12px; top: 12px; padding: 3px 9px; border-radius: 20px; background: var(--bl-pink); color: #fff; font-size: 11px; font-weight: 600; }
+.bl-hero__txt { position: absolute; left: 14px; right: 74px; bottom: 12px; color: #fff; }
+.bl-hero__txt b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 16px; line-height: 1.35; text-shadow: 0 1px 6px rgba(0, 0, 0, .45); }
+.bl-hero__txt span { display: block; margin-top: 5px; font-size: 11.5px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bl-hero__play { position: absolute; right: 14px; bottom: 14px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .94); color: var(--bl-pink); box-shadow: 0 4px 14px rgba(0, 0, 0, .26); }
+
+.bl-fchips { display: flex; gap: 8px; overflow-x: auto; padding: 10px 12px; background: var(--bl-card); border-bottom: 1px solid var(--bl-line); scrollbar-width: none; }
+.bl-fchips::-webkit-scrollbar { display: none; }
+.bl-fchip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--bl-bg); color: var(--bl-text-2); font-size: 12.5px; cursor: pointer; }
+.bl-fchip i { font-style: normal; font-size: 10px; opacity: .6; }
+.bl-fchip.is-on { background: var(--bl-pink-soft); color: var(--bl-pink); font-weight: 600; }
+
+.bl-tlmore { display: block; width: calc(100% - 24px); height: 36px; margin: 4px 12px 10px; border: 0; border-radius: 18px; background: var(--bl-bg); color: var(--bl-text-2); font-size: 12.5px; cursor: pointer; }
+.bl-tlmore:disabled { opacity: .55; cursor: default; }
+.bl-tlmore__hint { padding: 0 12px 12px; font-size: 11.5px; color: var(--bl-text-3); text-align: center; }
+
+.bl-nscards { display: flex; gap: 10px; padding: 2px 12px 14px; overflow-x: auto; scrollbar-width: none; }
+.bl-nscards::-webkit-scrollbar { display: none; }
+.bl-nscard { flex: 0 0 118px; width: 118px; display: block; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; color: inherit; }
+.bl-nscard__cv { width: 118px; height: 66px; border-radius: 6px; overflow: hidden; background: var(--bl-bg); display: grid; place-items: center; color: var(--bl-text-3); }
+.bl-nscard__cv img { width: 100%; height: 100%; object-fit: cover; }
+.bl-nscard b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 6px; font-size: 12px; line-height: 1.35; font-weight: 600; }
+.bl-nscard span { display: block; margin-top: 2px; font-size: 10.5px; color: var(--bl-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (min-width: 760px) {
+  .bl-hero__txt b { font-size: 18px; }
+  .bl-nscard, .bl-nscard__cv { flex-basis: 140px; width: 140px; }
+  .bl-nscard__cv { height: 79px; }
+}

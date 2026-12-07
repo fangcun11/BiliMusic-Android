@@ -283,6 +283,60 @@ export async function getNewSongs(): Promise<MusicSong[]> {
   return list.filter((x) => x.bvid).map(mapMusicSong)
 }
 
+// ===== 音乐区最新投稿（推荐页时间线） =====
+
+export interface TimelineItem {
+  bvid: string
+  cid: string
+  title: string
+  up: string
+  coverUrl: string
+  duration: number
+  view: number
+  tname: string
+  pubdate: number
+}
+
+// 低质/非歌曲内容：合集、切片、reaction、教程等，进不了时间线
+const TIMELINE_NOISE = /(合集|歌单|盘点|排行榜|榜单|一小时|半小时|纯享|切片|剪辑|解说|reaction|反应视频|教程|教学|课程|直播回放|直播录像|录播|后台播放|\bcut\b|\bpart\s*\d)/i
+
+function mapTimelineItem(a: import('@/services/bilibiliApi').RegionNewArchive): TimelineItem {
+  return {
+    bvid: a.bvid,
+    cid: String(a.cid || ''),
+    title: a.title,
+    up: a.owner?.name || 'UP主',
+    coverUrl: normalizePic(a.pic),
+    duration: a.duration || 0,
+    view: a.stat?.view || 0,
+    tname: a.tname || '音乐',
+    pubdate: a.pubdate || 0,
+  }
+}
+
+/** 单条投稿是否应该出现在时间线里：时长 60s–15min，标题不含合集/切片类词。 */
+function keepInTimeline(item: TimelineItem): boolean {
+  if (!item.bvid) return false
+  if (item.duration < 60 || item.duration > 15 * 60) return false
+  return !TIMELINE_NOISE.test(item.title)
+}
+
+/**
+ * 拉一页音乐区最新投稿（rid=3，20 条/页）。
+ * 返回过滤后的条目和本页屏蔽数量；archives 为空说明已经到底。
+ */
+export async function getMusicTimeline(pn = 1, ps = 20): Promise<{
+  items: TimelineItem[]
+  blocked: number
+  exhausted: boolean
+}> {
+  const { getRegionNewlist } = await import('@/services/bilibiliApi')
+  const data = await getRegionNewlist(3, pn, ps)
+  const raw = (data.archives || []).map(mapTimelineItem)
+  const items = raw.filter(keepInTimeline)
+  return { items, blocked: raw.length - items.length, exhausted: raw.length === 0 }
+}
+
 // ===== 搜索 UP主 =====
 
 export interface UserResult {

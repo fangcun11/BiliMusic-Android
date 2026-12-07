@@ -599,6 +599,34 @@ export async function getMusicRanking(): Promise<MusicRankingItem[]> {
   return biliFetch<MusicRankingItem[]>('/x/web-interface/ranking/region', { params: { rid: 3, day: 3 } })
 }
 
+// ===== 音乐区最新投稿（newlist，免签名 / 免登录） =====
+//
+// rid=3 聚合整个音乐区，tname 已带子分区（翻唱 / 音乐现场 / 原创音乐 / MV / 音乐综合），
+// 因此不需要再按子分区 rid 单独请求（实测 31/29/26/30 均无数据）。
+
+export interface RegionNewArchive {
+  aid: number
+  bvid: string
+  cid: number
+  title: string
+  pic: string
+  duration: number
+  pubdate: number
+  tname: string
+  owner: VideoOwner
+  stat: VideoStat
+}
+
+export async function getRegionNewlist(
+  rid = 3,
+  pn = 1,
+  ps = 20,
+): Promise<{ archives: RegionNewArchive[] }> {
+  return biliFetch<{ archives: RegionNewArchive[] }>('/x/web-interface/newlist', {
+    params: { rid, pn, ps },
+  })
+}
+
 // ===== 音乐中心 (music.bilibili.com/pc/music-center 同源数据) =====
 
 // 综合榜每项的关联可播放稿件（顶层 bvid 是 music-metadata 伪 id，不可 view）
