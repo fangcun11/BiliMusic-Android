@@ -3,11 +3,9 @@ import { motion } from 'framer-motion'
 import {
   Clock,
   Download,
-  Heart,
   Home,
-  ListMusic,
   Search,
-  Settings,
+  UserRound,
   type LucideIcon,
 } from 'lucide-react'
 import { useAppSettings } from '@/hooks/useAppSettings'
@@ -17,10 +15,8 @@ const icons: Record<MobileTabId, LucideIcon> = {
   recommend: Home,
   search: Search,
   recent: Clock,
-  favorites: Heart,
-  playlists: ListMusic,
   downloads: Download,
-  settings: Settings,
+  mine: UserRound,
 }
 
 export default function TabBar() {
@@ -34,8 +30,8 @@ export default function TabBar() {
       <div className="bl-tabbar__inner">
         {tabs.map(({ id, label, path }) => {
           const Icon = icons[id]
-          const active = id === 'playlists'
-            ? location.pathname.startsWith('/playlists')
+          const active = id === 'mine'
+            ? ['/mine', '/settings', '/favorites', '/playlists', '/subs', '/favs'].some(prefix => location.pathname.startsWith(prefix))
             : location.pathname === path
           return (
             <NavLink key={path} to={path} className={`bl-tab ${active ? 'is-on' : ''}`}>
@@ -46,7 +42,7 @@ export default function TabBar() {
                 <Icon
                   size={tabs.length >= 6 ? 20 : 22}
                   strokeWidth={active ? 2.3 : 2}
-                  fill={active && id === 'favorites' ? 'currentColor' : 'none'}
+                  fill="none"
                 />
               </motion.span>
               <span>{label}</span>

@@ -1205,3 +1205,12 @@
 .bl-upcard__sub.is-on { background: var(--bl-pink-soft); border-color: transparent; color: var(--bl-pink); }
 .bl-subpage__acts { display: flex; gap: 10px; padding: 4px 12px 16px; background: var(--bl-card); }
 .bl-subpage__acts .bl-btn { flex: 1; height: 38px; font-size: 13px; }
+
+/* ---------- 我的 ---------- */
+.bl-mine__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; background: var(--bl-card); }
+.bl-mine__cell { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 14px 12px; border: 1px solid var(--bl-line); border-radius: 10px; background: var(--bl-card); text-align: left; cursor: pointer; color: inherit; }
+.bl-mine__cell:active { background: var(--bl-hover); }
+.bl-mine__ic { color: var(--bl-pink); display: grid; place-items: center; }
+.bl-mine__t { margin-top: 4px; font-size: 13px; font-weight: 600; }
+.bl-mine__n { font-size: 11px; color: var(--bl-text-3); }
+.bl-mine__list { padding: 2px 12px 12px; background: var(--bl-card); }

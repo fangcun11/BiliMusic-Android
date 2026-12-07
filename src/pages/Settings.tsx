@@ -6,13 +6,9 @@ import {
   Download,
   FileDown,
   FileUp,
-  ChevronRight,
-  FolderHeart,
   FolderOpen,
   Github,
   Info,
-  LogIn,
-  LogOut,
   Monitor,
   Moon,
   Music2,
@@ -22,23 +18,15 @@ import {
   Settings as SettingsIcon,
   SlidersHorizontal,
   Sun,
-  UserRound,
 } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
 import { MOBILE_TABS, normalizeMobileTabs } from '@/utils/mobileTabs'
-import { useDownloads } from '@/hooks/useDownloads'
 import { webdavConfigure, webdavGetConfig, webdavTest } from '@/utils/webdavWeb'
 import { useTheme } from '@/hooks/useTheme'
 import { useAppSettings } from '@/hooks/useAppSettings'
-import { useAuth } from '@/contexts/AuthContext'
 import { usePlayer } from '@/contexts/PlayerContext'
 import {
   createPlaylistsExport,
-  FAVORITES_CHANGED_EVENT,
   importPlaylistsFromText,
-  loadFavoriteTracks,
-  loadPlaylists,
-  PLAYLISTS_CHANGED_EVENT,
 } from '@/utils/storage'
 import {
   forceDownload,
@@ -62,9 +50,7 @@ export default function Settings() {
   const { showToast } = usePlayer()
   const { mode, setMode } = useTheme()
   const { settings, setAppSettings } = useAppSettings()
-  const { isLoggedIn, username, avatar, logout, setShowLogin } = useAuth()
-  const navigate = useNavigate()
-  const downloads = useDownloads()
+
   const importInputRef = useRef<HTMLInputElement | null>(null)
 
   const [openGroups, setOpenGroups] = useState<Record<GroupId, boolean>>({
@@ -76,24 +62,9 @@ export default function Settings() {
   const [appVersion, setAppVersion] = useState('1.0.9')
   const [updateStatus, setUpdateStatus] = useState('')
   const [updateAction, setUpdateAction] = useState<'restart' | 'reload' | null>(null)
-  const [counts, setCounts] = useState({ favorites: 0, playlists: 0 })
   const [cacheUsage, setCacheUsage] = useState({ total: 0, count: 0 })
   const [cacheBusy, setCacheBusy] = useState(false)
   const [playbackErrors, setPlaybackErrors] = useState<PlaybackError[]>([])
-
-  // ===== 统计（喜欢 / 歌单 / 已下载）=====
-  useEffect(() => {
-    const sync = () => setCounts({ favorites: loadFavoriteTracks().length, playlists: loadPlaylists().length })
-    sync()
-    window.addEventListener(FAVORITES_CHANGED_EVENT, sync)
-    window.addEventListener(PLAYLISTS_CHANGED_EVENT, sync)
-    window.addEventListener('storage', sync)
-    return () => {
-      window.removeEventListener(FAVORITES_CHANGED_EVENT, sync)
-      window.removeEventListener(PLAYLISTS_CHANGED_EVENT, sync)
-      window.removeEventListener('storage', sync)
-    }
-  }, [])
 
   // ===== 播放错误记录：后台换歌失败时提示看不到，这里留档 =====
   useEffect(() => {
@@ -271,50 +242,16 @@ export default function Settings() {
   }
 
   const selectedTabs = normalizeMobileTabs(settings.mobileTabs)
-  const completedDownloads = downloads.filter(record => record.state === 'completed').length
 
   return (
     <Page>
-      <div className="bl-me-hd">
-        <div className="bl-me-hd__av">
-          {isLoggedIn && avatar ? <img src={avatar} alt="" /> : <UserRound size={26} />}
-        </div>
-        <div className="bl-me-hd__main">
-          <div className="bl-me-hd__nm">{isLoggedIn ? username : '未登录'}</div>
-          <div className="bl-me-hd__sub">{isLoggedIn ? '已登录 B站账号' : '扫码登录 B站账号'}</div>
-        </div>
-        <Btn primary={!isLoggedIn} small onClick={isLoggedIn ? logout : () => setShowLogin(true)}>
-          {isLoggedIn ? <LogOut size={13} /> : <LogIn size={13} />}
-          {isLoggedIn ? '退出' : '登录'}
-        </Btn>
-      </div>
-
-      <div className="bl-me-stats">
-        <div><b>{counts.favorites}</b><span>喜欢</span></div>
-        <div><b>{counts.playlists}</b><span>歌单</span></div>
-        <div><b>{completedDownloads}</b><span>已下载</span></div>
-      </div>
-
-      <button
-        type="button"
-        className="bl-me-entry"
-        onClick={() => (isLoggedIn ? navigate('/favs') : setShowLogin(true))}
-      >
-        <span className="bl-me-entry__ic"><FolderHeart size={20} /></span>
-        <span className="bl-me-entry__t">
-          我的收藏夹
-          <small>{isLoggedIn ? '播放 B站账号里收藏的视频' : '登录后可播放 B站收藏夹'}</small>
-        </span>
-        <ChevronRight size={16} className="bl-me-entry__go" />
-      </button>
-
       <Accordion title="底部栏设置" icon={<PanelBottom size={18} />} open={openGroups.tabs} onToggle={() => toggleGroup('tabs')}>
-        <p className="bl-hint">选择显示的功能（{selectedTabs.length}/7），设置始终保留。</p>
+        <p className="bl-hint">选择显示的功能（{selectedTabs.length}/5），「我的」始终保留。</p>
         {MOBILE_TABS.map(tab => (
           <div key={tab.id} className="bl-cell">
             <span className="bl-cell__lb">
               {tab.label}
-              {tab.id === 'settings' && <small>必选</small>}
+              {tab.id === 'mine' && <small>必选</small>}
             </span>
             <button
               type="button"
@@ -322,7 +259,7 @@ export default function Settings() {
               role="switch"
               aria-checked={selectedTabs.includes(tab.id)}
               aria-label={`显示${tab.label}`}
-              disabled={tab.id === 'settings'}
+              disabled={tab.id === 'mine'}
               onClick={() => setAppSettings({
                 mobileTabs: normalizeMobileTabs(
                   selectedTabs.includes(tab.id)
