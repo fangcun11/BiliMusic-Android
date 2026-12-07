@@ -50,6 +50,7 @@ import {
 } from '@/utils/sync'
 import { Accordion, Btn, Page, Spinner } from '@/components/bili/ui'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
+import { cacheAvailable, cacheStats, clearCache, formatBytes, trimCache } from '@/services/autoCache'
 import type { AppSettings, ThemeMode } from '@/types'
 
 type GroupId = 'tabs' | 'look' | 'play' | 'download' | 'transfer' | 'sync' | 'about'
@@ -73,6 +74,8 @@ export default function Settings() {
   const [updateStatus, setUpdateStatus] = useState('')
   const [updateAction, setUpdateAction] = useState<'restart' | 'reload' | null>(null)
   const [counts, setCounts] = useState({ favorites: 0, playlists: 0 })
+  const [cacheUsage, setCacheUsage] = useState({ total: 0, count: 0 })
+  const [cacheBusy, setCacheBusy] = useState(false)
 
   // ===== 统计（喜欢 / 歌单 / 已下载）=====
   useEffect(() => {
@@ -87,6 +90,28 @@ export default function Settings() {
       window.removeEventListener('storage', sync)
     }
   }, [])
+
+  // ===== 自动缓存占用 =====
+  useEffect(() => {
+    if (!cacheAvailable()) return
+    let cancelled = false
+    void cacheStats().then((stat) => { if (!cancelled) setCacheUsage(stat) })
+    return () => { cancelled = true }
+  }, [settings.autoCache, settings.cacheLimitMb])
+
+  const changeCacheLimit = async (limitMb: number) => {
+    setAppSettings({ cacheLimitMb: limitMb })
+    if (!cacheAvailable()) return
+    await trimCache(limitMb)
+    setCacheUsage(await cacheStats())
+  }
+
+  const clearAutoCache = async () => {
+    setCacheBusy(true)
+    await clearCache()
+    setCacheUsage(await cacheStats())
+    setCacheBusy(false)
+  }
 
   // ===== 版本与更新 =====
   useEffect(() => {
@@ -393,6 +418,51 @@ export default function Settings() {
             {['标准', '高品质', '无损'].map(option => <option key={option}>{option}</option>)}
           </select>
         </div>
+        {cacheAvailable() && (
+          <>
+            <div className="bl-cell">
+              <span className="bl-cell__lb">
+                自动缓存
+                <small>边听边存到 App 私有缓存，超上限删最久未播放的</small>
+              </span>
+              <button
+                type="button"
+                className={`bl-sw ${settings.autoCache ? 'is-on' : ''}`}
+                role="switch"
+                aria-checked={settings.autoCache}
+                aria-label="自动缓存"
+                onClick={() => setAppSettings({ autoCache: !settings.autoCache })}
+              />
+            </div>
+            {settings.autoCache && (
+              <>
+                <div className="bl-cell">
+                  <span className="bl-cell__lb">缓存上限</span>
+                  <select
+                    className="bl-sel"
+                    value={settings.cacheLimitMb}
+                    aria-label="缓存上限"
+                    onChange={(event) => { void changeCacheLimit(Number(event.target.value)) }}
+                  >
+                    <option value={300}>300 MB</option>
+                    <option value={1024}>1 GB</option>
+                    <option value={2048}>2 GB</option>
+                  </select>
+                </div>
+                <div className="bl-cell">
+                  <span className="bl-cell__lb">
+                    已用缓存
+                    <small>共 {cacheUsage.count} 首</small>
+                  </span>
+                  <span className="bl-cell__val">{formatBytes(cacheUsage.total)}</span>
+                  <button type="button" className="bl-btn bl-btn--sm" disabled={cacheBusy} onClick={() => { void clearAutoCache() }}>
+                    清除
+                  </button>
+                </div>
+              </>
+            )}
+          </>
+        )}
       </Accordion>
 
       <Accordion title="歌单迁移" icon={<FileDown size={18} />} open={openGroups.transfer} onToggle={() => toggleGroup('transfer')}>

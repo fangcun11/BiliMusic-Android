@@ -41,6 +41,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   downloadDir: '',
   autoPlay: true,
   showLyrics: false,
+  autoCache: false,
+  cacheLimitMb: 1024,
 }
 
 function notifySettingsChanged() {

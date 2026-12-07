@@ -11,6 +11,8 @@ import NowPlaying from '@/components/NowPlaying'
 import { useNowPlaying } from '@/contexts/NowPlayingContext'
 import { syncSystemBarsWithTheme } from '@/services/systemBars'
 import { dispatchBack } from '@/services/backStack'
+import { trimCache } from '@/services/autoCache'
+import { loadAppSettings } from '@/utils/storage'
 
 export default function MainLayout() {
   const location = useLocation()
@@ -20,6 +22,12 @@ export default function MainLayout() {
   const locationKeyRef = useRef(location.key)
   locationKeyRef.current = location.key
   const { close: closePlayer, expanded } = useNowPlaying()
+
+  // 启动时按当前上限清一次：上次退出前的缓存可能已超过用户调小的容量
+  useEffect(() => {
+    const { cacheLimitMb } = loadAppSettings()
+    void trimCache(cacheLimitMb)
+  }, [])
 
   // 路由切换：回到顶部，并收起全屏播放页（底栏切页后直接看到目标页面）
   useEffect(() => {

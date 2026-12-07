@@ -35,6 +35,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MediaBridgePlugin.class);
         registerPlugin(WebdavPlugin.class);
         registerPlugin(DownloadsPlugin.class);
+        registerPlugin(AutoCachePlugin.class);
         super.onCreate(savedInstanceState);
         // 冷启动时 CookieManager 还没从磁盘恢复，先用持久层同步回灌，
         // 保证启动后的第一次 nav 检查就带上登录态
@@ -108,6 +109,13 @@ public class MainActivity extends BridgeActivity {
                     if ("Range".equalsIgnoreCase(header.getKey())) range = header.getValue();
                 }
                 return DownloadsPlugin.openLocal(view.getContext(), request.getUrl().getLastPathSegment(), range);
+            }
+            if ("localhost".equals(request.getUrl().getHost()) && request.getUrl().getPath().startsWith("/__cache/")) {
+                String range = null;
+                for (Map.Entry<String, String> header : request.getRequestHeaders().entrySet()) {
+                    if ("Range".equalsIgnoreCase(header.getKey())) range = header.getValue();
+                }
+                return AutoCachePlugin.openLocal(view.getContext(), request.getUrl().getLastPathSegment(), range);
             }
             if (isBiliUrl(url)) {
                 try {

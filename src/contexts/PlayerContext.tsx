@@ -8,6 +8,7 @@ import { syncMediaState, stopMediaService, onMediaCommand, onMediaSeek } from '@
 import { isMobilePlatform } from '@/hooks/useIsMobile'
 import { useAppSettings } from '@/hooks/useAppSettings'
 import { getDownloadedSource } from '@/services/downloads'
+import { cachedIds, cacheUrl, touchCached, enqueueCache, cacheLimitBytes } from '@/services/autoCache'
 
 // 移动端：APP 内音量恒为最大（用户用系统音量键调节）
 const IS_MOBILE = isMobilePlatform()
@@ -178,6 +179,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const disposeMediaRef = useRef<(() => void) | null>(null)
   const handleTrackEndRef = useRef<() => void>(() => {})
   const volumeStateRef = useRef({ volume, isMuted })
+  // 缓存开关只影响「是否新缓存」，不参与 loadPart 的身份，避免改设置导致当前歌重播
+  const cacheSettingsRef = useRef({ autoCache: settings.autoCache, cacheLimitMb: settings.cacheLimitMb })
   const shuffledQueueRef = useRef<Track[]>([])
   const shuffleInsertionRef = useRef<{ anchorId?: string; trackIds: string[] } | null>(null)
   const currentIndexRef = useRef(restoredRef.current.currentIndex)
@@ -342,6 +345,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     durationRef.current = duration
   }, [duration])
 
+  useEffect(() => {
+    cacheSettingsRef.current = { autoCache: settings.autoCache, cacheLimitMb: settings.cacheLimitMb }
+  }, [settings.autoCache, settings.cacheLimitMb])
+
   // 合集内换分 P：全局进度不变，音频元素只接收目标分 P 的局部时间。
   // 请求序号防止快速连续跳转、切歌后旧请求覆盖最新音源。
   const loadPart = useCallback(async (partIndex: number, partProgress: number, initialSource?: PartAudioSource) => {
@@ -359,7 +366,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     let audio = audioRef.current
     try {
       const cid = parts?.[partIndex].cid ?? source.cid
-      const partSource = initialSource || source.localParts?.[cid] || await extractAudioPart(source.bvid, cid)
+      const cacheId = String(cid)
+      // 用户下载的本地文件优先（不会被容量淘汰），其次是自动缓存，最后才走在线音源
+      let partSource = source.localParts?.[cid]
+      if (!partSource && (await cachedIds()).has(cacheId)) {
+        partSource = {
+          audioUrl: cacheUrl(cacheId),
+          duration: parts?.[partIndex].duration || source.duration,
+          audioQuality: 0,
+          audioMimeType: 'audio/mp4',
+          container: 'audio',
+        }
+        void touchCached(cacheId)
+      }
+      partSource = partSource || initialSource || await extractAudioPart(source.bvid, cid)
       if (!isCurrent()) return
       partIndexRef.current = partIndex
       partOffsetRef.current = offset
@@ -367,6 +387,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio = ensureMedia(partSource.container)
       audio.src = partSource.audioUrl
       audio.currentTime = Math.min(Math.max(partProgress, 0), partSource.duration || partProgress)
+      // 边听边存；本地来源（下载 / 已缓存）不再重复入队，MP4 合流体积太大也不缓存
+      const cacheSettings = cacheSettingsRef.current
+      if (cacheSettings.autoCache && partSource.container !== 'video'
+        && !partSource.audioUrl.startsWith('https://localhost/')) {
+        void enqueueCache(cacheId, partSource.audioUrl, partSource.audioMimeType,
+          cacheLimitBytes(cacheSettings.cacheLimitMb))
+      }
       partLoadingRef.current = false
       if (shouldAutoplayRef.current) {
         await audio.play()

@@ -70,6 +70,19 @@
 
 验证（Playwright 路由 mock，`/tmp/audiotest.py`、`/tmp/switchtest.py`、`/tmp/audioplay.py`）：常规/杜比/无损取源 3 例、DASH 全空转 MP4 合流、真无音轨报错，以及 `audio → video`、`video → audio` 双向内核切换均通过。
 
+
+## 自动缓存（按容量淘汰）
+
+设置 →「下载」分组里的「自动缓存」：边听边把音频存一份到 **App 私有目录**（`getCacheDir()/bilimusic-cache`），与「下载」分开。
+
+- 为什么不复用下载：下载走系统 DownloadManager 写公共 `Music/BiliMusic/`，属于用户可见的音乐资产，会被媒体扫描入库；自动缓存如果写那里，就会出现「凭空多歌、又被自动删」。私有目录卸载即清空、删除零权限、容量可控。
+- 淘汰规则：按文件实际大小累计，超出上限时从**最久未播放**（`lastUsed`）的条目开始删，正在下载的跳过；单文件超过上限则不缓存。
+- 播放优先取本地：用户下载 > 自动缓存 > 在线音源。缓存命中的 `cid` 直接播 `https://localhost/__cache/{cid}`（与 `/__downloads/` 同一套 WebView 拦截 + Range 支持），离线也能听。
+- 只缓存独立音轨；MP4 合流（无音轨兜底）体积太大，不入缓存。
+- 关闭开关只是不再新增，已缓存的继续命中；设置里的「清除」和调小上限会立即触发淘汰。启动时按当前上限清一次。
+- 默认关闭，上限 300MB / 1GB / 2GB（默认 1GB）。
+
+原生实现：`AutoCachePlugin`（`enqueue` / `list` / `touch` / `remove` / `trim` / `clear` + 静态 `openLocal`），`MainActivity` 注册插件并把 `/__cache/` 路由接到 `openLocal`。
 ## 验证
 
 ```bash

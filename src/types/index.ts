@@ -42,6 +42,10 @@ export interface AppSettings {
   downloadDir: string
   autoPlay: boolean
   showLyrics: boolean
+  /** 边听边缓存到 App 私有目录，按容量上限淘汰最久未播放的条目 */
+  autoCache: boolean
+  /** 自动缓存容量上限（MB） */
+  cacheLimitMb: number
 }
 
 export type NavItem = {
