@@ -245,26 +245,29 @@ export function SubTabs<T extends string>({
 export function Range({
   value,
   max,
+  min = 0,
   onChange,
   light = false,
   label,
 }: {
   value: number
   max: number
+  min?: number
   onChange: (value: number) => void
   light?: boolean
   label: string
 }) {
-  const percent = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0
+  const span = max - min
+  const percent = span > 0 ? Math.min(100, Math.max(0, ((value - min) / span) * 100)) : 0
   return (
     <input
       type="range"
       className={`bl-range ${light ? 'bl-range--light' : ''}`}
       style={{ '--p': `${percent}%` } as CSSProperties}
-      min={0}
-      max={max > 0 ? max : 1}
+      min={min}
+      max={max > min ? max : min + 1}
       step={1}
-      value={Math.min(value, max || 1)}
+      value={Math.min(Math.max(value, min), max || min + 1)}
       aria-label={label}
       disabled={max <= 0}
       onChange={(event) => onChange(Number(event.target.value))}

@@ -62,6 +62,7 @@ export default function NowPlaying() {
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [sleepOpen, setSleepOpen] = useState(false)
+  const [sleepMinutes, setSleepMinutes] = useState(30)
   const [lyricSearchTick, setLyricSearchTick] = useState(0)
   const [fullscreen, setFullscreen] = useState(false)
   const [commentsStatus, setCommentsStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
@@ -70,6 +71,13 @@ export default function NowPlaying() {
   const [commentsTotal, setCommentsTotal] = useState(0)
   const [commentsError, setCommentsError] = useState('')
   const [commentsLoadingMore, setCommentsLoadingMore] = useState(false)
+
+  // 打开定时面板时，滑块对齐到当前剩余时长（向上取整到分钟）
+  useEffect(() => {
+    if (!sleepOpen) return
+    const left = player.sleepRemaining
+    setSleepMinutes(left === null ? 30 : Math.min(SLEEP_MAX, Math.max(1, Math.ceil(left / 60))))
+  }, [sleepOpen])
 
   // 返回键：播放页内的弹层（更多 / 队列 / 评论）后注册先执行，这里兜底收起播放页
   useBackHandler(close, expanded)
@@ -340,28 +348,52 @@ export default function NowPlaying() {
             subtitle={player.sleepRemaining !== null ? `剩余 ${formatSleep(player.sleepRemaining)}，结束前音量逐渐减弱` : '播放指定时长后自动停止'}
             onClose={() => setSleepOpen(false)}
           >
-            <div className="bl-mmenu">
-              {SLEEP_OPTIONS.map(minutes => (
+            <div className="bl-sleep">
+              <div className="bl-sleep__val">
+                <strong>{sleepMinutes}</strong>
+                <span>分钟</span>
+              </div>
+              <Range
+                value={sleepMinutes}
+                min={1}
+                max={SLEEP_MAX}
+                label="定时时长"
+                onChange={setSleepMinutes}
+              />
+              <div className="bl-sleep__scale">
+                <span>1</span>
+                <span>{SLEEP_MAX}</span>
+              </div>
+              <div className="bl-sleep__chips">
+                {SLEEP_OPTIONS.map(minutes => (
+                  <button
+                    key={minutes}
+                    type="button"
+                    className={minutes === sleepMinutes ? 'is-on' : ''}
+                    onClick={() => setSleepMinutes(minutes)}
+                  >
+                    {minutes}
+                  </button>
+                ))}
+              </div>
+              <div className="bl-sleep__acts">
                 <button
-                  key={minutes}
                   type="button"
-                  className="bl-mmenu__row"
-                  onClick={() => { player.setSleepTimer(minutes); setSleepOpen(false) }}
+                  className="bl-btn bl-btn--pri"
+                  onClick={() => { player.setSleepTimer(sleepMinutes); setSleepOpen(false) }}
                 >
-                  <Timer size={20} />
-                  <span>{minutes} 分钟</span>
+                  {player.sleepRemaining !== null ? '更新定时' : '开始定时'}
                 </button>
-              ))}
-              {player.sleepRemaining !== null && (
-                <button
-                  type="button"
-                  className="bl-mmenu__row"
-                  onClick={() => { player.setSleepTimer(null); setSleepOpen(false) }}
-                >
-                  <Check size={20} />
-                  <span>取消定时</span>
-                </button>
-              )}
+                {player.sleepRemaining !== null && (
+                  <button
+                    type="button"
+                    className="bl-btn bl-btn--ghost"
+                    onClick={() => { player.setSleepTimer(null); setSleepOpen(false) }}
+                  >
+                    取消定时
+                  </button>
+                )}
+              </div>
             </div>
           </Sheet>
 
@@ -396,6 +428,8 @@ export default function NowPlaying() {
 }
 
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90]
+/** 拖动条上限：2 小时足够睡前使用，步长固定 1 分钟 */
+const SLEEP_MAX = 120
 
 function formatSleep(seconds: number): string {
   const m = Math.floor(seconds / 60)

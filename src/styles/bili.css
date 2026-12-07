@@ -1087,3 +1087,14 @@
   .bl-cv--169 { width: 112px; height: 63px; }
   .bl-brand small { display: none; }
 }
+
+/* 定时播放面板：步长 1 分钟的拖动条 + 常用档位 */
+.bl-sleep { padding: 6px 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.bl-sleep__val { display: flex; align-items: baseline; justify-content: center; gap: 6px; padding-top: 4px; color: var(--bl-text-3); font-size: 13px; }
+.bl-sleep__val strong { font-size: 34px; font-weight: 700; color: var(--bl-text); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.bl-sleep__scale { display: flex; justify-content: space-between; margin-top: -6px; font-size: 11px; color: var(--bl-text-3); }
+.bl-sleep__chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.bl-sleep__chips button { flex: 0 0 auto; height: 30px; padding: 0 12px; border-radius: 15px; border: 0; background: var(--bl-bg); color: var(--bl-text-2); font-size: 12px; cursor: pointer; }
+.bl-sleep__chips button.is-on { background: var(--bl-pink); color: #fff; }
+.bl-sleep__acts { display: flex; gap: 10px; padding-top: 4px; }
+.bl-sleep__acts .bl-btn { flex: 1; height: 38px; font-size: 14px; }
