@@ -19,19 +19,23 @@ const icons: Record<MobileTabId, LucideIcon> = {
   mine: UserRound,
 }
 
+/** 「我的」归属的子页前缀：设置（含 /settings/:section）、我喜欢、歌单、订阅、收藏夹（含 /favs/:folderId） */
+const MINE_PREFIXES = ['/mine', '/settings', '/favorites', '/playlists', '/subs', '/favs']
+
 export default function TabBar() {
   const { settings } = useAppSettings()
   const location = useLocation()
+  // normalizeMobileTabs 保证至少 3 项且必含「我的」
   const selected = normalizeMobileTabs(settings.mobileTabs)
   const tabs = MOBILE_TABS.filter(tab => selected.includes(tab.id))
 
   return (
-    <nav className="bl-tabbar" aria-label="底部导航" data-count={tabs.length}>
+    <nav className="bl-tabbar" aria-label="底部导航">
       <div className="bl-tabbar__inner">
         {tabs.map(({ id, label, path }) => {
           const Icon = icons[id]
           const active = id === 'mine'
-            ? ['/mine', '/settings', '/favorites', '/playlists', '/subs', '/favs'].some(prefix => location.pathname.startsWith(prefix))
+            ? MINE_PREFIXES.some(prefix => location.pathname.startsWith(prefix))
             : location.pathname === path
           return (
             <NavLink key={path} to={path} className={`bl-tab ${active ? 'is-on' : ''}`}>
@@ -40,12 +44,12 @@ export default function TabBar() {
                 style={{ display: 'grid', placeItems: 'center' }}
               >
                 <Icon
-                  size={tabs.length >= 6 ? 20 : 22}
+                  size={22}
                   strokeWidth={active ? 2.3 : 2}
                   fill="none"
                 />
               </motion.span>
-              <span>{label}</span>
+              <span className="bl-tab__label">{label}</span>
             </NavLink>
           )
         })}

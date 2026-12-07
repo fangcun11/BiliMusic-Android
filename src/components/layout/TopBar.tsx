@@ -5,8 +5,21 @@ import { useAuth } from '@/contexts/AuthContext'
 
 /**
  * 顶栏：品牌 + 搜索胶囊 + 账号入口。
- * 搜索页由页面自身的输入框接管，因此这里只在非搜索页显示。
+ * 自带页内标题栏（PageHeader）或自有输入栏的路由不再叠加全局顶栏，避免两条横栏叠放。
  */
+
+/** 隐藏全局顶栏的路由前缀（含各自子路由：/settings/:section、/playlists/:id、/favs/:folderId 等） */
+const SHELLED_PREFIXES = [
+  '/search',
+  '/mine',
+  '/downloads',
+  '/settings',
+  '/favorites',
+  '/playlists',
+  '/subs',
+  '/favs',
+]
+
 export default function TopBar() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -22,8 +35,8 @@ export default function TopBar() {
     return () => el.removeEventListener('scroll', onScroll)
   }, [location.pathname])
 
-  // 搜索页由页面自带输入框接管；「我的」页自带账号头部，不再需要全局顶栏
-  if (location.pathname.startsWith('/search') || location.pathname === '/mine') return null
+  // 这些页面自带 PageHeader（搜索页自带输入栏）；仅 tab 根页 /recommend、/recent 用区块标题，保留全局顶栏
+  if (SHELLED_PREFIXES.some(prefix => location.pathname.startsWith(prefix))) return null
 
   return (
     <header className="bl-top" style={{ boxShadow: scrolled ? '0 2px 8px rgba(24,25,28,.06)' : 'none', borderBottomColor: scrolled ? 'transparent' : undefined }}>
@@ -39,9 +52,9 @@ export default function TopBar() {
         <button
           type="button"
           className="bl-avatar"
-          onClick={() => navigate('/settings')}
-          aria-label={isLoggedIn ? username : '登录'}
-          title={isLoggedIn ? username : '登录 / 我的'}
+          onClick={() => navigate('/mine')}
+          aria-label={isLoggedIn ? username : '未登录 / 我的'}
+          title={isLoggedIn ? username : '未登录 / 我的'}
         >
           {isLoggedIn && avatar ? <img src={avatar} alt="" /> : <UserRound size={17} />}
         </button>

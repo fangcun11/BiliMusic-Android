@@ -1,0 +1,69 @@
+/* 搜索页审计修复：单曲聚合组、版本入口、历史记录操作与无障碍样式。
+   仅引用既有设计 token，不新增色值；粉色只保留给选中/播放态。 */
+
+/* 聚合行副标题：UP 主 + 版本入口 */
+.bl-srch-verline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bl-sp-1);
+  min-width: 0;
+}
+
+.bl-srch-verline > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bl-srch-ver {
+  flex: 0 0 auto;
+  border: 1px solid var(--bl-line);
+  background: var(--bl-card);
+  color: var(--bl-text-2);
+  border-radius: var(--bl-r-1);
+  font-size: var(--bl-fs-cap);
+  line-height: 1;
+  padding: var(--bl-sp-1) var(--bl-sp-2);
+  cursor: pointer;
+}
+
+.bl-srch-ver:focus-visible {
+  outline: 2px solid var(--bl-blue);
+  outline-offset: 1px;
+}
+
+/* 历史记录 chip：主按钮（搜索）+ 删除按钮 */
+.bl-chip__main {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bl-chip__x {
+  cursor: pointer;
+}
+
+.bl-srch-clear {
+  border: 0;
+  background: none;
+  color: var(--bl-text-3);
+  font-size: var(--bl-fs-meta);
+  cursor: pointer;
+  padding: var(--bl-sp-1) var(--bl-sp-2);
+}
+
+.bl-srch-clear:focus-visible {
+  outline: 2px solid var(--bl-blue);
+  outline-offset: 1px;
+}
+
+/* 搜索按钮不再使用粉色强调；粉色仅用于选中/播放态 */
+.bl-srch-go {
+  color: var(--bl-text-2);
+}

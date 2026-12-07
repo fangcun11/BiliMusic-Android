@@ -9,6 +9,8 @@ import PlayerBar from './PlayerBar'
 import TabBar from './TabBar'
 import NowPlaying from '@/components/NowPlaying'
 import { useNowPlaying } from '@/contexts/NowPlayingContext'
+import { usePlayer } from '@/contexts/PlayerContext'
+import { ConfirmHost } from '@/components/bili/Confirm'
 import { syncSystemBarsWithTheme } from '@/services/systemBars'
 import { dispatchBack } from '@/services/backStack'
 import { trimCache } from '@/services/autoCache'
@@ -22,6 +24,9 @@ export default function MainLayout() {
   const locationKeyRef = useRef(location.key)
   locationKeyRef.current = location.key
   const { close: closePlayer, expanded } = useNowPlaying()
+  // 有歌时才显示迷你条，底部留白据此切换（见 .bl-view 的 data-playing 规则）
+  const { currentTrack } = usePlayer()
+  const hasTrack = Boolean(currentTrack)
 
   // 启动时按当前上限清一次：上次退出前的缓存可能已超过用户调小的容量
   useEffect(() => {
@@ -67,7 +72,7 @@ export default function MainLayout() {
   }, [navigate])
 
   return (
-    <div className="bl-app">
+    <div className="bl-app" data-playing={hasTrack ? '1' : '0'}>
       <TitleBar />
       <TopBar />
       <main className="bl-view" id="bl-view" ref={viewRef}>
@@ -76,6 +81,7 @@ export default function MainLayout() {
       <PlayerBar />
       <TabBar />
       <NowPlaying />
+      <ConfirmHost />
     </div>
   )
 }

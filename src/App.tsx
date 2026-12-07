@@ -18,6 +18,7 @@ import Downloads from '@/pages/Downloads'
 import Subscriptions from '@/pages/Subscriptions'
 import Mine from '@/pages/Mine'
 import Settings from '@/pages/Settings'
+import SettingsSection from '@/pages/settings/SettingsSection'
 import { useDownloadManager } from '@/hooks/useDownloads'
 
 function GlobalLoginDialog() {
@@ -66,6 +67,7 @@ export default function App() {
                   <Route path="/playlists/:playlistId" element={<Playlists />} />
                   <Route path="/downloads" element={<Downloads />} />
                   <Route path="/settings" element={<Settings />} />
+                  <Route path="/settings/:section" element={<SettingsSection />} />
                 </Route>
               </Routes>
               <GlobalLoginDialog />

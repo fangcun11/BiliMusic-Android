@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronDown, Loader2, MoreHorizontal, Music, Play, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, Loader2, MoreHorizontal, Music, Play, X } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import type { Track } from '@/types'
 import { formatCount, formatDuration } from '@/utils/format'
 import { useBackHandler } from '@/hooks/useBackHandler'
@@ -10,6 +11,55 @@ import { subscribeSpectrum } from '@/services/audioFx'
 /** 页面容器：统一最大宽度与底部留白。 */
 export function Page({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <div className={`bl-page ${className}`}>{children}</div>
+}
+
+/**
+ * 二级页返回：有历史就后退，直接开链接（首条历史 key === 'default'）时回到归属页。
+ * 返回键本身由 MainLayout 的路由栈接管，这里只服务于页内返回按钮。
+ */
+export function usePageBack(fallback = '/mine') {
+  const navigate = useNavigate()
+  const location = useLocation()
+  return () => {
+    if (location.key !== 'default') navigate(-1)
+    else navigate(fallback, { replace: true })
+  }
+}
+
+/**
+ * 二级页统一标题栏：左返回、中间标题（可带副标题）、右操作。
+ * 页面内的返回入口都走这里，避免各页各写一套。
+ */
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+  backTo = '/mine',
+  showBack = true,
+  sticky = true,
+}: {
+  title: ReactNode
+  subtitle?: ReactNode
+  actions?: ReactNode
+  backTo?: string
+  showBack?: boolean
+  sticky?: boolean
+}) {
+  const goBack = usePageBack(backTo)
+  return (
+    <header className={`bl-ph ${sticky ? 'is-sticky' : ''}`}>
+      {showBack ? (
+        <button type="button" className="bl-ph__back" aria-label="返回" onClick={goBack}>
+          <ChevronLeft size={20} />
+        </button>
+      ) : null}
+      <div className="bl-ph__tt">
+        <h1>{title}</h1>
+        {subtitle ? <small>{subtitle}</small> : null}
+      </div>
+      {actions ? <div className="bl-ph__acts">{actions}</div> : null}
+    </header>
+  )
 }
 
 export function Spinner({ size = 22 }: { size?: number }) {
@@ -23,6 +73,7 @@ export function Btn({
   ghost = false,
   small = false,
   disabled = false,
+  danger = false,
   title,
   type = 'button',
 }: {
@@ -32,10 +83,11 @@ export function Btn({
   ghost?: boolean
   small?: boolean
   disabled?: boolean
+  danger?: boolean
   title?: string
   type?: 'button' | 'submit'
 }) {
-  const cls = ['bl-btn', primary ? 'bl-btn--pri' : '', ghost ? 'bl-btn--ghost' : '', small ? 'bl-btn--sm' : '']
+  const cls = ['bl-btn', primary ? 'bl-btn--pri' : '', ghost ? 'bl-btn--ghost' : '', small ? 'bl-btn--sm' : '', danger ? 'bl-btn--danger' : '']
     .filter(Boolean).join(' ')
   return (
     <button type={type} className={cls} onClick={onClick} disabled={disabled} title={title}>
@@ -145,13 +197,13 @@ export function Cover({
 }: {
   src?: string
   alt?: string
-  shape?: '169' | 'sq' | 'md' | 'wide'
+  shape?: '169' | 'sq' | 'sm' | 'md' | 'wide'
   duration?: number
   plays?: number
   plain?: boolean
   children?: ReactNode
 }) {
-  const cls = ['bl-cv', shape === '169' ? 'bl-cv--169' : '', shape === 'sq' ? 'bl-cv--sq' : '', shape === 'md' ? 'bl-cv--md' : '', plain ? 'bl-cv--plain' : '']
+  const cls = ['bl-cv', shape === '169' ? 'bl-cv--169' : '', shape === 'sq' ? 'bl-cv--sq' : '', shape === 'sm' ? 'bl-cv--sm' : '', shape === 'md' ? 'bl-cv--md' : '', plain ? 'bl-cv--plain' : '']
     .filter(Boolean).join(' ')
   return (
     <div className={cls}>
@@ -177,6 +229,7 @@ export function TrackRow({
   selected = false,
   selectDisabled = false,
   showCover = true,
+  compact = true,
 }: {
   track: Track
   index?: number
@@ -189,10 +242,12 @@ export function TrackRow({
   selected?: boolean
   selectDisabled?: boolean
   showCover?: boolean
+  /** 紧凑行：小方封面 + 单行标题，列表用默认值即可；需要大图（如视频流）时传 false */
+  compact?: boolean
 }) {
   return (
     <div
-      className="bl-row"
+      className={`bl-row ${compact ? 'bl-row--compact' : ''}`}
       role="button"
       tabIndex={0}
       onClick={selectDisabled ? undefined : onPlay}
@@ -214,8 +269,9 @@ export function TrackRow({
       {showCover && (
         <Cover
           src={track.coverUrl}
+          shape={compact ? 'sm' : '169'}
           duration={track.duration}
-          plays={track.playCount}
+          plays={compact ? undefined : track.playCount}
         />
       )}
 

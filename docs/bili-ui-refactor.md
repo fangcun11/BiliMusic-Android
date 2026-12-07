@@ -93,3 +93,48 @@ npm run build                        # 通过（vite build）
 - 移动端 390×844、桌面 1280×860 截图核对：推荐、最近、喜欢、歌单（含详情与选择模式）、本地、搜索（视频 / UP 主 / UP 主空间）、我的、播放页、深色模式、行操作菜单。
 - 云主机无法直连 B 站接口，页面数据用 Playwright 路由 mock 验证；真机 / Electron 走原有请求链路。
 - 播放页截图（390×844）：`21-real-cover.png`（封面）、`22-real-lyrics.png`（歌词）、`23-real-more.png`（更多弹层）、`24-real-comments.png`（评论）、`25-real-queue.png`（队列）；桌面 1280×860 见 `26-real-desktop.png`（居中 900px 面板）。
+
+## 2026-12 UIUX 审计修复（P0/P1/P2 全量）
+
+上一轮审计提出的问题按优先级修完，**不新增任何玩法**，只改表达层与交互路径。
+
+### 新增的共享原语
+
+| 原语 | 位置 | 用途 |
+| --- | --- | --- |
+| `PageHeader` + `usePageBack` | `src/components/bili/ui.tsx` | 二级页统一标题栏：左返回（有历史 `navigate(-1)`，直接开链接回 `backTo`）、中间标题/副标题、右侧操作 |
+| `confirmAction` + `ConfirmHost` | `src/components/bili/Confirm.tsx` | Promise 式确认弹层，替代 `window.confirm`；`danger: true` 出红色确认按钮，`ConfirmHost` 挂在 `MainLayout` |
+| 设计 token | `src/styles/bili.css` | `--bl-r-1..4`（4/8/12/16）、`--bl-sp-1..4`（4/8/12/16）、`--bl-fs-cap/meta/body`（11/12/14），圆角与间距只在这几档取值 |
+| 覆盖层样式 | `src/styles/audit-*.css` | 按主题拆成 shell / pages / mine / settings / search 五个覆盖层；**必须在 `main.tsx` 里排在 `bili.css` 之后**，否则同优先级规则会被基础样式盖掉 |
+
+### P0
+
+1. **顶栏头像 → `/mine`**（原来跳 `/settings`）。同时顶栏隐藏条件扩到所有自带页内标题栏的路由（`/search`、`/mine`、`/downloads`、`/settings*`、`/favorites`、`/playlists*`、`/subs`、`/favs*`），避免「顶栏 + 页头」两条横栏叠放；tab 根页 `/recommend`、`/recent` 仍保留顶栏。
+2. **二级页补页内返回**：设置、我喜欢、我的歌单、B站收藏夹（含收藏夹内容）、订阅管理统一换成 `PageHeader`；`/downloads` 用 `showBack={false}` 的同一组件。
+3. **底栏至少 3 项**：`normalizeMobileTabs` 不足 3 项时按默认顺序补齐，`toggleMobileTab` 在低于下限时拒绝取消并在设置页给出「至少保留 3 项」提示；「我的」的选中态覆盖它的全部子页。
+4. **我的页补搜索入口**（搜索 tab 可能被用户关掉），并去掉「我喜欢」「B站收藏夹」在两个列表里各出现一次的重复。
+5. **最近页标题不再被动作按钮挤断**：区块标题 `flex: 1 1 auto` + 单行省略，动作区 `flex: 0 0 auto`，`清空` 收成红色图标按钮。
+
+### P1
+
+1. **TrackRow 紧凑化**：默认 `compact = true`，小方封面 56px + 单行标题 + 12px 级副标题，一屏从 5 行提到 8~9 行；需要大图时传 `compact={false}`。
+2. **术语统一**：底部 tab 与页面标题用「本地」，用户主动下载叫「已下载」，边听边存叫「自动缓存」；本地喜欢列表叫「我喜欢」（菜单里也是「喜欢 / 取消喜欢」），B 站账号的才叫「收藏夹 / B站收藏夹」；统一用「订阅」不用「关注」。
+3. **设置改分组 + 子页**：`/settings` 变成 7 个入口行（图标 + 分组名 + 真实状态摘要），高级项收进子页 `/settings/play|fx|download|look|transfer|sync|about`；10 段 EQ 只在 `fx`，WebDAV 只在 `sync`。
+4. **搜索单曲聚合**：视频结果按归一化曲名归并（剥 `【】[]（）()` 包裹、按 `空格 / · ｜ |` 剥离首尾修饰词：官方/MV/钢琴版/Live/翻唱/完整版/1080P/4K/高清修复…），同曲多版本合并成一行显示「N 个版本」，点开底部 Sheet 逐个播；纯前端聚合，不新增接口请求，分页顺序不变。只剥词表内的独立片段，`晴天` 与 `晴天娃娃` 不会被并到一起。
+5. **底部留白按有无播放动态计算**：`MainLayout` 给 `.bl-app` 打 `data-playing`，有歌时 `padding-bottom` 加上迷你条高度。
+6. **所有 `window.confirm` 换成确认弹层**（队列清空、最近清空、删除下载、删除歌单、清空搜索历史），删除类走 `danger` 红色。
+
+### P2
+
+1. **次级文字对比度**：`--bl-text-3` 由 `#9499a0`（白底 2.9:1）提到 `#6f747c`（约 4.6:1），深色 `#9aa1a9`。
+2. **圆角/间距/字号 token 化**：按钮、封面、卡片、Sheet、页头统一走 `--bl-r-*` / `--bl-sp-*` / `--bl-fs-*`。
+3. **粉色只做内容强调**：当前播放、选中、喜欢、订阅态用粉；分组图标、序号、日期标题、装饰图标、搜索按钮一律中性色（原 `.bl-grp__ic`、`.bl-mine__q`、`.bl-me-entry__ic`、`.bl-row__rk--top`、推荐页标题图标都已改）。
+4. **删除类操作红色区分**：`.bl-act-row.is-danger`（菜单行）、`.bl-btn--danger`（确认按钮）、`.bl-iconbtn.is-danger`（列表头图标按钮）。
+5. **chips / 开关无障碍**：chips 与订阅按钮补 `aria-pressed`，开关本来就是 `role="switch"` + `aria-checked`，纯图标按钮补 `aria-label`；新增统一 `:focus-visible` 焦点环（蓝 `--bl-blue`）与 `prefers-reduced-motion` 降级。
+6. **长列表虚拟化**：`.bl-list .bl-row` 用 `content-visibility: auto` + `contain-intrinsic-size: auto 72px`，滚动到哪渲染到哪，不引入新依赖。
+
+### 验证
+
+- `npx tsc --noEmit -p tsconfig.json`、`npm run build`、`npx cap sync android`、`./gradlew assembleDebug` 全通过（`android/app/build/outputs/apk/debug/app-debug.apk`）。
+- Playwright（390×844，路由 mock）逐页截图核对：我的、设置首页与 `play/fx/look/download/sync/about` 子页、我喜欢、歌单列表与详情、本地、订阅管理、最近、搜索（含聚合与「N 个版本」Sheet）、推荐、深色模式。
+- 覆盖层样式必须在 `bili.css` 之后加载，这是 `audit-*.css` 唯一的加载约束。

@@ -4,6 +4,7 @@ import { usePlayer } from '@/contexts/PlayerContext'
 import { useAddToPlaylist } from '@/contexts/AddToPlaylistContext'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
 import { Cover, Empty, Equalizer } from '@/components/bili/ui'
+import { confirmAction } from '@/components/bili/Confirm'
 import { formatDuration } from '@/utils/format'
 import type { Track } from '@/types'
 
@@ -92,7 +93,12 @@ export default function QueueList() {
           type="button"
           className="bl-btn bl-btn--sm"
           onClick={() => {
-            if (window.confirm('清空播放队列？当前播放也会停止。')) player.clearQueue()
+            void confirmAction({
+              title: '清空播放队列？',
+              desc: '队列里的歌曲会被移除，当前播放也会停止。',
+              confirmLabel: '清空',
+              danger: true,
+            }).then(ok => { if (ok) player.clearQueue() })
           }}
         >
           <Trash2 size={13} />清空队列

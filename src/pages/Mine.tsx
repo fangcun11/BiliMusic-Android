@@ -9,8 +9,8 @@ import {
   ListMusic,
   LogIn,
   LogOut,
+  Search,
   Settings,
-  Star,
   Users,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
@@ -45,22 +45,27 @@ export default function Mine() {
     }
   }, [])
 
+  // 工具型快捷入口：最近播放 / 本地音乐；搜索由页首胶囊承载，全页只出现一次
   const quick = [
-    { label: '本地缓存', icon: Download, onClick: () => navigate('/downloads') },
     { label: '最近播放', icon: Clock, onClick: () => navigate('/recent') },
-    { label: '我的收藏', icon: Star, onClick: () => (isLoggedIn ? navigate('/favs') : setShowLogin(true)) },
-    { label: '我喜欢', icon: Heart, onClick: () => navigate('/favorites') },
+    { label: '本地音乐', icon: Download, onClick: () => navigate('/downloads') },
   ]
 
   return (
     <Page>
-      <div className="bl-mine__hero">
-        <div className="bl-mine__tools">
-          <button type="button" className="bl-mine__tool" aria-label="设置" onClick={() => navigate('/settings')}>
-            <Settings size={21} />
-          </button>
-        </div>
+      <div className="bl-mine__top">
+        <button
+          type="button"
+          className="bl-searchpill bl-mine__search"
+          onClick={() => navigate('/search')}
+          aria-label="搜索"
+        >
+          <Search size={15} />
+          <span>搜索歌曲、UP主</span>
+        </button>
+      </div>
 
+      <div className="bl-mine__hero">
         <div className="bl-mine__id">
           <div className="bl-mine__av">
             {isLoggedIn && avatar ? <img src={avatar} alt="" /> : <span>未</span>}
@@ -74,14 +79,12 @@ export default function Mine() {
               {isLoggedIn ? '已登录，可播放收藏夹内容' : '登录后可同步收藏夹与账号数据'}
             </div>
           </div>
-          <button
-            type="button"
-            className="bl-mine__logout"
-            onClick={isLoggedIn ? logout : () => setShowLogin(true)}
-          >
-            {isLoggedIn ? <LogOut size={13} /> : <LogIn size={13} />}
-            {isLoggedIn ? '退出' : '登录'}
-          </button>
+          {isLoggedIn && (
+            <button type="button" className="bl-mine__logout" onClick={logout}>
+              <LogOut size={13} />
+              退出
+            </button>
+          )}
         </div>
 
         <div className="bl-mine__stats">
@@ -90,15 +93,6 @@ export default function Mine() {
           <div><b>{counts.subs}</b><span>订阅 UP</span></div>
         </div>
       </div>
-
-      <button type="button" className="bl-mine__banner" onClick={() => navigate('/subs')}>
-        <span className="bl-mine__banner-ic"><Users size={20} /></span>
-        <span className="bl-mine__banner-t">
-          已订阅 {counts.subs} 位 UP 主
-          <small>首页就是他们的更新时间线</small>
-        </span>
-        <span className="bl-mine__banner-b">管理订阅</span>
-      </button>
 
       <div className="bl-mine__quick">
         {quick.map(item => (
@@ -131,13 +125,13 @@ export default function Mine() {
         </button>
         <button
           type="button"
-          className="bl-me-entry"
+          className={`bl-me-entry${isLoggedIn ? '' : ' is-locked'}`}
           onClick={() => (isLoggedIn ? navigate('/favs') : setShowLogin(true))}
         >
           <span className="bl-me-entry__ic"><FolderHeart size={17} /></span>
           <span className="bl-me-entry__t">
             B站收藏夹
-            <small>{isLoggedIn ? '播放账号里收藏的视频' : '登录后可播放'}</small>
+            <small>{isLoggedIn ? '播放账号收藏夹里的视频' : '登录后可播放'}</small>
           </span>
           <ChevronRight size={15} className="bl-me-entry__go" />
         </button>

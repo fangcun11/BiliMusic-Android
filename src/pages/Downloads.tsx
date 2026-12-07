@@ -4,7 +4,8 @@ import { usePlayer } from '@/contexts/PlayerContext'
 import { useDownloads } from '@/hooks/useDownloads'
 import { cancelDownload, refreshDownloads, startDownload } from '@/services/downloads'
 import ListActions from '@/components/bili/ListActions'
-import { Empty, Page, Spinner } from '@/components/bili/ui'
+import { confirmAction } from '@/components/bili/Confirm'
+import { Empty, Page, PageHeader, Spinner } from '@/components/bili/ui'
 import { formatBytes, formatDuration } from '@/utils/format'
 import type { DownloadRecord } from '@/types/downloads'
 
@@ -51,15 +52,22 @@ export default function Downloads() {
 
   return (
     <Page>
-      <div className="bl-dl-hd">
-        <div>
-          <h1>本地</h1>
-          <p>{complete.length} 首已下载 · 保存到 Music/BiliMusic/</p>
-        </div>
-        <button type="button" className="bl-dl-hd__btn" aria-label="刷新下载列表" onClick={refresh} disabled={refreshing}>
-          {refreshing ? <Spinner size={17} /> : <RefreshCw size={17} />}
-        </button>
-      </div>
+      <PageHeader
+        showBack={false}
+        title="本地"
+        subtitle="已下载歌曲与自动缓存"
+        actions={(
+          <button
+            type="button"
+            className="bl-more"
+            aria-label="刷新"
+            onClick={() => void refresh()}
+            disabled={refreshing}
+          >
+            {refreshing ? <Spinner size={17} /> : <RefreshCw size={17} />}
+          </button>
+        )}
+      />
 
       <div className="bl-dl-tabs" role="tablist" aria-label="本地音乐分类">
         {([['all', '全部'], ['completed', '已下载'], ['tasks', '下载任务']] as [TabId, string][]).map(([id, label]) => (
@@ -123,6 +131,17 @@ function DownloadRow({
   const active = ['preparing', 'queued', 'downloading', 'paused'].includes(record.state)
   const completed = record.state === 'completed'
 
+  const handleDelete = async () => {
+    const ok = await confirmAction({
+      title: `删除“${record.track.title}”的下载文件？`,
+      desc: '歌单和喜欢列表会保留。',
+      confirmLabel: '删除',
+      danger: true,
+    })
+    if (!ok) return
+    void cancelDownload(record.id, true).catch(report)
+  }
+
   return (
     <article className="bl-dl-row">
       <div className="bl-cv bl-cv--sq bl-cv--plain">
@@ -169,12 +188,10 @@ function DownloadRow({
         ) : (
           <button
             type="button"
+            className="is-danger"
             aria-label="删除下载"
             title="删除下载"
-            onClick={() => {
-              if (!window.confirm(`删除“${record.track.title}”的下载文件？歌单和收藏会保留。`)) return
-              void cancelDownload(record.id, true).catch(report)
-            }}
+            onClick={() => { void handleDelete() }}
           >
             <Trash2 size={18} />
           </button>

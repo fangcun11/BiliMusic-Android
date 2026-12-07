@@ -4,7 +4,7 @@ import { usePlayer } from '@/contexts/PlayerContext'
 import { FAVORITES_CHANGED_EVENT, loadFavoriteTracks, removeFavoriteTrack } from '@/utils/storage'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
 import ListActions from '@/components/bili/ListActions'
-import { Empty, Page, Section, TrackRow } from '@/components/bili/ui'
+import { Empty, Page, PageHeader, TrackRow } from '@/components/bili/ui'
 import type { Track } from '@/types'
 
 export default function Favorites() {
@@ -22,25 +22,22 @@ export default function Favorites() {
     setTracks(removeFavoriteTrack(trackId)) // 记墓碑，确保同步不复活
   }, [])
 
-  if (!tracks.length) {
-    return (
-      <Page>
+  return (
+    <Page>
+      <PageHeader
+        title="我喜欢"
+        subtitle={`${tracks.length} 首`}
+        backTo="/mine"
+        actions={<ListActions tracks={tracks} />}
+      />
+
+      {!tracks.length ? (
         <Empty
           icon={<Heart size={22} />}
           title="还没有喜欢的音乐"
-          desc="在播放页或歌曲菜单点喜欢，收藏会出现在这里。"
+          desc="在播放页或歌曲菜单点喜欢，喜欢的歌曲会出现在这里。"
         />
-      </Page>
-    )
-  }
-
-  return (
-    <Page>
-      <Section
-        title={<><Heart size={16} color="var(--bl-pink)" />我喜欢</>}
-        count={`${tracks.length} 首`}
-        actions={<ListActions tracks={tracks} />}
-      >
+      ) : (
         <div className="bl-list">
           {tracks.map((track, index) => (
             <TrackRow
@@ -54,7 +51,7 @@ export default function Favorites() {
             />
           ))}
         </div>
-      </Section>
+      )}
     </Page>
   )
 }

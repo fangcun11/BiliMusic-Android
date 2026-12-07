@@ -23,7 +23,8 @@ import { useAddToPlaylist } from '@/contexts/AddToPlaylistContext'
 import PlaylistDialog from '@/components/PlaylistDialog'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
 import ListActions from '@/components/bili/ListActions'
-import { Btn, Cover, Empty, Page, Section, Sheet, TrackRow } from '@/components/bili/ui'
+import { confirmAction } from '@/components/bili/Confirm'
+import { Btn, Cover, Empty, Page, PageHeader, Sheet, TrackRow } from '@/components/bili/ui'
 import { canDownload, startDownload } from '@/services/downloads'
 import {
   addFavoriteTracks,
@@ -71,43 +72,44 @@ function PlaylistOverview() {
 
   return (
     <Page>
-      <Section
-        title={<><ListMusic size={16} color="var(--bl-pink)" />我的歌单</>}
-        count={playlists.length ? `${playlists.length} 个` : undefined}
+      <PageHeader
+        title="我的歌单"
+        subtitle={playlists.length ? `${playlists.length} 个` : undefined}
+        backTo="/mine"
         actions={createButton}
-      >
-        {playlists.length === 0 ? (
-          <Empty
-            icon={<ListMusic size={22} />}
-            title="还没有歌单"
-            desc="新建歌单后，可以把它当作一份长期维护的歌单。"
-            action={createButton}
-          />
-        ) : (
-          <div className="bl-grid">
-            {playlists.map(playlist => {
-              const cover = playlist.coverUrl || playlist.tracks[0]?.coverUrl
-              return (
-                <button
-                  key={playlist.id}
-                  type="button"
-                  className="bl-card bl-card--pl"
-                  onClick={() => navigate(`/playlists/${playlist.id}`)}
-                >
-                  <Cover src={cover} plain />
-                  <div className="bl-card__bd">
-                    <div className="bl-card__tt">{playlist.name}</div>
-                    <div className="bl-card__mt">
-                      {playlist.tracks.length} 首歌曲
-                      {playlist.description ? ` · ${playlist.description}` : ''}
-                    </div>
+      />
+
+      {playlists.length === 0 ? (
+        <Empty
+          icon={<ListMusic size={22} />}
+          title="还没有歌单"
+          desc="新建歌单后，可以把它当作一份长期维护的歌单。"
+          action={createButton}
+        />
+      ) : (
+        <div className="bl-grid">
+          {playlists.map(playlist => {
+            const cover = playlist.coverUrl || playlist.tracks[0]?.coverUrl
+            return (
+              <button
+                key={playlist.id}
+                type="button"
+                className="bl-card bl-card--pl"
+                onClick={() => navigate(`/playlists/${playlist.id}`)}
+              >
+                <Cover src={cover} plain />
+                <div className="bl-card__bd">
+                  <div className="bl-card__tt">{playlist.name}</div>
+                  <div className="bl-card__mt">
+                    {playlist.tracks.length} 首歌曲
+                    {playlist.description ? ` · ${playlist.description}` : ''}
                   </div>
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </Section>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       <AnimatePresence>
         {creating && (
@@ -122,6 +124,7 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
   const [playlist, setPlaylist] = useState<Playlist | null>(() => getPlaylist(playlistId))
   const [editing, setEditing] = useState(false)
   const [metaEditing, setMetaEditing] = useState(false)
+  const [metaMenuOpen, setMetaMenuOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [downloadProgress, setDownloadProgress] = useState<{ processed: number; total: number } | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -154,6 +157,7 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
   if (!playlist) {
     return (
       <Page>
+        <PageHeader title="歌单" backTo="/playlists" />
         <Empty icon={<ListMusic size={22} />} title="歌单不存在" desc="这个歌单可能已经被删除。" />
       </Page>
     )
@@ -167,8 +171,14 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
   // 返回键先退出多选状态，而不是退回上一个页面
   useBackHandler(finishEditing, editing)
 
-  const handleDelete = () => {
-    if (!window.confirm(`删除歌单「${playlist.name}」？歌单里的歌曲不会被删除。`)) return
+  const handleDelete = async () => {
+    const ok = await confirmAction({
+      title: `删除歌单「${playlist.name}」？`,
+      desc: '歌单里的歌曲不会被删除。',
+      confirmLabel: '删除',
+      danger: true,
+    })
+    if (!ok) return
     deletePlaylist(playlist.id)
     navigate('/playlists')
   }
@@ -241,20 +251,25 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
 
   return (
     <Page>
+      <PageHeader
+        title={playlist.name}
+        subtitle={`${tracks.length} 首`}
+        backTo="/playlists"
+        actions={(
+          <button
+            type="button"
+            className="bl-more"
+            aria-label="更多操作"
+            onClick={() => setMetaMenuOpen(true)}
+          >
+            <Ellipsis size={18} />
+          </button>
+        )}
+      />
+
       <div className="bl-pl-hd">
         <Cover src={playlist.coverUrl || tracks[0]?.coverUrl} shape="md" plain />
         <div className="bl-pl-hd__main">
-          <div className="bl-pl-hd__top">
-            <div className="bl-pl-hd__nm">{playlist.name}</div>
-            <div className="bl-pl-hd__tools">
-              <button type="button" className="bl-more" title="编辑歌单信息" aria-label="编辑歌单信息" onClick={() => setMetaEditing(true)}>
-                <Pencil size={16} />
-              </button>
-              <button type="button" className="bl-more" title="删除歌单" aria-label="删除歌单" onClick={handleDelete}>
-                <Trash2 size={16} />
-              </button>
-            </div>
-          </div>
           <div className="bl-pl-hd__mt">
             {playlist.description ? `${playlist.description} · ` : ''}
             {tracks.length} 首歌曲{updatedText ? ` · 更新于 ${updatedText}` : ''}
@@ -335,6 +350,25 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
           </div>
         </>
       )}
+
+      <Sheet open={metaMenuOpen} title="歌单操作" onClose={() => setMetaMenuOpen(false)}>
+        <button
+          type="button"
+          className="bl-act-row"
+          onClick={() => { setMetaMenuOpen(false); setMetaEditing(true) }}
+        >
+          <span className="bl-act-row__ic"><Pencil size={20} /></span>
+          <span className="bl-act-row__body">编辑歌单信息</span>
+        </button>
+        <button
+          type="button"
+          className="bl-act-row is-danger"
+          onClick={() => { setMetaMenuOpen(false); void handleDelete() }}
+        >
+          <span className="bl-act-row__ic"><Trash2 size={20} /></span>
+          <span className="bl-act-row__body">删除歌单</span>
+        </button>
+      </Sheet>
 
       <Sheet open={moreOpen} title={`已选择 ${selectedTracks.length} 首`} onClose={() => setMoreOpen(false)}>
         <button

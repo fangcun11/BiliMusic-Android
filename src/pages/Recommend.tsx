@@ -185,7 +185,7 @@ export default function Recommend() {
       </div>
 
       <Section
-        title={<><Music size={16} color="var(--bl-pink)" />订阅时间线</>}
+        title={<><Music size={16} color="var(--bl-text-2)" />订阅时间线</>}
         count={`${visible.length} 条`}
         actions={<ListActions tracks={tracks} />}
       >

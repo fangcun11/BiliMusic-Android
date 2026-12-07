@@ -1,0 +1,65 @@
+/* ============================================================
+ * 外壳与导航审计修复（TopBar / TabBar / Recent / TrackMenu）
+ * 仅使用 bili.css 已定义的设计 token，不新增圆角/间距/字号档位。
+ * ============================================================ */
+
+/* ---------- 区块头：标题单行省略，动作区不被压缩 ---------- */
+.bl-sec {
+  min-width: 0;
+}
+
+.bl-sec__t {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.bl-sec__t > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bl-sec__cnt {
+  flex: 0 0 auto;
+}
+
+.bl-sec__acts {
+  flex: 0 0 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.bl-sec__acts .bl-btn {
+  flex: 0 0 auto;
+}
+
+/* ---------- 底部导航：图标尺寸统一，标签单行省略 ---------- */
+/* 不再按项数切换字号/图标尺寸；标签超长时省略号截断。 */
+.bl-tab {
+  min-width: 0;
+}
+
+.bl-tab__label {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 图标型危险操作（清空/删除）：红色只表达破坏性，不作为装饰 */
+.bl-iconbtn {
+  width: 30px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--bl-r-2);
+  background: transparent;
+  color: var(--bl-text-2);
+  cursor: pointer;
+}
+.bl-iconbtn.is-danger { color: var(--bl-red); }
+.bl-iconbtn:active { background: var(--bl-hover); }

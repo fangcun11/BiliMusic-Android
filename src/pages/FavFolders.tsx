@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, FolderHeart, Loader2, Lock, LogIn, Music, RotateCw } from 'lucide-react'
+import { ChevronRight, FolderHeart, Loader2, Lock, LogIn, Music, RotateCw } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { getUserInfo } from '@/services/api'
 import { invalidateBiliCookie } from '@/utils/biliRequest'
 import { getFavoriteFolders, getFavVideos, type FavMedia, type FavoriteFolder } from '@/services/bilibiliApi'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
 import ListActions from '@/components/bili/ListActions'
-import { Btn, Empty, Page, Section, TrackRow } from '@/components/bili/ui'
+import { Btn, Empty, Page, PageHeader, TrackRow } from '@/components/bili/ui'
 import type { Track } from '@/types'
 
 /** 收藏夹接口返回的稿件转成播放器用的 Track（不额外拉详情） */
@@ -83,17 +83,17 @@ function FavFolderList() {
     void load()
   }, [load])
 
-  if (loading) {
-    return (
-      <Page>
-        <div className="bl-fav-loading"><Loader2 size={18} className="bl-spin" />正在读取收藏夹…</div>
-      </Page>
-    )
-  }
+  return (
+    <Page>
+      <PageHeader
+        title="B站收藏夹"
+        subtitle={`${folders.length} 个收藏夹`}
+        backTo="/mine"
+      />
 
-  if (error) {
-    return (
-      <Page>
+      {loading ? (
+        <div className="bl-fav-loading"><Loader2 size={18} className="bl-spin" />正在读取收藏夹…</div>
+      ) : error ? (
         <Empty
           icon={<FolderHeart size={22} />}
           title="看不到收藏夹"
@@ -104,21 +104,9 @@ function FavFolderList() {
             </Btn>
           }
         />
-      </Page>
-    )
-  }
-
-  if (!folders.length) {
-    return (
-      <Page>
+      ) : !folders.length ? (
         <Empty icon={<FolderHeart size={22} />} title="还没有收藏夹" desc="在 B站里收藏视频后，这里会出现对应的收藏夹。" />
-      </Page>
-    )
-  }
-
-  return (
-    <Page>
-      <Section title={<><FolderHeart size={16} color="var(--bl-pink)" />我的收藏夹</>} count={`${folders.length} 个`}>
+      ) : (
         <div className="bl-folder-list">
           {folders.map(folder => {
             const priv = Boolean(folder.attr && folder.attr & 1)
@@ -144,7 +132,7 @@ function FavFolderList() {
             )
           })}
         </div>
-      </Section>
+      )}
     </Page>
   )
 }
@@ -211,18 +199,14 @@ function FavVideos({ mediaId }: { mediaId: string }) {
 
   return (
     <Page>
-      <div className="bl-fav-bar">
-        <button type="button" className="bl-fav-back" onClick={() => navigate('/favs')}>
-          <ChevronLeft size={18} />收藏夹
-        </button>
-      </div>
-
-      <Section
-        title={<><FolderHeart size={16} color="var(--bl-pink)" />{title}</>}
-        count={subtitle}
+      <PageHeader
+        title={title}
+        subtitle={subtitle}
+        backTo="/favs"
         actions={items.length ? <ListActions tracks={items} /> : undefined}
-      >
-        {loading ? (
+      />
+
+      {loading ? (
         <div className="bl-fav-loading"><Loader2 size={18} className="bl-spin" />正在读取…</div>
       ) : error ? (
         <Empty
@@ -256,8 +240,7 @@ function FavVideos({ mediaId }: { mediaId: string }) {
             </div>
           )}
         </>
-        )}
-      </Section>
+      )}
     </Page>
   )
 }

@@ -1,0 +1,91 @@
+/* ============================================================
+ * 设置分组重构：首页入口列表 + 子页分组卡片
+ * 只复用 bili.css 已有设计 token；粉色仅用于「当前播放/选中/喜欢」
+ * 这类内容状态，入口图标、箭头、标题保持中性色。
+ * ============================================================ */
+
+.bl-set-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bl-sp-2);
+  padding: 0 var(--bl-sp-3);
+}
+
+.bl-set-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-sp-3);
+  width: 100%;
+  padding: var(--bl-sp-3);
+  background: var(--bl-card);
+  border: 0;
+  border-radius: var(--bl-r-3);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bl-set-entry:hover { background: var(--bl-hover); }
+
+.bl-set-entry__ic {
+  display: flex;
+  flex: 0 0 auto;
+  color: var(--bl-text-2);
+}
+
+.bl-set-entry__main { flex: 1; min-width: 0; }
+
+.bl-set-entry__lb {
+  display: block;
+  font-size: var(--bl-fs-body);
+  font-weight: 600;
+}
+
+.bl-set-entry__sub {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--bl-fs-meta);
+  color: var(--bl-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bl-set-entry__chev {
+  flex: 0 0 auto;
+  color: var(--bl-text-3);
+}
+
+/* 子页分组卡片：标题 + cell 行容器，不再套 Accordion */
+.bl-set-card {
+  background: var(--bl-card);
+  margin-top: var(--bl-sp-2);
+  border-radius: var(--bl-r-3);
+  overflow: hidden;
+}
+
+.bl-set-card__t {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-sp-2);
+  margin: 0;
+  padding: var(--bl-sp-3) var(--bl-sp-3) var(--bl-sp-1);
+  font-size: var(--bl-fs-cap);
+  font-weight: 600;
+  color: var(--bl-text-3);
+}
+
+.bl-set-card__b { padding: 0 var(--bl-sp-3) var(--bl-sp-2); }
+/* 卡片内第一行不要分隔线（卡片标题已经起分隔作用） */
+.bl-set-card__b > .bl-cell:first-child,
+.bl-set-card__b > .bl-fld:first-child { border-top: 0; }
+/* 两行说明的开关行：说明不与右侧控件挤在一行 */
+.bl-set-card__b .bl-cell { gap: var(--bl-sp-3); padding: var(--bl-sp-1) 0; }
+.bl-set-card__b .bl-cell__lb small { line-height: 1.5; }
+/* 行内控件放不下时换行到下一行右对齐，避免顶到卡片边缘 */
+.bl-set-card__b .bl-cell { flex-wrap: wrap; row-gap: var(--bl-sp-1); }
+.bl-set-card__b .bl-seg { margin-left: auto; }
+.bl-set-card__b .bl-seg button { padding: 5px var(--bl-sp-2); }
+
+/* 底栏项取消到下限时的拒绝提示 */
+.bl-set-tabhint { color: var(--bl-red); }

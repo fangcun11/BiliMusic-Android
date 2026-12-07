@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -15,6 +15,7 @@ import {
 import { usePlayer } from '@/contexts/PlayerContext'
 import { useAddToPlaylist } from '@/contexts/AddToPlaylistContext'
 import { addSearchHistory, loadSearchHistory } from '@/utils/storage'
+import { writeStoredItem } from '@/utils/persistentStorage'
 import {
   getUserVideos,
   searchUsers,
@@ -25,13 +26,79 @@ import {
 } from '@/services/api'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
 import ListActions from '@/components/bili/ListActions'
-import { Btn, Empty, Spinner, SubTabs, TrackRow } from '@/components/bili/ui'
+import { Btn, Empty, Sheet, Spinner, SubTabs, TrackRow } from '@/components/bili/ui'
+import { confirmAction } from '@/components/bili/Confirm'
 import { formatCount } from '@/utils/format'
 import type { Track } from '@/types'
 
 type SearchType = 'video' | 'user'
 type SelectedUser = { mid: number; name: string; avatar: string }
 type SearchRouteState = { openArtist?: string }
+
+/** 单曲聚合组：同名投稿归并到一组，组内保持首次出现顺序 */
+type SongGroup = { key: string; items: SearchItem[] }
+
+const SEARCH_HISTORY_KEY = 'bilimusic_search_history'
+
+function persistSearchHistory(next: string[]): void {
+  try {
+    writeStoredItem(SEARCH_HISTORY_KEY, JSON.stringify(next.slice(0, 10)))
+  } catch {
+    // 存储不可用时保留内存态，不阻断搜索
+  }
+}
+
+/**
+ * 首尾可剥离的修饰词（独立片段精确匹配，大小写不敏感）。
+ * 只作为空格 / / · ｜ | 分隔出的整段出现时才剔除，不做前缀或子串匹配。
+ */
+const SONG_MODIFIER_TOKENS = new Set([
+  '官方', '官方版', '官方mv', 'mv',
+  '钢琴版', '翻唱', '纯享', '完整版', '原版',
+  'live', '现场版', '现场',
+  '中字', '字幕',
+  '1080p', '4k', 'hd', '高清', '超清', '修复版', '高清修复', '修复', '重制版',
+  '无损', '高音质', '伴奏', '片段',
+])
+
+/**
+ * 歌名归一化：先剥掉【】[]（）() 包裹的修饰，再逐个剥掉位于首尾、
+ * 由空格或 / · ｜ | 分隔的修饰词（剥到没有可剥为止），忽略大小写，
+ * 最后去除多余空格与标点，用于纯前端同名归并。
+ */
+function normalizeSongName(title: string): string {
+  if (!title) return ''
+  const stripped = title
+    .replace(/【[^】]*】/g, ' ')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/（[^）]*）/g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
+    .toLowerCase()
+  const segments = stripped
+    .split(/[\s/·｜|]+/)
+    .map(segment => segment.trim())
+    .filter(Boolean)
+  // 只剥首尾整段命中词表的修饰词，内部片段保留
+  while (segments.length > 0 && SONG_MODIFIER_TOKENS.has(segments[0])) segments.shift()
+  while (segments.length > 0 && SONG_MODIFIER_TOKENS.has(segments[segments.length - 1])) segments.pop()
+  return segments
+    .join(' ')
+    .replace(/[\s　~!！?？·.,，。、:：;；\-—_/|\\'"“”‘’…]+/g, '')
+}
+
+function groupSearchResults(items: SearchItem[]): SongGroup[] {
+  const map = new Map<string, SongGroup>()
+  for (const item of items) {
+    const key = normalizeSongName(item.title) || item.title.trim().toLowerCase()
+    const group = map.get(key)
+    if (group) {
+      if (!group.items.some(entry => entry.bvid === item.bvid)) group.items.push(item)
+    } else {
+      map.set(key, { key, items: [item] })
+    }
+  }
+  return [...map.values()]
+}
 
 function getScrollParent(element: HTMLElement | null): HTMLElement | null {
   let node = element?.parentElement ?? null
@@ -79,6 +146,7 @@ function searchItemToTrack(item: SearchItem): Track {
 export default function SearchPage() {
   const location = useLocation()
   const navigate = useNavigate()
+  const player = usePlayer()
   const { openMenu } = useTrackMenu()
   const [query, setQuery] = useState('')
   const [searchType, setSearchType] = useState<SearchType>('video')
@@ -94,6 +162,7 @@ export default function SearchPage() {
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
   const [reachedEnd, setReachedEnd] = useState(false)
   const [totalResults, setTotalResults] = useState(0)
+  const [versionsGroup, setVersionsGroup] = useState<SongGroup | null>(null)
   const pageRef = useRef(1)
   const totalPagesRef = useRef(0)
   const currentQueryRef = useRef('')
@@ -117,6 +186,7 @@ export default function SearchPage() {
     setLoadMoreError(null)
     setReachedEnd(false)
     setTotalResults(0)
+    setVersionsGroup(null)
     pageRef.current = 1
     totalPagesRef.current = 0
     currentQueryRef.current = ''
@@ -134,6 +204,7 @@ export default function SearchPage() {
     setLoadMoreError(null)
     setReachedEnd(false)
     setSelectedUser(null)
+    setVersionsGroup(null)
     setResults([])
     setUserResults([])
     pageRef.current = 1
@@ -174,6 +245,7 @@ export default function SearchPage() {
     if (type === searchType) return
     setSearchType(type)
     setSelectedUser(null)
+    setVersionsGroup(null)
     setResults([])
     setUserResults([])
     setError(null)
@@ -202,6 +274,7 @@ export default function SearchPage() {
     setLoadMoreError(null)
     setReachedEnd(false)
     setSelectedUser(null)
+    setVersionsGroup(null)
     setResults([])
     setUserResults([])
     setTotalResults(0)
@@ -338,6 +411,29 @@ export default function SearchPage() {
     }
   }, [hasSearched, selectedUser, loading, loadingMore, loadMore, loadMoreError, reachedEnd, resultType, results.length, totalResults, userResults.length])
 
+  // 纯前端聚合：仅对视频结果按归一化歌名归并；追加分页结果时并入已有组，保持首现顺序
+  const songGroups = useMemo(() => groupSearchResults(results), [results])
+
+  const removeHistoryItem = useCallback((keyword: string) => {
+    setSearchHistory(prev => {
+      const next = prev.filter(item => item !== keyword)
+      persistSearchHistory(next)
+      return next
+    })
+  }, [])
+
+  const clearHistory = useCallback(async () => {
+    const ok = await confirmAction({
+      title: '清空搜索历史？',
+      desc: '最近搜索的关键词将全部删除。',
+      danger: true,
+      confirmLabel: '清空',
+    })
+    if (!ok) return
+    persistSearchHistory([])
+    setSearchHistory([])
+  }, [])
+
   const hasAnyResults = resultType === 'video' ? results.length > 0 : userResults.length > 0
   const loadedCount = resultType === 'video' ? results.length : userResults.length
   const hasMoreResults = hasAnyResults && !reachedEnd && (pageRef.current < totalPagesRef.current || (totalResults > 0 && loadedCount < totalResults))
@@ -400,7 +496,13 @@ export default function SearchPage() {
           <motion.section key={`${resultType}-${currentQueryRef.current}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="bl-res-head">
               <span>“{currentQueryRef.current}”</span>
-              <span>{hasAnyResults ? `共 ${totalResults.toLocaleString()} 项` : '无结果'}</span>
+              <span>
+                {hasAnyResults
+                  ? resultType === 'video'
+                    ? `找到 ${totalResults.toLocaleString()} 条视频`
+                    : `${totalResults.toLocaleString()} 位 UP 主`
+                  : '无结果'}
+              </span>
             </div>
 
             {resultType === 'user' ? (
@@ -430,10 +532,16 @@ export default function SearchPage() {
                   <ListActions tracks={results.map(searchItemToTrack)} />
                 </div>
                 <div className="bl-list">
-                  {results.map(result => {
-                    const track = searchItemToTrack(result)
+                  {songGroups.map(group => {
+                    const first = group.items[0]
+                    const track = searchItemToTrack(first)
                     return (
-                      <VideoRow key={result.bvid || result.aid} track={track} onMore={() => openMenu(track)} />
+                      <GroupRow
+                        key={first.bvid || first.aid || group.key}
+                        group={group}
+                        onMore={() => openMenu(track)}
+                        onShowVersions={() => setVersionsGroup(group)}
+                      />
                     )
                   })}
                 </div>
@@ -462,7 +570,9 @@ export default function SearchPage() {
                 <button type="button" className="bl-loadmore" onClick={() => void loadMore()}>继续加载更多</button>
               </div>
             ) : hasAnyResults ? (
-              <p className="bl-note">已加载全部 {totalResults.toLocaleString()} 条结果</p>
+              <p className="bl-note">
+                已加载全部 {totalResults.toLocaleString()} {resultType === 'video' ? '条视频' : '位 UP 主'}
+              </p>
             ) : null}
           </motion.section>
         ) : (
@@ -471,11 +581,91 @@ export default function SearchPage() {
               searchType={searchType}
               history={searchHistory}
               onSearch={(keyword) => { setQuery(keyword); void executeSearch(keyword, searchType) }}
+              onRemove={removeHistoryItem}
+              onClear={() => void clearHistory()}
             />
           </motion.div>
         )}
       </AnimatePresence>
+
+      <Sheet
+        open={versionsGroup !== null}
+        title={versionsGroup ? searchItemToTrack(versionsGroup.items[0]).title : ''}
+        subtitle={versionsGroup ? `共 ${versionsGroup.items.length} 个版本` : ''}
+        onClose={() => setVersionsGroup(null)}
+      >
+        <div className="bl-list">
+          {versionsGroup?.items.map((item, index) => {
+            const track = searchItemToTrack(item)
+            return (
+              <VersionRow
+                key={item.bvid || item.aid || index}
+                item={item}
+                onPlay={() => { player.playNow(track); setVersionsGroup(null) }}
+                onMore={() => openMenu(track)}
+              />
+            )
+          })}
+        </div>
+      </Sheet>
     </div>
+  )
+}
+
+function GroupRow({ group, onMore, onShowVersions }: {
+  group: SongGroup
+  onMore: () => void
+  onShowVersions: () => void
+}) {
+  const player = usePlayer()
+  const first = group.items[0]
+  const track = searchItemToTrack(first)
+  const multi = group.items.length > 1
+  return (
+    <TrackRow
+      track={track}
+      current={player.currentTrack?.id === track.id}
+      playing={player.isPlaying}
+      subtitle={
+        multi ? (
+          <span className="bl-srch-verline">
+            <span>{first.author}</span>
+            <button
+              type="button"
+              className="bl-srch-ver"
+              aria-label={`查看 ${group.items.length} 个版本`}
+              onClick={(event) => { event.stopPropagation(); onShowVersions() }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+              }}
+            >
+              {group.items.length} 个版本
+            </button>
+          </span>
+        ) : first.author
+      }
+      onPlay={() => player.playNow(track)}
+      onMore={onMore}
+    />
+  )
+}
+
+function VersionRow({ item, onPlay, onMore }: {
+  item: SearchItem
+  onPlay: () => void
+  onMore: () => void
+}) {
+  const player = usePlayer()
+  const track = searchItemToTrack(item)
+  return (
+    <TrackRow
+      track={track}
+      current={player.currentTrack?.id === track.id}
+      playing={player.isPlaying}
+      subtitle={item.author}
+      onPlay={onPlay}
+      onMore={onMore}
+    />
   )
 }
 
@@ -512,10 +702,14 @@ function EmptySearchMode({
   searchType,
   history,
   onSearch,
+  onRemove,
+  onClear,
 }: {
   searchType: SearchType
   history: string[]
   onSearch: (keyword: string) => void
+  onRemove: (keyword: string) => void
+  onClear: () => void
 }) {
   const suggestions = searchType === 'video'
     ? ['周杰伦', '新歌', 'Lo-fi', 'Live']
@@ -541,13 +735,33 @@ function EmptySearchMode({
         <div style={{ marginTop: 8 }}>
           <div className="bl-sec">
             <h2 className="bl-sec__t"><span>最近搜索</span></h2>
-            <span className="bl-sec__cnt">最多 10 条</span>
+            <div className="bl-sec__acts">
+              <span className="bl-sec__cnt">最多 10 条</span>
+              <button type="button" className="bl-srch-clear" aria-label="清空搜索历史" onClick={onClear}>
+                清空
+              </button>
+            </div>
           </div>
           <div className="bl-chips">
             {history.map(keyword => (
-              <button key={keyword} type="button" className="bl-chip" onClick={() => onSearch(keyword)}>
-                {keyword}
-              </button>
+              <span key={keyword} className="bl-chip">
+                <button
+                  type="button"
+                  className="bl-chip__main"
+                  aria-label={`搜索历史：${keyword}`}
+                  onClick={() => onSearch(keyword)}
+                >
+                  {keyword}
+                </button>
+                <button
+                  type="button"
+                  className="bl-chip__x"
+                  aria-label={`删除历史记录：${keyword}`}
+                  onClick={() => onRemove(keyword)}
+                >
+                  <X size={11} />
+                </button>
+              </span>
             ))}
           </div>
         </div>

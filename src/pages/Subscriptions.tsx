@@ -1,13 +1,11 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Check, Plus } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import { DEFAULT_SUBSCRIBED_MIDS, FEATURED_UPS, UP_CATEGORIES, type UpCategory } from '@/data/musicUps'
 import { loadSubscriptions, subscribeAll, toggleSubscription, type Subscription } from '@/services/subscriptions'
-import { Page } from '@/components/bili/ui'
+import { Page, PageHeader } from '@/components/bili/ui'
 import { formatCount } from '@/utils/format'
 
 export default function Subscriptions() {
-  const navigate = useNavigate()
   const [subs, setSubs] = useState<Subscription[]>(() => loadSubscriptions())
   const [cat, setCat] = useState<UpCategory | '全部'>('全部')
 
@@ -21,21 +19,18 @@ export default function Subscriptions() {
 
   return (
     <Page>
-      <div className="bl-subpage__hd">
-        <button type="button" className="bl-subpage__back" onClick={() => navigate(-1)} aria-label="返回">
-          <ArrowLeft size={18} />
-        </button>
-        <div>
-          <b>订阅管理</b>
-          <span>已订阅 {subs.length} 位，预制名单人工筛过，可直接勾选。</span>
-        </div>
-      </div>
+      <PageHeader
+        title="订阅管理"
+        subtitle={`已订阅 ${subs.length} 位 UP 主`}
+        backTo="/mine"
+      />
 
       <div className="bl-fchips">
         {(['全部', ...UP_CATEGORIES] as const).map((item) => (
           <button
             key={item}
             type="button"
+            aria-pressed={cat === item}
             className={`bl-fchip${cat === item ? ' is-on' : ''}`}
             onClick={() => setCat(item as UpCategory | '全部')}
           >
@@ -60,6 +55,8 @@ export default function Subscriptions() {
               <p>{up.note}</p>
               <button
                 type="button"
+                aria-pressed={on}
+                aria-label={on ? `取消订阅 ${up.name}` : `订阅 ${up.name}`}
                 className={`bl-upcard__sub${on ? ' is-on' : ''}`}
                 onClick={() => toggle(up.mid)}
               >
@@ -91,4 +88,3 @@ export default function Subscriptions() {
     </Page>
   )
 }
-

@@ -3,6 +3,7 @@ import { Clock, Trash2 } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { loadRecentTracks, saveRecentTracks } from '@/utils/storage'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
+import { confirmAction } from '@/components/bili/Confirm'
 import ListActions from '@/components/bili/ListActions'
 import { Empty, Page, Section, TrackRow } from '@/components/bili/ui'
 import type { Track } from '@/types'
@@ -14,9 +15,16 @@ export default function Recent() {
 
   const handleClear = useCallback(() => {
     if (!tracks.length) return
-    if (!window.confirm('清空全部最近播放记录？')) return
-    saveRecentTracks([])
-    setTracks([])
+    void confirmAction({
+      title: '清空最近播放？',
+      desc: '将删除全部最近播放记录，已下载的歌曲不受影响。',
+      confirmLabel: '清空',
+      danger: true,
+    }).then(ok => {
+      if (!ok) return
+      saveRecentTracks([])
+      setTracks([])
+    })
   }, [tracks.length])
 
   if (!tracks.length) {
@@ -30,12 +38,18 @@ export default function Recent() {
   return (
     <Page>
       <Section
-        title={<><Clock size={16} color="var(--bl-pink)" />最近播放</>}
+        title={<><Clock size={16} color="var(--bl-text-2)" />最近播放</>}
         count={`${tracks.length} 首`}
         actions={(
           <ListActions tracks={tracks}>
-            <button type="button" className="bl-btn bl-btn--sm" onClick={handleClear}>
-              <Trash2 size={13} />清空
+            <button
+              type="button"
+              className="bl-iconbtn is-danger"
+              onClick={handleClear}
+              aria-label="清空最近播放"
+              title="清空最近播放"
+            >
+              <Trash2 size={16} />
             </button>
           </ListActions>
         )}

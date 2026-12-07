@@ -1,0 +1,71 @@
+/* ============================================================
+ * 二级页审计修复覆盖层（我喜欢 / 我的歌单 / 本地 / B站收藏夹 / 订阅管理）
+ * 仅使用 bili.css 已定义的设计 token，不新增圆角 / 间距 / 字号档位。
+ * 破坏性操作（删除下载、删除歌单、取消订阅）统一用 --bl-red 区分。
+ * ============================================================ */
+
+/* ---------- 标题栏右侧图标按钮：与栏高对齐，禁用态弱化 ---------- */
+.bl-ph__acts .bl-more {
+  height: 36px;
+  margin-right: 0;
+}
+
+.bl-more:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- 本地页下载行：层级与紧凑列表对齐 ---------- */
+.bl-dl-row {
+  gap: var(--bl-sp-2);
+  padding: var(--bl-sp-2) var(--bl-sp-2) var(--bl-sp-2) var(--bl-sp-3);
+}
+
+/* 封面尺寸对齐 TrackRow 紧凑态的小方封面（56px） */
+.bl-dl-row .bl-cv--sq {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--bl-r-2);
+}
+
+/* 状态行是次级文字，统一走提升过对比度的 --bl-text-3 */
+.bl-dl-row__st {
+  color: var(--bl-text-3);
+}
+
+/* 删除下载：危险操作红色，不与普通操作同色 */
+.bl-dl-row__acts button.is-danger {
+  color: var(--bl-red);
+}
+
+.bl-dl-row__acts button.is-danger:active {
+  background: var(--bl-hover);
+}
+
+/* ---------- 订阅管理：已订阅是「状态」，用粉色强调；取消订阅不是删除，不标红 ---------- */
+.bl-upcard .bl-upcard__sub.is-on {
+  border-color: transparent;
+  background: var(--bl-pink-soft);
+  color: var(--bl-pink);
+}
+
+/* 卡片次级说明文字统一 --bl-text-3 */
+.bl-upcard__meta span,
+.bl-upcard p {
+  color: var(--bl-text-3);
+}
+
+/* ---------- 歌单详情头图区：去掉标题行后节奏收紧 ---------- */
+.bl-pl-hd__mt {
+  margin-top: 0;
+}
+
+.bl-pl-hd__acts {
+  margin-top: var(--bl-sp-2);
+}
+
+/* 歌单网格：没有封面时占位块与卡片主体分层，不要和页面底色糊成一片 */
+.bl-grid .bl-card .bl-cv {
+  background: var(--bl-hover);
+  color: var(--bl-text-3);
+}

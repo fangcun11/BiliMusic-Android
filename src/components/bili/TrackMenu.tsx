@@ -128,11 +128,11 @@ function MenuBody({
           className="bl-act-row is-danger"
           onClick={() => run(() => {
             player.toggleLike(track.id)
-            player.showToast('已取消收藏')
+            player.showToast('已取消喜欢')
           })}
         >
           <span className="bl-act-row__ic"><HeartOff size={20} /></span>
-          <span className="bl-act-row__body">取消收藏</span>
+          <span className="bl-act-row__body">取消喜欢</span>
         </button>
       )}
 

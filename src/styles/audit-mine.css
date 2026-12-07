@@ -1,0 +1,90 @@
+/* ============================================================
+ * 「我的」页审计修复覆盖层
+ * 仅作用于 Mine 页；圆角 / 间距 / 字号一律引用设计 token，
+ * 粉色只保留给「当前播放 / 选中 / 喜欢」这类内容状态。
+ * ============================================================ */
+
+/* 顶部搜索胶囊：全局顶栏在本页被隐藏，这里补同款可点入口，直达 /search */
+.bl-mine__top {
+  display: flex;
+  align-items: center;
+  gap: var(--bl-sp-2);
+  padding: calc(var(--bl-safe-t) + var(--bl-sp-2)) var(--bl-sp-4) var(--bl-sp-2);
+}
+
+.bl-mine__search {
+  flex: 1;
+  background: var(--bl-card);
+  border-radius: var(--bl-r-2);
+}
+
+/* 账号头部：左右留白与下方卡片统一，去掉旧的工具齿轮位 */
+.bl-mine__hero {
+  padding: var(--bl-sp-2) var(--bl-sp-4) 0;
+}
+
+.bl-mine__id {
+  gap: var(--bl-sp-3);
+}
+
+/* 账号 tag：中性描边与文字，不用粉色做装饰 */
+.bl-mine__tag {
+  color: var(--bl-text-2);
+  border-color: var(--bl-line);
+  border-radius: var(--bl-r-1);
+  padding: 1px var(--bl-sp-1);
+}
+
+/* 统计行：数字与说明均为中性色，不使用粉色 */
+.bl-mine__stats {
+  margin-top: var(--bl-sp-4);
+  padding-bottom: var(--bl-sp-3);
+}
+
+.bl-mine__stats b {
+  color: var(--bl-text);
+}
+
+.bl-mine__stats span {
+  color: var(--bl-text-3);
+}
+
+/* 快捷入口：工具型两格；图标与文字走中性色，按压态也不着粉 */
+.bl-mine__quick {
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--bl-sp-2) 0;
+  padding: var(--bl-sp-3) var(--bl-sp-2) var(--bl-sp-1);
+}
+
+.bl-mine__q {
+  gap: var(--bl-sp-2);
+  color: var(--bl-text-2);
+}
+
+.bl-mine__q span {
+  color: var(--bl-text-2);
+  font-size: var(--bl-fs-meta);
+}
+
+.bl-mine__q:active {
+  color: var(--bl-text-2);
+}
+
+/* 分组标题与服务卡片：token 圆角与间距，左右节奏与头部对齐 */
+.bl-mine__h {
+  padding: var(--bl-sp-4) var(--bl-sp-4) var(--bl-sp-2);
+}
+
+.bl-mine__card {
+  margin: 0 var(--bl-sp-3);
+  border-radius: var(--bl-r-3);
+}
+
+/* 未登录锁定入口：弱化呈现，不表现为可直接播放 */
+.bl-me-entry.is-locked {
+  opacity: 0.62;
+}
+
+.bl-me-entry.is-locked .bl-me-entry__t small {
+  color: var(--bl-text-3);
+}
