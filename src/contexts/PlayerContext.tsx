@@ -409,7 +409,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         // 等待期间用户主动暂停会取消 play()，这不属于加载失败。
         if (shouldAutoplayRef.current || partLoadingRef.current || audio.error) {
           setIsPlaying(false)
-          showToast('音频加载失败，请重试')
+          // 音源解析阶段的错误本身已经可读（如「该视频没有音轨」），直接透出，
+          // 否则用户只能看到「加载失败」，无法分辨是真的没音轨还是网络问题
+          const reason = error instanceof Error && error.message ? error.message : ''
+          showToast(reason && reason.length <= 24 ? reason : '音频加载失败，请重试')
         }
         setProgress(partOffsetRef.current + audio.currentTime)
       }

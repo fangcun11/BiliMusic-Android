@@ -492,10 +492,23 @@ export interface PlayUrlData {
  */
 const FNVAL_ALL_DASH = 4048
 
+async function requestPlayUrl(
+  identity: Record<string, string | number>,
+  cid: number,
+  fnval: number,
+  qn: number,
+): Promise<PlayUrlData> {
+  return biliFetch('/x/player/playurl', {
+    params: { ...identity, cid, qn, fnver: 0, fnval, fourk: 1 },
+  })
+}
+
 /**
  * 获取视频播放地址（含音频流）
  *
- * qn=0 请求最高画质；fnval 默认取全部 DASH 流。
+ * qn=0 请求最高画质；fnval 默认取全部 DASH 流（4048）。
+ * 4048 里的 4K / 8K / 杜比视界位需要大会员，未登录或非会员时接口可能直接报错，
+ * 所以失败或没拿到 dash 时自动退回最保守的 fnval=16，避免把「请求被拒」误判成「没有音轨」。
  */
 export async function getPlayUrl(
   bvid: string,
@@ -504,16 +517,16 @@ export async function getPlayUrl(
   options: { fnval?: number; qn?: number } = {},
 ): Promise<PlayUrlData> {
   const identity: Record<string, string | number> = aid ? { avid: aid } : { bvid }
-  return biliFetch('/x/player/playurl', {
-    params: {
-      ...identity,
-      cid,
-      qn: options.qn ?? 0,
-      fnver: 0,
-      fnval: options.fnval ?? FNVAL_ALL_DASH,
-      fourk: 1,
-    },
-  })
+  const fnval = options.fnval ?? FNVAL_ALL_DASH
+  const qn = options.qn ?? 0
+  if (fnval !== FNVAL_ALL_DASH) return requestPlayUrl(identity, cid, fnval, qn)
+  try {
+    const data = await requestPlayUrl(identity, cid, fnval, qn)
+    if (data.dash) return data
+    return await requestPlayUrl(identity, cid, 16, qn)
+  } catch {
+    return requestPlayUrl(identity, cid, 16, qn)
+  }
 }
 
 /**
@@ -741,16 +754,22 @@ async function audioSourceFromPlayData(
   }
 
   if (identity) {
-    const mp4 = await getPlayUrl(identity.bvid, identity.cid, identity.aid, { fnval: 1, qn: 64 })
-    const stream = [...(mp4.durl || [])].sort((a, b) => a.order - b.order)
-    if (stream.length) {
-      return {
-        audioUrl: stream[0].url,
-        duration: (mp4.timelength || 0) / 1000 || duration,
-        audioQuality: mp4.quality || 0,
-        audioMimeType: 'video/mp4',
-        container: 'video',
+    try {
+      // qn=16（360P 流畅）才是 MP4 唯一保证存在的清晰度；新稿件的高清只有 DASH，
+      // 用 qn=64 请求 MP4 会直接失败。
+      const mp4 = await getPlayUrl(identity.bvid, identity.cid, identity.aid, { fnval: 1, qn: 16 })
+      const stream = [...(mp4.durl || [])].sort((a, b) => a.order - b.order)
+      if (stream.length) {
+        return {
+          audioUrl: stream[0].url,
+          duration: (mp4.timelength || 0) / 1000 || duration,
+          audioQuality: mp4.quality || 0,
+          audioMimeType: 'video/mp4',
+          container: 'video',
+        }
       }
+    } catch {
+      // 兜底请求本身失败时按「没有音轨」处理，不把接口错误抛给用户
     }
   }
 
