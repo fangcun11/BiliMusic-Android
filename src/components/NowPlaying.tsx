@@ -22,6 +22,7 @@ import {
   SkipBack,
   SkipForward,
   ThumbsUp,
+  Timer,
 } from 'lucide-react'
 import { usePlayer, usePlayerProgress } from '@/contexts/PlayerContext'
 import { useNowPlaying } from '@/contexts/NowPlayingContext'
@@ -60,6 +61,7 @@ export default function NowPlaying() {
   const [queueOpen, setQueueOpen] = useState(false)
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [sleepOpen, setSleepOpen] = useState(false)
   const [lyricSearchTick, setLyricSearchTick] = useState(0)
   const [fullscreen, setFullscreen] = useState(false)
   const [commentsStatus, setCommentsStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
@@ -327,8 +329,40 @@ export default function NowPlaying() {
               onDownloaded={() => setMoreOpen(false)}
               onOpenVideo={() => { setMoreOpen(false); openSourceVideo() }}
               onSearchLyrics={openLyricSearch}
+              onOpenSleep={() => { setMoreOpen(false); setSleepOpen(true) }}
               fullscreen={mobile ? null : { value: fullscreen, onToggle: () => { setMoreOpen(false); toggleFullscreen() } }}
             />
+          </Sheet>
+
+          <Sheet
+            open={sleepOpen}
+            title="定时播放"
+            subtitle={player.sleepRemaining !== null ? `剩余 ${formatSleep(player.sleepRemaining)}，结束前音量逐渐减弱` : '播放指定时长后自动停止'}
+            onClose={() => setSleepOpen(false)}
+          >
+            <div className="bl-mmenu">
+              {SLEEP_OPTIONS.map(minutes => (
+                <button
+                  key={minutes}
+                  type="button"
+                  className="bl-mmenu__row"
+                  onClick={() => { player.setSleepTimer(minutes); setSleepOpen(false) }}
+                >
+                  <Timer size={20} />
+                  <span>{minutes} 分钟</span>
+                </button>
+              ))}
+              {player.sleepRemaining !== null && (
+                <button
+                  type="button"
+                  className="bl-mmenu__row"
+                  onClick={() => { player.setSleepTimer(null); setSleepOpen(false) }}
+                >
+                  <Check size={20} />
+                  <span>取消定时</span>
+                </button>
+              )}
+            </div>
           </Sheet>
 
           <Sheet
@@ -361,22 +395,32 @@ export default function NowPlaying() {
   )
 }
 
+const SLEEP_OPTIONS = [15, 30, 45, 60, 90]
+
+function formatSleep(seconds: number): string {
+  const m = Math.floor(seconds / 60)
+  const s = seconds % 60
+  return m > 0 ? `${m}:${String(s).padStart(2, '0')}` : `${s} 秒`
+}
+
 /** 顶栏「⋯」里的二级操作：原来底部那一排都收在这里。 */
 function MoreMenu({
   track,
   onDownloaded,
   onOpenVideo,
   onSearchLyrics,
+  onOpenSleep,
   fullscreen,
 }: {
   track: Track
   onDownloaded: () => void
   onOpenVideo: () => void
   onSearchLyrics: () => void
+  onOpenSleep: () => void
   fullscreen: { value: boolean; onToggle: () => void } | null
 }) {
   const record = useDownloadRecord(track.id)
-  const { showToast } = usePlayer()
+  const { showToast, sleepRemaining } = usePlayer()
   const busy = Boolean(record && ['preparing', 'queued', 'downloading', 'paused'].includes(record.state))
   const done = record?.state === 'completed'
 
@@ -409,6 +453,10 @@ function MoreMenu({
       <button type="button" className="bl-mmenu__row" onClick={onSearchLyrics}>
         <Search size={20} />
         <span>搜索歌词</span>
+      </button>
+      <button type="button" className="bl-mmenu__row" onClick={onOpenSleep}>
+        <Timer size={20} />
+        <span>{sleepRemaining !== null ? `定时播放 · 剩余 ${formatSleep(sleepRemaining)}` : '定时播放'}</span>
       </button>
       {fullscreen && (
         <button type="button" className="bl-mmenu__row" onClick={fullscreen.onToggle}>

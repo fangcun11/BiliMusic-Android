@@ -11,6 +11,9 @@ import { getDownloadedSource } from '@/services/downloads'
 import { cachedIds, cacheUrl, touchCached, enqueueCache, cacheLimitBytes } from '@/services/autoCache'
 import { recordPlaybackError } from '@/utils/playbackLog'
 
+/** 定时结束前音量线性降到 0 的时长（秒） */
+const SLEEP_FADE_SECONDS = 20
+
 // 移动端：APP 内音量恒为最大（用户用系统音量键调节）
 const IS_MOBILE = isMobilePlatform()
 
@@ -48,6 +51,10 @@ interface PlayerActions {
   playAll: (tracks: Track[]) => void
   playFromQueue: (index: number) => void
   showToast: (msg: string) => void
+  /** 定时播放剩余秒数；null 表示未设置 */
+  sleepRemaining: number | null
+  /** 设定定时播放（分钟）；传 null 取消 */
+  setSleepTimer: (minutes: number | null) => void
 }
 
 interface PlayerProgress {
@@ -180,6 +187,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const disposeMediaRef = useRef<(() => void) | null>(null)
   const handleTrackEndRef = useRef<() => void>(() => {})
   const volumeStateRef = useRef({ volume, isMuted })
+  const [sleepRemaining, setSleepRemaining] = useState<number | null>(null)
+  // 用结束时间戳而不是每秒递减：后台定时器会被系统降频，按秒减会越走越慢
+  const sleepEndsAtRef = useRef<number | null>(null)
   // 缓存开关只影响「是否新缓存」，不参与 loadPart 的身份，避免改设置导致当前歌重播
   const cacheSettingsRef = useRef({ autoCache: settings.autoCache, cacheLimitMb: settings.cacheLimitMb })
   const shuffledQueueRef = useRef<Track[]>([])
@@ -343,6 +353,60 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
     if (!IS_MOBILE) localStorage.setItem('bilimusic_volume', String(volume))
   }, [volume, isMuted])
+
+  /** 定时结束或取消时把音量恢复到用户设定值，避免下次播放无声 */
+  const restoreVolume = useCallback(() => {
+    const media = audioRef.current
+    if (!media) return
+    const { volume: v, isMuted: m } = volumeStateRef.current
+    if (IS_MOBILE) { media.volume = 1; media.muted = false }
+    else { media.volume = v / 100; media.muted = m }
+  }, [])
+
+  const setSleepTimer = useCallback((minutes: number | null) => {
+    if (minutes === null || minutes <= 0) {
+      sleepEndsAtRef.current = null
+      setSleepRemaining(null)
+      restoreVolume()
+      if (minutes === null) showToast('已取消定时播放')
+      return
+    }
+    sleepEndsAtRef.current = Date.now() + minutes * 60_000
+    setSleepRemaining(minutes * 60)
+    showToast(`将在 ${minutes} 分钟后停止播放`)
+  }, [restoreVolume, showToast])
+
+  const sleepActive = sleepRemaining !== null
+
+  // 定时播放：到点前 20 秒音量线性降到 0，然后暂停并停掉前台服务
+  useEffect(() => {
+    if (!sleepActive) return
+    const tick = () => {
+      const endsAt = sleepEndsAtRef.current
+      if (!endsAt) return
+      const left = (endsAt - Date.now()) / 1000
+      const media = audioRef.current
+      if (left <= 0) {
+        sleepEndsAtRef.current = null
+        setSleepRemaining(null)
+        shouldAutoplayRef.current = false
+        media?.pause()
+        restoreVolume()
+        setIsPlaying(false)
+        void stopMediaService()
+        showToast('定时播放已结束')
+        return
+      }
+      setSleepRemaining(Math.ceil(left))
+      if (media && !media.muted) {
+        const base = IS_MOBILE ? 1 : volumeStateRef.current.volume / 100
+        media.volume = left < SLEEP_FADE_SECONDS ? Math.max(0, base * (left / SLEEP_FADE_SECONDS)) : base
+      }
+    }
+    tick()
+    const timer = setInterval(tick, 500)
+    return () => clearInterval(timer)
+  }, [sleepActive, restoreVolume, showToast])
 
   useEffect(() => {
     progressRef.current = progress
@@ -1078,11 +1142,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     playAll,
     playFromQueue,
     showToast,
+    sleepRemaining,
+    setSleepTimer,
   }), [
     currentTrack, isPlaying, volume, isMuted, repeatMode, isShuffled, queue, loadingAudio,
     play, pause, togglePlay, next, prev, handleSetVolume, setIsMuted, setRepeatMode, setIsShuffled,
     addToQueue, addTracksToQueue, removeFromQueue, removeMultipleFromQueue, moveInQueue,
     playNow, playNext, playTracksNext, clearQueue, toggleLike, playAll, playFromQueue, showToast,
+    sleepRemaining, setSleepTimer,
   ])
 
   // 进度高频更新（timeupdate ~4Hz）独立成 context，仅 PlayerBar/NowPlaying 订阅
