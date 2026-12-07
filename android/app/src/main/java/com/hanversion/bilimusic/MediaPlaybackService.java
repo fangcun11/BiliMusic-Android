@@ -8,11 +8,17 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.net.wifi.WifiManager;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
@@ -45,6 +51,71 @@ public class MediaPlaybackService extends Service {
     private Bitmap fallbackArtwork;
     private MediaArtworkLoader artworkLoader;
     private boolean foregroundStarted;
+    private AudioManager audioManager;
+    private AudioFocusRequest audioFocusRequest;
+    private PowerManager.WakeLock wakeLock;
+    private WifiManager.WifiLock wifiLock;
+
+    /**
+     * App 退到后台时 Chromium 会释放它自己的音频焦点，系统随即静音，
+     * 但 WebView 里的播放状态不变（进度照走、就是没声）。由前台服务长期持有
+     * AUDIOFOCUS_GAIN，音频输出才不会被系统掐掉。
+     */
+    private final AudioManager.OnAudioFocusChangeListener focusListener = change -> {
+        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            MediaBridge.emit("pause");
+            playing = false;
+            updatePlaybackState();
+            updateNotification();
+        }
+    };
+
+    private void startPlaybackGuards() {
+        if (audioManager == null) audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (audioManager != null) {
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (audioFocusRequest == null) {
+                    audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                        .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build())
+                        .setOnAudioFocusChangeListener(focusListener)
+                        .setWillPauseWhenDucked(false)
+                        .build();
+                }
+                audioManager.requestAudioFocus(audioFocusRequest);
+            } else {
+                audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+            }
+        }
+        if (wakeLock == null) {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiliMusic:Playback");
+            wakeLock.setReferenceCounted(false);
+        }
+        if (!wakeLock.isHeld()) wakeLock.acquire();
+        if (wifiLock == null) {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm != null) {
+                wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "BiliMusic:Stream");
+                wifiLock.setReferenceCounted(false);
+            }
+        }
+        if (wifiLock != null && !wifiLock.isHeld()) wifiLock.acquire();
+    }
+
+    private void stopPlaybackGuards() {
+        if (audioManager != null) {
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (audioFocusRequest != null) audioManager.abandonAudioFocusRequest(audioFocusRequest);
+            } else {
+                audioManager.abandonAudioFocus(focusListener);
+            }
+        }
+        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+    }
 
     @Override
     public void onCreate() {
@@ -63,6 +134,7 @@ public class MediaPlaybackService extends Service {
                 MediaBridge.emit("play");
                 playing = true;
                 updatePlaybackState();
+                startPlaybackGuards();
                 startForegroundWithNotification();
             }
 
@@ -70,6 +142,7 @@ public class MediaPlaybackService extends Service {
             public void onPause() {
                 MediaBridge.emit("pause");
                 playing = false;
+                stopPlaybackGuards();
                 updatePlaybackState();
                 updateNotification();
             }
@@ -95,6 +168,7 @@ public class MediaPlaybackService extends Service {
             public void onStop() {
                 MediaBridge.emit("pause");
                 playing = false;
+                stopPlaybackGuards();
                 foregroundStarted = false;
                 stopForeground(true);
                 stopSelf();
@@ -125,6 +199,10 @@ public class MediaPlaybackService extends Service {
             if (artist == null) artist = "";
             if (coverChanged) artwork = fallbackArtwork;
             if (metadataChanged) updateMetadata();
+            // 只在播放状态翻转时取/放焦点，syncState 每秒会来很多次
+            if (playingChanged) {
+                if (playing) startPlaybackGuards(); else stopPlaybackGuards();
+            }
             if (!foregroundStarted) startForegroundWithNotification();
             else if (metadataChanged || playingChanged) updateNotification();
             updatePlaybackState();
@@ -242,6 +320,7 @@ public class MediaPlaybackService extends Service {
 
     @Override
     public void onDestroy() {
+        stopPlaybackGuards();
         foregroundStarted = false;
         if (artworkLoader != null) artworkLoader.close();
         if (mediaSession != null) {
