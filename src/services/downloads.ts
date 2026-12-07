@@ -82,7 +82,7 @@ export async function refreshDownloads() {
   return refreshing
 }
 
-function selectAudio(streams: any[], quality: DownloadRecord['quality']) {
+function selectAudio(streams: any[] | null | undefined, quality: DownloadRecord['quality']) {
   if (!streams?.length) throw Error('该视频没有可下载的音频')
   const sorted = [...streams].sort((a, b) => a.bandwidth - b.bandwidth)
   if (quality === '标准') return sorted[0]
@@ -110,10 +110,11 @@ async function processQueue() {
       const valid = () => (generations.get(record.id) || 0) === generation
         && !['cancelled', 'failed'].includes(getDownloads().find(item => item.id === record.id)?.state || 'cancelled')
       try {
-        const { getPlayUrl } = await import('@/services/bilibiliApi')
+        const { getPlayUrl, collectAudioStreams } = await import('@/services/bilibiliApi')
         const data = await getPlayUrl(record.track.bvid || record.id, part.cid, record.track.aid)
         if (!valid()) continue
-        const audio = selectAudio(data.dash?.audio, record.quality)
+        // 常规音轨为空的视频，杜比 / 无损音轨仍可能下载得到。
+        const audio = selectAudio(collectAudioStreams(data), record.quality)
         const mimeType = audio.mimeType || 'audio/mp4'
         const partDuration = (data.timelength || 0) / 1000 || data.dash?.duration || part.duration
         const job = await api()!.enqueue({

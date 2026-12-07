@@ -169,7 +169,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [playbackRequest, setPlaybackRequest] = useState(0)
   const [toast, setToast] = useState<string | null>(null)
 
-  const audioRef = useRef<HTMLAudioElement | null>(null)
+  /**
+   * 播放内核。绝大多数音源是独立音轨，用 <audio>；少数视频没有音轨只能取
+   * MP4 合一流，此时 <audio> 不认 video/mp4，换成隐藏的 <video> 只出声不出画。
+   */
+  const audioRef = useRef<HTMLMediaElement | null>(null)
+  const mediaKindRef = useRef<'audio' | 'video'>('audio')
+  const disposeMediaRef = useRef<(() => void) | null>(null)
+  const handleTrackEndRef = useRef<() => void>(() => {})
+  const volumeStateRef = useRef({ volume, isMuted })
   const shuffledQueueRef = useRef<Track[]>([])
   const shuffleInsertionRef = useRef<{ anchorId?: string; trackIds: string[] } | null>(null)
   const currentIndexRef = useRef(restoredRef.current.currentIndex)
@@ -191,78 +199,129 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     toastTimerRef.current = setTimeout(() => setToast(null), 2000)
   }, [])
 
-  // 初始化 audio 元素
-  useEffect(() => {
-    const audio = new Audio()
-    // 移动端：APP 内音量恒为最大，用户用系统音量键调节（WebView <audio> 音量默认 1）
-    audio.volume = 1
-    audio.muted = false
-    audioRef.current = audio
+  /**
+   * 创建播放内核并挂好监听。返回的 dispose 会把监听、解码器一起回收：
+   * 切换 audio / video 内核时直接替换元素，不残留上一段源。
+   */
+  const createMedia = useCallback((kind: 'audio' | 'video') => {
+    const media = kind === 'video' ? document.createElement('video') : new Audio()
+    if (kind === 'video') {
+      const video = media as HTMLVideoElement
+      video.playsInline = true
+      video.preload = 'auto'
+      // 只出声不出画：移出可视区域且不参与布局。
+      video.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none'
+      document.body.appendChild(video)
+    }
+    // 移动端：APP 内音量恒为最大，用户用系统音量键调节（WebView 默认音量 1）
+    media.volume = 1
+    media.muted = false
     // 仅调试 APK 暴露实际音频对象，供安卓端到端检查读取解码/缓冲/seek 状态。
-    if ((window as any).Capacitor?.DEBUG) (window as any).__bilimusicAudio = audio
+    if ((window as any).Capacitor?.DEBUG) (window as any).__bilimusicAudio = media
 
     const onTimeUpdate = () => {
-      if (!partLoadingRef.current && pendingSeekRef.current === null && !audio.seeking) {
-        setProgress(partOffsetRef.current + audio.currentTime)
+      if (!partLoadingRef.current && pendingSeekRef.current === null && !media.seeking) {
+        setProgress(partOffsetRef.current + media.currentTime)
       }
     }
     const onDuration = () => {
       if (partLoadingRef.current) return
       const parts = sourceRef.current?.parts
-      const nextDuration = parts ? timelineDuration(parts) : audio.duration
+      const nextDuration = parts ? timelineDuration(parts) : media.duration
       if (Number.isFinite(nextDuration) && nextDuration > 0) {
         durationRef.current = nextDuration
         setDuration(nextDuration)
       }
     }
     const onSeekReady = () => {
-      if (partLoadingRef.current || pendingSeekRef.current === null || audio.seeking || audio.readyState < 2) return
+      if (partLoadingRef.current || pendingSeekRef.current === null || media.seeking || media.readyState < 2) return
       pendingSeekRef.current = null
-      setProgress(partOffsetRef.current + audio.currentTime)
+      setProgress(partOffsetRef.current + media.currentTime)
       // 远端 Range 数据就绪后再检查续播；以最新播放意图为准，尊重等待期间的暂停。
-      if (shouldAutoplayRef.current && audio.paused) {
-        void audio.play().catch(() => {
-          if (audioRef.current === audio && shouldAutoplayRef.current) {
+      if (shouldAutoplayRef.current && media.paused) {
+        void media.play().catch(() => {
+          if (audioRef.current === media && shouldAutoplayRef.current) {
             setIsPlaying(false)
             showToast('跳转后播放失败，请点击播放重试')
           }
         })
       }
     }
-    const onEnded = () => { /* handled in playTrack */ }
+    const onEnded = () => handleTrackEndRef.current()
     const onError = () => {
       if (partLoadingRef.current) return
-      console.error('[BiliMusic audio error]', audio.error?.code, audio.error?.message,
-        { readyState: audio.readyState, networkState: audio.networkState, currentTime: audio.currentTime })
+      console.error('[BiliMusic audio error]', media.error?.code, media.error?.message,
+        { readyState: media.readyState, networkState: media.networkState, currentTime: media.currentTime })
       pendingSeekRef.current = null
       setLoadingAudio(false)
       setIsPlaying(false)
       showToast('音频连接或解码失败，请重试或切换网络')
     }
 
-    audio.addEventListener('timeupdate', onTimeUpdate)
-    audio.addEventListener('loadedmetadata', onDuration)
-    audio.addEventListener('durationchange', onDuration)
-    audio.addEventListener('seeked', onSeekReady)
-    audio.addEventListener('canplay', onSeekReady)
-    audio.addEventListener('ended', onEnded)
-    audio.addEventListener('error', onError)
+    media.addEventListener('timeupdate', onTimeUpdate)
+    media.addEventListener('loadedmetadata', onDuration)
+    media.addEventListener('durationchange', onDuration)
+    media.addEventListener('seeked', onSeekReady)
+    media.addEventListener('canplay', onSeekReady)
+    media.addEventListener('ended', onEnded)
+    media.addEventListener('error', onError)
 
-    return () => {
-      audio.removeEventListener('timeupdate', onTimeUpdate)
-      audio.removeEventListener('loadedmetadata', onDuration)
-      audio.removeEventListener('durationchange', onDuration)
-      audio.removeEventListener('seeked', onSeekReady)
-      audio.removeEventListener('canplay', onSeekReady)
-      audio.removeEventListener('ended', onEnded)
-      audio.removeEventListener('error', onError)
-      audio.pause()
-      audio.src = ''
+    const dispose = () => {
+      media.removeEventListener('timeupdate', onTimeUpdate)
+      media.removeEventListener('loadedmetadata', onDuration)
+      media.removeEventListener('durationchange', onDuration)
+      media.removeEventListener('seeked', onSeekReady)
+      media.removeEventListener('canplay', onSeekReady)
+      media.removeEventListener('ended', onEnded)
+      media.removeEventListener('error', onError)
+      media.pause()
+      media.removeAttribute('src')
+      media.load() // 让 WebView 释放解码器，否则切内核后旧流仍在缓冲
+      if (kind === 'video') media.remove()
     }
+    return { media, dispose }
   }, [showToast])
 
-  // volume 同步到 audio（移动端恒最大，不响应音量状态）
+  // 初始化播放内核（默认 <audio>，遇到 MP4 合一流才换成 <video>）
   useEffect(() => {
+    const { media, dispose } = createMedia('audio')
+    audioRef.current = media
+    mediaKindRef.current = 'audio'
+    disposeMediaRef.current = dispose
+    return () => {
+      dispose()
+      if (audioRef.current === media) audioRef.current = null
+      disposeMediaRef.current = null
+    }
+  }, [createMedia])
+
+  /**
+   * 按音源类型切换播放内核。同类复用现有元素，避免每次切歌都重建；
+   * 跨类替换时把上一段源彻底销毁，重建后按当前音量状态恢复。
+   */
+  const ensureMedia = useCallback((container: 'audio' | 'video' | undefined) => {
+    const kind: 'audio' | 'video' = container === 'video' ? 'video' : 'audio'
+    const current = audioRef.current
+    if (current && mediaKindRef.current === kind) return current
+    disposeMediaRef.current?.()
+    const { media, dispose } = createMedia(kind)
+    audioRef.current = media
+    mediaKindRef.current = kind
+    disposeMediaRef.current = dispose
+    const settings = volumeStateRef.current
+    if (IS_MOBILE) {
+      media.volume = 1
+      media.muted = false
+    } else {
+      media.volume = settings.volume / 100
+      media.muted = settings.isMuted
+    }
+    return media
+  }, [createMedia])
+
+  // volume 同步到播放内核（移动端恒最大，不响应音量状态）
+  useEffect(() => {
+    volumeStateRef.current = { volume, isMuted }
     if (audioRef.current) {
       if (IS_MOBILE) {
         audioRef.current.volume = 1
@@ -287,8 +346,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // 请求序号防止快速连续跳转、切歌后旧请求覆盖最新音源。
   const loadPart = useCallback(async (partIndex: number, partProgress: number, initialSource?: PartAudioSource) => {
     const source = sourceRef.current
-    const audio = audioRef.current
-    if (!source || !audio) return
+    if (!source || !audioRef.current) return
     const request = ++partRequestRef.current
     const parts = source.parts
     const offset = parts ? timelineDuration(parts.slice(0, partIndex)) : 0
@@ -297,13 +355,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     pendingSeekRef.current = offset + partProgress
     setProgress(offset + partProgress)
     setLoadingAudio(true)
-    audio.pause()
+    audioRef.current.pause()
+    let audio = audioRef.current
     try {
       const cid = parts?.[partIndex].cid ?? source.cid
       const partSource = initialSource || source.localParts?.[cid] || await extractAudioPart(source.bvid, cid)
       if (!isCurrent()) return
       partIndexRef.current = partIndex
       partOffsetRef.current = offset
+      // MP4 合一流要交给 <video>，必要时在这里换内核。
+      audio = ensureMedia(partSource.container)
       audio.src = partSource.audioUrl
       audio.currentTime = Math.min(Math.max(partProgress, 0), partSource.duration || partProgress)
       partLoadingRef.current = false
@@ -331,7 +392,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setLoadingAudio(false)
       }
     }
-  }, [showToast])
+  }, [ensureMedia, showToast])
 
   const handleTrackEnd = useCallback(() => {
     if (partLoadingRef.current) return
@@ -452,12 +513,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [currentTrack?.id, currentTrack?.bvid, loadPart, playbackRequest])
 
-  // ended 事件
+  // ended 由播放内核统一派发：内核可能在播放中重建，监听挂在元素上会丢。
   useEffect(() => {
-    if (!audioRef.current) return
-    const handler = () => handleTrackEnd()
-    audioRef.current.addEventListener('ended', handler)
-    return () => audioRef.current?.removeEventListener('ended', handler)
+    handleTrackEndRef.current = handleTrackEnd
   }, [handleTrackEnd])
 
   const play = useCallback((track: Track) => {

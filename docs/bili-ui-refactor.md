@@ -57,6 +57,19 @@
 
 > `src/styles/index.css` 暂未裁剪（约 4.5k 行旧样式），当前仅作为基础 reset 与字体变量存在，新界面不依赖其中的组件类。
 
+
+## 无音轨视频的播放兜底
+
+部分视频没有独立音轨（`dash.audio` 为 null），原来的实现直接抛 `No audio stream available` 失败。现在分三层取值：
+
+1. **DASH 音轨**：`playurl` 的 `fnval` 从 `16` 提到 `4048`，一次拿回全部可用 DASH 流；候选顺序为常规 AAC（`dash.audio`，按带宽降序）→ Hi-Res 无损（`dash.flac.audio`）→ 杜比全景声（`dash.dolby.audio`，多数 WebView 解不了，排最后）。
+2. **MP4 合一流**：DASH 完全没有音轨时，用 `fnval=1&qn=64` 再请求一次，取 `durl[0].url`（音视频合一 mp4）。`<audio>` 不认 `video/mp4`，所以播放内核会换成隐藏的 `<video>`（1px、移出可视区），只听声音不出画。
+3. **真无音轨**：两层都没有就按原样报错「该视频没有音轨」，不做提示 UI 或列表标识。
+
+播放内核由 `PlayerContext` 的 `createMedia(kind)` / `ensureMedia(container)` 管理：同类音源复用同一元素，跨类时销毁旧元素（解绑监听、释放解码器）再重建，避免切歌后旧流继续缓冲。下载链路同步改用 `collectAudioStreams()`，音质选择逻辑不变。
+
+验证（Playwright 路由 mock，`/tmp/audiotest.py`、`/tmp/switchtest.py`、`/tmp/audioplay.py`）：常规/杜比/无损取源 3 例、DASH 全空转 MP4 合流、真无音轨报错，以及 `audio → video`、`video → audio` 双向内核切换均通过。
+
 ## 验证
 
 ```bash

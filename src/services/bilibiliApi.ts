@@ -457,39 +457,78 @@ export interface VideoStream {
   height: number
 }
 
+export interface DurlStream {
+  order: number
+  length: number
+  size: number
+  url: string
+  backupUrl?: string[]
+  backup_url?: string[]
+}
+
 export interface PlayUrlData {
   quality: number
   format: string
   timelength?: number // 当前 cid 的实际时长，单位毫秒；不是所有分 P 的总时长。
+  /**
+   * DASH 数据。请求 MP4 格式（fnval=1）时为 null。
+   * audio 为 null 表示该视频没有独立音轨，此时杜比 / 无损音轨可能仍存在。
+   */
   dash: {
     duration?: number
-    audio: AudioStream[]
+    audio: AudioStream[] | null
     video: VideoStream[]
-  }
+    dolby?: { type?: number; audio: AudioStream[] | null } | null
+    flac?: { display?: boolean; audio: AudioStream | null } | null
+  } | null
+  /** MP4 格式的音视频合一流；多段时按 order 拼接（老视频才有）。 */
+  durl?: DurlStream[] | null
 }
+
+/**
+ * DASH 请求标识位：16=DASH、64=HDR、128=4K、256=杜比音频、512=杜比视界、
+ * 1024=8K、2048=AV1。取 4048 = 一次返回所有可用 DASH 流。
+ * 用 16 会过滤掉杜比 / 无损音轨，导致部分视频误判为「没有音轨」。
+ */
+const FNVAL_ALL_DASH = 4048
 
 /**
  * 获取视频播放地址（含音频流）
  *
- * fnval=16 请求 DASH 格式，可获得独立音频流
- * qn=0 请求最高画质
+ * qn=0 请求最高画质；fnval 默认取全部 DASH 流。
  */
 export async function getPlayUrl(
   bvid: string,
   cid: number,
   aid?: string | number,
+  options: { fnval?: number; qn?: number } = {},
 ): Promise<PlayUrlData> {
   const identity: Record<string, string | number> = aid ? { avid: aid } : { bvid }
   return biliFetch('/x/player/playurl', {
     params: {
       ...identity,
       cid,
-      qn: 0,
+      qn: options.qn ?? 0,
       fnver: 0,
-      fnval: 16,
+      fnval: options.fnval ?? FNVAL_ALL_DASH,
       fourk: 1,
     },
   })
+}
+
+/**
+ * 按可播性收集所有音轨候选，顺序即优先顺序：
+ * 常规 AAC（兼容性最好）→ Hi-Res 无损 → 杜比全景声（多数 WebView 解不了，放最后）
+ */
+export function collectAudioStreams(playData: PlayUrlData): AudioStream[] {
+  const dash = playData.dash
+  if (!dash) return []
+  const byBandwidth = (list: AudioStream[]) => [...list].sort((a, b) => b.bandwidth - a.bandwidth)
+  return [
+    ...byBandwidth(dash.audio || []),
+    ...(dash.flac?.audio ? [dash.flac.audio] : []),
+    ...byBandwidth(dash.dolby?.audio || []),
+  ]
 }
 
 /**
@@ -503,12 +542,9 @@ export async function getPlayUrl(
  * 30251: Hi-Res 无损 FLAC
  */
 export function getBestAudioUrl(playData: PlayUrlData): string {
-  const audioStreams = playData.dash.audio
-  if (!audioStreams?.length) throw new Error('No audio stream available')
-
-  // 按带宽降序排序，选择最高品质
-  const sorted = [...audioStreams].sort((a, b) => b.bandwidth - a.bandwidth)
-  return sorted[0].baseUrl
+  const candidates = collectAudioStreams(playData)
+  if (!candidates.length) throw new Error('该视频没有音轨')
+  return candidates[0].baseUrl
 }
 
 // ===== 热门/推荐 =====
@@ -664,6 +700,8 @@ export interface TrackSource {
   audioUrl: string
   audioQuality: number
   audioMimeType: string
+  /** 见 PartAudioSource.container：video 表示这条源是 MP4 合一流 */
+  container?: 'audio' | 'video'
   parts?: VideoPage[] // 普通多 P 合集的完整时间轴，音频 URL 只对应第一个 cid。
 }
 
@@ -672,22 +710,56 @@ export interface PartAudioSource {
   duration: number
   audioQuality: number
   audioMimeType: string
+  /** audio：独立音轨，可用 <audio> 播；video：MP4 音视频合一流，需 <video> 播 */
+  container?: 'audio' | 'video'
 }
 
-function audioSourceFromPlayData(playData: PlayUrlData): PartAudioSource {
-  const bestAudio = [...(playData.dash?.audio || [])].sort((a, b) => b.bandwidth - a.bandwidth)[0]
-  if (!bestAudio) throw new Error('No audio stream available')
-  return {
-    audioUrl: bestAudio.baseUrl,
-    duration: (playData.timelength || 0) / 1000 || playData.dash.duration || 0,
-    audioQuality: bestAudio.quality,
-    audioMimeType: bestAudio.mimeType,
+/**
+ * 从 playurl 数据解析音源。
+ *
+ * 三层兜底：
+ * 1. DASH 音轨（常规 AAC / Hi-Res / 杜比）；
+ * 2. 都没有时改请求 MP4 格式，取音视频合一流（<audio> 不认 video/mp4，交给 <video>）；
+ * 3. 仍然没有音轨才抛错——这类稿件本身就是无声视频，不该假装播放成功。
+ */
+async function audioSourceFromPlayData(
+  playData: PlayUrlData,
+  identity?: { bvid: string; cid: number; aid?: string | number },
+): Promise<PartAudioSource> {
+  const candidates = collectAudioStreams(playData)
+  const duration = (playData.timelength || 0) / 1000 || playData.dash?.duration || 0
+
+  if (candidates.length) {
+    const bestAudio = candidates[0]
+    return {
+      audioUrl: bestAudio.baseUrl,
+      duration,
+      audioQuality: bestAudio.quality,
+      audioMimeType: bestAudio.mimeType,
+      container: 'audio',
+    }
   }
+
+  if (identity) {
+    const mp4 = await getPlayUrl(identity.bvid, identity.cid, identity.aid, { fnval: 1, qn: 64 })
+    const stream = [...(mp4.durl || [])].sort((a, b) => a.order - b.order)
+    if (stream.length) {
+      return {
+        audioUrl: stream[0].url,
+        duration: (mp4.timelength || 0) / 1000 || duration,
+        audioQuality: mp4.quality || 0,
+        audioMimeType: 'video/mp4',
+        container: 'video',
+      }
+    }
+  }
+
+  throw new Error('该视频没有音轨')
 }
 
 /** 合集跳转或连续播放时，只提取目标 cid，避免反复请求整个视频详情。 */
 export async function extractAudioPart(bvid: string, cid: number): Promise<PartAudioSource> {
-  return audioSourceFromPlayData(await getPlayUrl(bvid, cid))
+  return audioSourceFromPlayData(await getPlayUrl(bvid, cid), { bvid, cid })
 }
 
 /**
@@ -720,8 +792,8 @@ export async function extractAudioFromVideo(
 ): Promise<TrackSource> {
   try {
     const detail = await getVideoDetail(bvid)
-    const playData = await getPlayUrl(bvid, detail.cid)
-    const audioSource = audioSourceFromPlayData(playData)
+    const playData = await getPlayUrl(bvid, detail.cid, detail.aid)
+    const audioSource = await audioSourceFromPlayData(playData, { bvid, cid: detail.cid, aid: detail.aid })
     // 交互视频可能含有零时长分支，不能当作普通连续合集处理。
     const parts = detail.pages?.length > 1 && detail.pages.every(page => page.duration > 0)
       ? detail.pages
@@ -759,10 +831,8 @@ async function extractAudioByAvidCid(
   cid: string | number,
   bvid = '',
 ): Promise<TrackSource> {
-  const playData = await biliFetch<PlayUrlData>('/x/player/playurl', {
-    params: { avid: aid, cid, qn: 0, fnver: 0, fnval: 16, fourk: 1 },
-  })
-  const audioSource = audioSourceFromPlayData(playData)
+  const playData = await getPlayUrl(bvid, Number(cid), aid)
+  const audioSource = await audioSourceFromPlayData(playData, { bvid, cid: Number(cid), aid })
 
   return {
     bvid,
