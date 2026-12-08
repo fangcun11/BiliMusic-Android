@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -9,7 +9,6 @@ import {
   Ellipsis,
   ExternalLink,
   Heart,
-  ListMusic,
   Loader2,
   Maximize2,
   MessageCircle,
@@ -35,9 +34,10 @@ import { usePlaybackMode } from '@/hooks/usePlaybackMode'
 import { isMobilePlatform } from '@/hooks/useIsMobile'
 import { canDownload, startDownload } from '@/services/downloads'
 import { getVideoComments, type VideoComment } from '@/services/api'
+import { loadSubscriptions } from '@/services/subscriptions'
 import LyricsView from '@/components/LyricsView'
 import QueueList from '@/components/QueueList'
-import { Range, Sheet, Spectrum, Spinner } from '@/components/bili/ui'
+import { Range, Sheet, Spinner } from '@/components/bili/ui'
 import { formatCount, formatDuration } from '@/utils/format'
 import type { LyricCandidate } from '@/services/lyrics'
 import type { Track } from '@/types'
@@ -57,6 +57,10 @@ export default function NowPlaying() {
   const duration = liveDuration || track?.duration || 0
   const mobile = isMobilePlatform()
   const mode = usePlaybackMode()
+  const upAvatar = useMemo(
+    () => loadSubscriptions().find((sub) => sub.name === track?.artist)?.avatar || '',
+    [track?.artist],
+  )
 
   const [lyricsOpen, setLyricsOpen] = useState(settings.showLyrics)
   const [queueOpen, setQueueOpen] = useState(false)
@@ -227,16 +231,8 @@ export default function NowPlaying() {
             <button type="button" className="bl-player__ib" onClick={close} aria-label="收起" title="收起 (Esc)">
               <ChevronDown size={22} />
             </button>
-            <span className="bl-player__navtt">正在播放</span>
-            <button
-              type="button"
-              className="bl-player__ib"
-              onClick={() => setMoreOpen(true)}
-              aria-label="更多"
-              title="更多"
-            >
-              <Ellipsis size={22} />
-            </button>
+            <span className="bl-player__grab" aria-hidden="true" />
+            <span className="bl-player__navspacer" aria-hidden="true" />
           </header>
 
           <section className="bl-player__stage">
@@ -246,6 +242,9 @@ export default function NowPlaying() {
                   lyrics={lyrics}
                   track={track}
                   currentTime={progress}
+                  duration={duration}
+                  isPlaying={player.isPlaying}
+                  onTogglePlay={player.togglePlay}
                   onSeek={setProgress}
                   searchSignal={lyricSearchTick}
                   onBack={() => setLyricsOpen(false)}
@@ -267,50 +266,58 @@ export default function NowPlaying() {
           </section>
 
           <div className="bl-player__meta">
-            <div className="bl-player__meta-main">
-              <h1 className="bl-player__tt">{track.title}</h1>
-              <button type="button" className="bl-player__up" onClick={openArtistSpace} title={`查看 ${track.artist} 的空间`}>
-                <span className="bl-player__up-nm">{track.artist}</span>
-                {track.playCount ? <span className="bl-player__up-play">{formatCount(track.playCount)}播放</span> : null}
-                <span className="bl-player__up-tag">UP主</span>
-                <ChevronRight size={13} className="bl-player__up-go" />
-              </button>
-            </div>
-            <div className="bl-player__meta-acts">
+            <div className="bl-player__src">
               <button
                 type="button"
-                className={`bl-player__ma ${track.isLiked ? 'is-on' : ''}`}
+                className="bl-player__src-main"
+                onClick={openArtistSpace}
+                title={`查看 ${track.artist} 的空间`}
+              >
+                {upAvatar ? (
+                  <img className="bl-player__src-ava" src={upAvatar} alt="" aria-hidden="true" />
+                ) : (
+                  <span className="bl-player__src-ava" aria-hidden="true">{track.artist.slice(0, 1)}</span>
+                )}
+                <span className="bl-player__src-name">{track.artist}</span>
+                <span className="bl-player__src-role">UP主</span>
+                <ChevronRight size={12} className="bl-player__src-go" />
+              </button>
+              <span className="bl-player__quality">{settings.playQuality}</span>
+            </div>
+            <div className="bl-player__titlerow">
+              <h1 className="bl-player__tt">{track.title}</h1>
+              <button
+                type="button"
+                className={`bl-player__like ${track.isLiked ? 'is-on' : ''}`}
                 onClick={() => player.toggleLike(track.id)}
                 aria-label={track.isLiked ? '取消喜欢' : '喜欢'}
                 aria-pressed={Boolean(track.isLiked)}
               >
                 <Heart size={21} fill={track.isLiked ? 'currentColor' : 'none'} />
-                <span>{track.isLiked ? '已喜欢' : '喜欢'}</span>
-              </button>
-              <button
-                type="button"
-                className="bl-player__ma"
-                onClick={() => setCommentsOpen(true)}
-                aria-label="评论"
-              >
-                <MessageCircle size={21} />
-                <span>{commentsTotal > 0 ? formatCount(commentsTotal) : '评论'}</span>
               </button>
             </div>
+            {track.playCount ? (
+              <span className="bl-player__plays">{formatCount(track.playCount)} 播放</span>
+            ) : null}
           </div>
 
-          <Spectrum />
           <div className="bl-player__seek">
             <span>{formatDuration(progress)}</span>
             <Range label="播放进度" value={progress} max={duration} onChange={setProgress} />
-            <span>{formatDuration(duration)}</span>
+            <span>-{formatDuration(Math.max(0, duration - progress))}</span>
           </div>
 
           <div className="bl-player__transport">
-            <button type="button" className={`bl-player__ib ${mode.active ? 'is-on' : ''}`} onClick={mode.cycle} aria-label={mode.label} title={mode.label}>
-              <mode.Icon size={22} />
+            <button
+              type="button"
+              className={`bl-player__ib bl-player__side ${mode.active ? 'is-on' : ''}`}
+              onClick={mode.cycle}
+              aria-label={mode.label}
+              title={mode.label}
+            >
+              <mode.Icon size={21} />
             </button>
-            <button type="button" className="bl-player__ib" onClick={player.prev} aria-label="上一首" title="上一首">
+            <button type="button" className="bl-player__ib bl-player__skip" onClick={player.prev} aria-label="上一首" title="上一首">
               <SkipBack size={26} />
             </button>
             <button
@@ -320,17 +327,50 @@ export default function NowPlaying() {
               disabled={player.loadingAudio}
               aria-label={player.isPlaying ? '暂停' : '播放'}
             >
-              {player.loadingAudio
-                ? <Loader2 size={26} className="bl-spin" />
-                : player.isPlaying
-                  ? <Pause size={26} fill="currentColor" />
-                  : <Play size={26} fill="currentColor" style={{ marginLeft: 3 }} />}
+              {player.isPlaying
+                ? <Pause size={34} fill="currentColor" />
+                : <Play size={34} fill="currentColor" style={{ marginLeft: 2 }} />}
             </button>
-            <button type="button" className="bl-player__ib" onClick={player.next} aria-label="下一首" title="下一首">
+            <button type="button" className="bl-player__ib bl-player__skip" onClick={player.next} aria-label="下一首" title="下一首">
               <SkipForward size={26} />
             </button>
-            <button type="button" className="bl-player__ib" onClick={() => setQueueOpen(true)} aria-label="播放队列" title="播放队列">
-              <ListMusic size={22} />
+            <button
+              type="button"
+              className="bl-player__ib"
+              onClick={() => setMoreOpen(true)}
+              aria-label="更多"
+              title="更多"
+            >
+              <Ellipsis size={22} />
+            </button>
+          </div>
+
+          <div className="bl-player__bottom">
+            <button
+              type="button"
+              className={`bl-player__act ${lyricsOpen ? 'is-on' : ''}`}
+              onClick={() => setLyricsOpen((open) => !open)}
+              aria-label={lyricsOpen ? '返回封面' : '查看歌词'}
+              aria-pressed={lyricsOpen}
+            >
+              <Music size={21} />
+            </button>
+            <button
+              type="button"
+              className="bl-player__act"
+              onClick={() => setSleepOpen(true)}
+              aria-label="定时播放"
+              title="定时播放"
+            >
+              <Timer size={21} />
+            </button>
+            <button
+              type="button"
+              className="bl-player__act"
+              onClick={() => setCommentsOpen(true)}
+              aria-label={`评论${commentsTotal > 0 ? `，${commentsTotal} 条` : ''}`}
+            >
+              <MessageCircle size={21} />
             </button>
           </div>
 
@@ -608,6 +648,9 @@ function LyricsPanel({
   lyrics,
   track,
   currentTime,
+  duration,
+  isPlaying,
+  onTogglePlay,
   onSeek,
   searchSignal,
   onBack,
@@ -615,6 +658,9 @@ function LyricsPanel({
   lyrics: ReturnType<typeof useLyrics>
   track: Track
   currentTime: number
+  duration: number
+  isPlaying: boolean
+  onTogglePlay: () => void
   onSeek: (time: number) => void
   searchSignal: number
   onBack: () => void
@@ -658,9 +704,14 @@ function LyricsPanel({
         <button type="button" className="bl-lyr__mini" onClick={onBack} aria-label="返回封面" title="返回封面">
           {track.coverUrl ? <img src={track.coverUrl} alt="" /> : <Music size={18} />}
         </button>
-        <button type="button" className="bl-lyr__searchchip" onClick={openSearch}>
-          <Search size={13} />搜索歌词
+        <span className="bl-lyr__eyebrow">歌词</span>
+        <button type="button" className="bl-lyr__searchchip" onClick={openSearch} aria-label="搜索歌词">
+          <Search size={13} />
         </button>
+      </div>
+      <div className="bl-lyr__song">
+        <span className="bl-lyr__song-tt">{track.title}</span>
+        <span className="bl-lyr__song-by">{track.artist}</span>
       </div>
 
       {status === 'loading' && (
@@ -682,6 +733,18 @@ function LyricsPanel({
           <LyricsView lines={result.lines} currentTime={currentTime} synced={result.synced} onSeek={onSeek} />
         </>
       )}
+
+      <div className="bl-lyr__bottom">
+        {track.coverUrl ? <img src={track.coverUrl} alt="" /> : <span className="bl-lyr__bottom-art"><Music size={16} /></span>}
+        <div className="bl-lyr__bottom-txt">
+          <b>{track.title}</b>
+          <span>{track.artist} · {formatDuration(currentTime)} / {formatDuration(duration)}</span>
+        </div>
+        <button type="button" className="bl-lyr__bottom-play" onClick={onTogglePlay} aria-label={isPlaying ? '暂停' : '播放'}>
+          {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+        </button>
+        <i className="bl-lyr__bottom-bar" style={{ width: `${duration > 0 ? Math.min(100, currentTime / duration * 100) : 0}%` }} />
+      </div>
 
       <Sheet open={searchOpen} title="手动匹配歌词" onClose={() => setSearchOpen(false)}>
         <div className="bl-ls-in">

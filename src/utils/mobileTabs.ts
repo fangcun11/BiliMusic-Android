@@ -1,8 +1,8 @@
 export const MOBILE_TABS = [
-  { id: 'recommend', label: '订阅', path: '/recommend' },
-  { id: 'search', label: '搜索', path: '/search' },
+  { id: 'recommend', label: '现在就听', path: '/recommend' },
   { id: 'recent', label: '最近', path: '/recent' },
-  { id: 'downloads', label: '本地', path: '/downloads' },
+  { id: 'downloads', label: '资料库', path: '/downloads' },
+  { id: 'search', label: '搜索', path: '/search' },
   { id: 'mine', label: '我的', path: '/mine' },
 ] as const
 

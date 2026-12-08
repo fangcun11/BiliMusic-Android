@@ -1,9 +1,9 @@
 import { NavLink, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
+  CirclePlay,
   Clock,
-  Download,
-  Home,
+  Library,
   Search,
   UserRound,
   type LucideIcon,
@@ -12,10 +12,10 @@ import { useAppSettings } from '@/hooks/useAppSettings'
 import { MOBILE_TABS, normalizeMobileTabs, type MobileTabId } from '@/utils/mobileTabs'
 
 const icons: Record<MobileTabId, LucideIcon> = {
-  recommend: Home,
-  search: Search,
+  recommend: CirclePlay,
   recent: Clock,
-  downloads: Download,
+  downloads: Library,
+  search: Search,
   mine: UserRound,
 }
 

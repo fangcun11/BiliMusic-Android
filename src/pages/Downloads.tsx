@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, Download, ListPlus, Music, RefreshCw, Trash2, X } from 'lucide-react'
+import { Check, Download, Heart, Library, ListMusic, ListPlus, Music, RefreshCw, Trash2, X } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { useDownloads } from '@/hooks/useDownloads'
 import { cancelDownload, refreshDownloads, startDownload } from '@/services/downloads'
@@ -8,6 +8,7 @@ import ListActions from '@/components/bili/ListActions'
 import { confirmAction } from '@/components/bili/Confirm'
 import { Empty, Page, PageHeader, Spinner } from '@/components/bili/ui'
 import { formatBytes, formatDuration } from '@/utils/format'
+import { loadFavoriteTracks, loadPlaylists } from '@/utils/storage'
 import type { DownloadRecord } from '@/types/downloads'
 
 const stateText: Record<DownloadRecord['state'], string> = {
@@ -26,10 +27,13 @@ export default function Downloads() {
   const records = useDownloads()
   const player = usePlayer()
   const navigate = useNavigate()
+  const [favCount] = useState(() => loadFavoriteTracks().length)
+  const [playlistCount] = useState(() => loadPlaylists().length)
   const [tab, setTab] = useState<TabId>('all')
   const [refreshing, setRefreshing] = useState(false)
 
   const complete = records.filter(record => record.state === 'completed')
+  const totalBytes = complete.reduce((sum, record) => sum + record.parts.reduce((partSum, part) => partSum + part.received, 0), 0)
   const visible = records.filter(record => (
     tab === 'all' ? true : tab === 'completed' ? record.state === 'completed' : record.state !== 'completed'
   ))
@@ -56,8 +60,7 @@ export default function Downloads() {
     <Page>
       <PageHeader
         showBack={false}
-        title="本地"
-        subtitle="已下载歌曲与自动缓存"
+        title="资料库"
         actions={(
           <button
             type="button"
@@ -70,6 +73,29 @@ export default function Downloads() {
           </button>
         )}
       />
+
+      <div className="am-lib-summary">
+        <span className="am-lib-summary__ic"><Library size={19} /></span>
+        <div className="am-lib-summary__main">
+          <b>{favCount} 首喜欢 · {playlistCount} 个歌单</b>
+          <span>本地 {complete.length} 首 · {formatBytes(totalBytes)}</span>
+        </div>
+      </div>
+
+      <div className="am-lib-links">
+        <button type="button" className="am-lib-link" onClick={() => navigate('/favorites')}>
+          <span className="am-lib-link__ic"><Heart size={15} /></span>
+          <span className="am-lib-link__t"><b>我喜欢</b><span>{favCount} 首</span></span>
+        </button>
+        <button type="button" className="am-lib-link" onClick={() => navigate('/playlists')}>
+          <span className="am-lib-link__ic"><ListMusic size={15} /></span>
+          <span className="am-lib-link__t"><b>我的歌单</b><span>{playlistCount} 个</span></span>
+        </button>
+        <button type="button" className="am-lib-link" onClick={() => setTab('all')}>
+          <span className="am-lib-link__ic"><Music size={15} /></span>
+          <span className="am-lib-link__t"><b>本地音乐</b><span>{complete.length} 首</span></span>
+        </button>
+      </div>
 
       <div className="bl-dl-tabs" role="tablist" aria-label="本地音乐分类">
         {([['all', '全部'], ['completed', '已下载'], ['tasks', '下载任务']] as [TabId, string][]).map(([id, label]) => (
@@ -103,7 +129,6 @@ export default function Downloads() {
           action={tab === 'tasks' ? undefined : (
             <>
               <button type="button" className="bl-btn bl-btn--pri" onClick={() => navigate('/search')}>去搜索</button>
-              <button type="button" className="bl-btn" onClick={() => navigate('/subs')}>管理订阅</button>
             </>
           )}
         />

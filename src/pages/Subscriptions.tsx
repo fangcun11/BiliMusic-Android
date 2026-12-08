@@ -29,7 +29,6 @@ export default function Subscriptions() {
   )
   const subscribed = useMemo(() => new Set(subs.map((s) => s.mid)), [subs])
 
-  // 分类计数一次算好，避免每次渲染在 filter 里重复统计
   const countByCat = useMemo(() => {
     const map = new Map<string, number>([['全部', FEATURED_UPS.length]])
     for (const up of FEATURED_UPS) {
@@ -81,48 +80,56 @@ export default function Subscriptions() {
 
   return (
     <Page>
-      <PageHeader
-        title="订阅管理"
-        subtitle={`已订阅 ${subs.length} 位 UP 主`}
-        backTo="/mine"
-      />
+      <PageHeader title="订阅管理" backTo="/mine" />
 
-      <div className="bl-fchips">
+      <div className="am-subsum">
+        <div className="am-subsum__num">
+          <b>{subs.length}</b>
+          <span>位 UP 主</span>
+        </div>
+        <button type="button" className="am-subsum__act" disabled={missingCount === 0} onClick={() => void handleSubscribeAll()}>
+          {missingCount === 0 ? '已全部订阅' : '订阅全部'}
+        </button>
+      </div>
+
+      <div className="am-subcats" role="tablist" aria-label="UP 主分类">
         {(['全部', ...UP_CATEGORIES] as const).map((item) => (
           <button
             key={item}
             type="button"
-            aria-pressed={cat === item}
-            className={`bl-fchip${cat === item ? ' is-on' : ''}`}
+            role="tab"
+            aria-selected={cat === item}
+            className={`am-subcat${cat === item ? ' is-on' : ''}`}
             onClick={() => setCat(item as UpCategory | '全部')}
           >
-            <span>{item}</span>
-            <span aria-hidden="true">{countByCat.get(item) ?? 0}</span>
+            {item}<span aria-hidden="true">{countByCat.get(item) ?? 0}</span>
           </button>
         ))}
       </div>
 
-      <div className="bl-upgrid">
+      <div className="am-sec-head">
+        <h3>{cat === '全部' ? '全部 UP' : `${cat} UP`}</h3>
+        <span>{list.length} 位</span>
+      </div>
+
+      <div className="am-sublist">
         {list.map((up) => {
           const on = subscribed.has(up.mid)
           return (
-            <div key={up.mid} className={`bl-upcard${on ? ' is-on' : ''}`}>
-              <div className="bl-upcard__hd">
-                <img src={up.avatar} alt="" loading="lazy" />
-                <div className="bl-upcard__meta">
-                  <b>{up.name}</b>
-                  <span>{formatCount(up.fans)} 粉丝 · {up.category}</span>
-                </div>
+            <div key={up.mid} className={`am-subrow${on ? ' is-on' : ''}`}>
+              <img src={up.avatar} alt="" loading="lazy" />
+              <div className="am-subrow__meta">
+                <b>{up.name}</b>
+                <span>{up.category} · {formatCount(up.fans)} 粉丝</span>
               </div>
-              <p>{up.note}</p>
               <button
                 type="button"
                 aria-pressed={on}
                 aria-label={on ? `取消订阅 ${up.name}` : `订阅 ${up.name}`}
-                className={`bl-upcard__sub${on ? ' is-on' : ''}`}
+                className={`am-subrow__btn${on ? ' is-on' : ''}`}
                 onClick={() => toggle(up.mid)}
               >
-                {on ? <><Check size={13} />已订阅</> : <><Plus size={13} />订阅</>}
+                {on ? <Check size={16} strokeWidth={2.6} /> : <Plus size={16} />}
               </button>
             </div>
           )
@@ -136,21 +143,9 @@ export default function Subscriptions() {
         </div>
       )}
 
-      <div className="bl-subpage__acts">
-        <button
-          type="button"
-          className="bl-btn"
-          disabled={missingCount === 0}
-          onClick={() => void handleSubscribeAll()}
-        >
-          全部订阅（{FEATURED_UPS.length} 位）
-        </button>
-        <button
-          type="button"
-          className="bl-btn bl-btn--ghost"
-          onClick={() => void handleRestoreDefault()}
-        >
-          恢复默认
+      <div className="am-subfoot">
+        <button type="button" className="am-subfoot__link" onClick={() => void handleRestoreDefault()}>
+          恢复默认订阅
         </button>
       </div>
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowLeft,
@@ -146,7 +146,6 @@ function searchItemToTrack(item: SearchItem): Track {
 
 export default function SearchPage() {
   const location = useLocation()
-  const navigate = useNavigate()
   const player = usePlayer()
   const { openMenu } = useTrackMenu()
   // 子视图（UP 主空间 / 加载中 / 结果 / 空态）统一走全站转场语言：淡入上浮，退出只淡出
@@ -443,12 +442,8 @@ export default function SearchPage() {
 
   return (
     <div ref={pageRootRef} className="bl-srch">
+      <div className="am-head"><h1>搜索</h1></div>
       <div className="bl-srch-top">
-        {!selectedUser && (
-          <button type="button" className="bl-srch-back" aria-label="返回" onClick={() => navigate(-1)}>
-            <ArrowLeft size={18} />
-          </button>
-        )}
         <div className="bl-srch-in">
           {loading ? <Loader2 size={15} className="bl-spin" /> : <Search size={15} />}
           <input
@@ -725,7 +720,6 @@ function EmptySearchMode({
           {searchType === 'video' ? <Music size={22} /> : <Users size={22} />}
         </div>
         <h2 style={{ margin: 0, fontSize: 17 }}>{searchType === 'video' ? '今天想听什么？' : '发现创作者'}</h2>
-        <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--bl-text-3)' }}>点下面的词可以直接搜索</p>
       </div>
 
       <div className="bl-sug">
@@ -739,7 +733,6 @@ function EmptySearchMode({
           <div className="bl-sec">
             <h2 className="bl-sec__t"><span>最近搜索</span></h2>
             <div className="bl-sec__acts">
-              <span className="bl-sec__cnt">最多 10 条</span>
               <button type="button" className="bl-srch-clear" aria-label="清空搜索历史" onClick={onClear}>
                 清空
               </button>

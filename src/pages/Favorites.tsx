@@ -30,7 +30,7 @@ export default function Favorites() {
         title="我喜欢"
         subtitle={`${tracks.length} 首`}
         backTo="/mine"
-        actions={<ListActions tracks={tracks} />}
+        actions={<ListActions tracks={tracks} compact />}
       />
 
       {!tracks.length ? (
@@ -51,7 +51,6 @@ export default function Favorites() {
             <TrackRow
               key={track.id + String(index)}
               track={track}
-              index={index + 1}
               current={player.currentTrack?.id === track.id}
               playing={player.isPlaying}
               onPlay={() => player.playNow(track)}

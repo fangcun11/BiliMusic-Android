@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { MoreHorizontal, Music, RefreshCw, Users } from 'lucide-react'
+import { MoreHorizontal, Music, Play, RefreshCw, Users } from 'lucide-react'
+import { useAuth } from '@/contexts/AuthContext'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
 import ListActions from '@/components/bili/ListActions'
@@ -42,6 +43,7 @@ function appendDedup(prev: SubFeedItem[], list: SubFeedItem[]): SubFeedItem[] {
 export default function Recommend() {
   const navigate = useNavigate()
   const player = usePlayer()
+  const { isLoggedIn, username, avatar } = useAuth()
   const { openMenu } = useTrackMenu()
   const [subs] = useState<Subscription[]>(() => loadSubscriptions())
   const [items, setItems] = useState<SubFeedItem[]>([])
@@ -182,6 +184,9 @@ export default function Recommend() {
 
   const handlePlay = (item: SubFeedItem) => player.playNow(feedToTrack(item))
   const tracks = visible.map(feedToTrack)
+  const hero = visible[0]
+  const today = new Date()
+  const dateLabel = `${today.getMonth() + 1}月${today.getDate()}日 · ${['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][today.getDay()]}`
 
   const moreState: 'idle' | 'loading' | 'error' | 'done' =
     selectedMid === null
@@ -227,12 +232,40 @@ export default function Recommend() {
 
   return (
     <Page>
+      <div className="am-head">
+        <div className="am-head__top">
+          <span className="am-head__date">{dateLabel}</span>
+          <button
+            type="button"
+            className="am-head__avatar"
+            onClick={() => navigate('/mine')}
+            aria-label={isLoggedIn ? username : '我的'}
+          >
+            {isLoggedIn && avatar ? <img src={avatar} alt="" /> : (username || '方').slice(0, 1)}
+          </button>
+        </div>
+        <h1>现在就听</h1>
+      </div>
+
+      {hero ? (
+        <button type="button" className="am-hero" onClick={() => handlePlay(hero)} aria-label={`播放 ${hero.title}`}>
+          {hero.coverUrl ? <img src={hero.coverUrl} alt="" /> : null}
+          <span className="am-hero__shade" aria-hidden="true" />
+          <span className="am-hero__copy">
+            <span className="am-hero__kicker">最新投稿</span>
+            <span className="am-hero__title">{hero.title}</span>
+            <span className="am-hero__sub">{hero.up} · {formatAgo(hero.created)}</span>
+          </span>
+          <span className="am-hero__play"><Play size={19} fill="currentColor" /></span>
+        </button>
+      ) : null}
+
       <div className="bl-subbar">
         <div className="bl-subbar__hd">
-          <b>我的订阅</b>
-          <span>{subs.length} 位 UP</span>
+          <b>订阅的 UP</b>
+          <span>{subs.length} 位</span>
           <button type="button" className="bl-subbar__manage" onClick={() => navigate('/subs')}>
-            <Users size={13} />管理
+            管理
           </button>
         </div>
         <div className="bl-subbar__chips">
@@ -265,7 +298,7 @@ export default function Recommend() {
 
       <div className="bl-reco-sec">
       <Section
-        title={<><Music size={16} color="var(--bl-text-2)" />订阅时间线</>}
+        title="最近更新"
         count={`${visible.length} 条`}
         actions={(
           <>
@@ -287,7 +320,7 @@ export default function Recommend() {
                 紧凑
               </button>
             </div>
-            <ListActions tracks={tracks} />
+            <ListActions tracks={tracks} compact />
           </>
         )}
       >
@@ -347,7 +380,7 @@ export default function Recommend() {
                       }
                     }}
                   >
-                    <Cover src={item.coverUrl} duration={item.duration} plays={item.play} />
+                    <Cover src={item.coverUrl} duration={item.duration} />
                     <div className="bl-feedrow__main">
                       <div className="bl-feedrow__tt">{item.title}</div>
                       <div className="bl-feedrow__mt">

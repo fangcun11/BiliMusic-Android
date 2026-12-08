@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clock, Trash2 } from 'lucide-react'
+import { Clock, Play } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { loadRecentTracks, saveRecentTracks } from '@/utils/storage'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
 import { confirmAction } from '@/components/bili/Confirm'
-import ListActions from '@/components/bili/ListActions'
-import { Empty, Page, PageHeader, TrackRow } from '@/components/bili/ui'
+import { Cover, Empty, Page, PageHeader, TrackRow } from '@/components/bili/ui'
+import { formatDuration } from '@/utils/format'
 import type { Track } from '@/types'
 
 export default function Recent() {
@@ -30,25 +30,21 @@ export default function Recent() {
   }, [tracks.length])
 
   const headerActions = tracks.length ? (
-    <ListActions tracks={tracks}>
-      <button
-        type="button"
-        className="bl-iconbtn is-danger"
-        onClick={handleClear}
-        aria-label="清空最近播放"
-        title="清空最近播放"
-      >
-        <Trash2 size={16} />
-      </button>
-    </ListActions>
+    <button
+      type="button"
+      className="bl-textbtn is-danger"
+      onClick={handleClear}
+      aria-label="清空最近播放"
+    >
+      清除
+    </button>
   ) : null
 
   return (
     <Page>
       <PageHeader
         showBack={false}
-        title="最近播放"
-        subtitle="最近播放过的歌曲"
+        title="最近"
         actions={headerActions}
       />
 
@@ -62,19 +58,30 @@ export default function Recent() {
           )}
         />
       ) : (
-        <div className="bl-list">
-          {tracks.map((track, index) => (
-            <TrackRow
-              key={track.id + String(index)}
-              track={track}
-              index={index + 1}
-              current={player.currentTrack?.id === track.id}
-              playing={player.isPlaying}
-              onPlay={() => player.playNow(track)}
-              onMore={() => openMenu(track)}
-            />
-          ))}
-        </div>
+        <>
+          <div className="am-label">继续收听</div>
+          <button type="button" className="am-continue" onClick={() => player.playNow(tracks[0])}>
+            <Cover src={tracks[0].coverUrl} shape="sq" plain />
+            <span className="am-continue__main">
+              <span className="am-continue__t">{tracks[0].title}</span>
+              <span className="am-continue__s">{tracks[0].artist} · {formatDuration(tracks[0].duration)}</span>
+            </span>
+            <span className="am-continue__p"><Play size={18} fill="currentColor" /></span>
+          </button>
+          <div className="am-label">最近播放</div>
+          <div className="bl-list">
+            {tracks.map((track) => (
+              <TrackRow
+                key={track.id}
+                track={track}
+                current={player.currentTrack?.id === track.id}
+                playing={player.isPlaying}
+                onPlay={() => player.playNow(track)}
+                onMore={() => openMenu(track)}
+              />
+            ))}
+          </div>
+        </>
       )}
     </Page>
   )

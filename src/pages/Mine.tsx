@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAppSettings } from '@/hooks/useAppSettings'
-import { Page } from '@/components/bili/ui'
+import { Page, PageHeader } from '@/components/bili/ui'
 import { loadSubscriptions } from '@/services/subscriptions'
 import { normalizeMobileTabs } from '@/utils/mobileTabs'
 import {
@@ -61,11 +61,21 @@ export default function Mine() {
   // 工具型快捷入口：最近播放 / 本地；搜索由页首胶囊承载，全页只出现一次
   const quick = [
     { label: '最近播放', icon: Clock, onClick: () => navigate('/recent') },
-    { label: '本地', icon: Download, onClick: () => navigate('/downloads') },
+    { label: '本地音乐', icon: Download, onClick: () => navigate('/downloads') },
   ]
 
   return (
     <Page>
+      <PageHeader
+        showBack={false}
+        title="我的"
+        actions={(
+          <button type="button" className="bl-iconbtn" onClick={() => navigate('/settings')} aria-label="设置">
+            <Settings size={18} />
+          </button>
+        )}
+      />
+
       {showSearchPill && (
         <div className="bl-mine__top">
           <button

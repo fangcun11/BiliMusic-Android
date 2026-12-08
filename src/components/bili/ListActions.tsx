@@ -5,9 +5,23 @@ import { Btn } from '@/components/bili/ui'
 import type { Track } from '@/types'
 
 /** 列表级操作：播放全部 / 全部入列（对应播放器已有的 playAll、addTracksToQueue）。 */
-export default function ListActions({ tracks, children }: { tracks: Track[]; children?: ReactNode }) {
+export default function ListActions({ tracks, children, compact = false }: { tracks: Track[]; children?: ReactNode; compact?: boolean }) {
   const { playAll, addTracksToQueue } = usePlayer()
   if (!tracks.length) return null
+
+  if (compact) {
+    return (
+      <>
+        <button type="button" className="am-actbtn am-actbtn--play" onClick={() => playAll(tracks)} aria-label="播放全部" title="播放全部">
+          <Play size={16} fill="currentColor" />
+        </button>
+        <button type="button" className="am-actbtn" onClick={() => addTracksToQueue(tracks)} aria-label="全部加入队列" title="全部加入队列">
+          <ListPlus size={16} />
+        </button>
+        {children}
+      </>
+    )
+  }
 
   return (
     <>
