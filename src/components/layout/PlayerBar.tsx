@@ -73,15 +73,17 @@ export default function PlayerBar() {
           </div>
         </div>
 
-        <button
-          type="button"
-          className={`bl-mini__btn ${track.isLiked ? 'is-on' : ''}`}
-          aria-label={track.isLiked ? '取消喜欢' : '喜欢'}
-          aria-pressed={Boolean(track.isLiked)}
-          onClick={() => player.toggleLike(track.id)}
-        >
-          <Heart size={18} fill={track.isLiked ? 'currentColor' : 'none'} />
-        </button>
+        {!mobile && (
+          <button
+            type="button"
+            className={`bl-mini__btn ${track.isLiked ? 'is-on' : ''}`}
+            aria-label={track.isLiked ? '取消喜欢' : '喜欢'}
+            aria-pressed={Boolean(track.isLiked)}
+            onClick={() => player.toggleLike(track.id)}
+          >
+            <Heart size={18} fill={track.isLiked ? 'currentColor' : 'none'} />
+          </button>
+        )}
       </div>
 
       {!mobile && (
@@ -107,9 +109,11 @@ export default function PlayerBar() {
         </div>
       )}
 
-      <button type="button" className="bl-mini__btn" aria-label="上一首" onClick={player.prev}>
-        <SkipBack size={19} fill="currentColor" />
-      </button>
+      {!mobile && (
+        <button type="button" className="bl-mini__btn" aria-label="上一首" onClick={player.prev}>
+          <SkipBack size={19} fill="currentColor" />
+        </button>
+      )}
       <button
         type="button"
         className="bl-mini__btn"
@@ -121,15 +125,17 @@ export default function PlayerBar() {
       <button type="button" className="bl-mini__btn" aria-label="下一首" onClick={player.next}>
         <SkipForward size={19} />
       </button>
-      <button
-        type="button"
-        className={`bl-mini__btn ${mode.active ? 'is-on' : ''}`}
-        aria-label={`播放队列（${mode.label}）`}
-        title={mode.label}
-        onClick={() => open('queue')}
-      >
-        <ListMusic size={19} />
-      </button>
+      {!mobile && (
+        <button
+          type="button"
+          className={`bl-mini__btn ${mode.active ? 'is-on' : ''}`}
+          aria-label={`播放队列（${mode.label}）`}
+          title={mode.label}
+          onClick={() => open('queue')}
+        >
+          <ListMusic size={19} />
+        </button>
+      )}
     </div>
   )
 }
