@@ -61,6 +61,20 @@
 }
 .bl-route[hidden] { display: none; }
 
+/* 状态栏遮罩：内容滚到状态栏下面时不再和系统时间 / 图标叠在一起。
+   吸顶头（.bl-ph.is-sticky z-index 9、.bl-srch-top 12）自带安全区留白，层级在它之上。 */
+.bl-view::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--bl-safe-t);
+  background: var(--bl-bg);
+  pointer-events: none;
+  z-index: 8;
+}
+
 .bl-page {
   max-width: 720px;
   padding: 0 16px 96px;
@@ -441,7 +455,7 @@
 
 /* 首页信息流：日期变成轻量小节标题，不再满屏大图分组 */
 .bl-feed { background: transparent; }
-.bl-feed__day { padding: 18px 0 6px; background: transparent; border: 0; }
+.bl-feed__day { padding: 18px 0 6px; background: var(--bl-bg); border: 0; top: var(--bl-safe-t); }
 .bl-feed__day span { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--bl-text-3); }
 .bl-feedrow { padding: 8px 0; gap: 12px; border-radius: 0; background: transparent; }
 .bl-feedrow + .bl-feedrow { border-top: 0.5px solid var(--bl-line); }
@@ -469,11 +483,14 @@
   position: sticky;
   top: 0;
   z-index: 12;
-  padding: 6px 0 10px;
+  /* 满宽吸顶 + 自己吃掉状态栏高度，否则搜索框会被系统时间盖住 */
+  margin: 0 -16px;
+  padding: calc(var(--bl-safe-t) + 6px) 16px 10px;
   background: rgba(245, 245, 247, 0.9);
   border: 0;
   backdrop-filter: blur(18px) saturate(1.4);
 }
+[data-theme="dark"] .bl-srch-top { background: rgba(15, 15, 16, 0.88); }
 .bl-srch-in {
   height: 36px;
   border-radius: 10px;

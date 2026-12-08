@@ -20,6 +20,14 @@ import { loadAppSettings } from '@/utils/storage'
 /** 最多同时保活多少个路由：5 个底栏 tab + 少量二级页，超出按最近访问淘汰 */
 const MAX_KEPT_PAGES = 8
 
+/**
+ * 纯重定向路由（App.tsx 里的 <Navigate to="/recommend" replace />）绝不能进保活缓存。
+ * <Navigate> 的跳转写在「无依赖数组」的 useEffect 里，而保活节点会在每次路由变化时
+ * 因 router context 传播而重渲染 —— 于是每切一次页都会被它 replace 回 /recommend，
+ * 真机表现就是底栏怎么点都停在首页。
+ */
+const REDIRECT_PATHS = new Set(['/', '/discover'])
+
 export default function MainLayout() {
   const location = useLocation()
   const navigate = useNavigate()
@@ -40,8 +48,9 @@ export default function MainLayout() {
    */
   const pagesRef = useRef(new Map<string, ReactNode>())
   const orderRef = useRef<string[]>([])
-  if (outlet) {
-    const path = location.pathname
+  const path = location.pathname
+  const keepAlive = !REDIRECT_PATHS.has(path)
+  if (outlet && keepAlive) {
     pagesRef.current.set(path, outlet)
     const seen = orderRef.current.indexOf(path)
     if (seen >= 0) orderRef.current.splice(seen, 1)
@@ -99,14 +108,20 @@ export default function MainLayout() {
       <TitleBar />
       <TopBar />
       <main className="bl-view" id="bl-view">
-        {Array.from(pagesRef.current).map(([path, element]) => {
-          const active = path === location.pathname
+        {Array.from(pagesRef.current).map(([cachedPath, element]) => {
+          const active = cachedPath === path
           return (
-            <div key={path} className="bl-route" data-active={active ? '1' : '0'} hidden={!active}>
+            <div key={cachedPath} className="bl-route" data-active={active ? '1' : '0'} hidden={!active}>
               <RouteActiveContext.Provider value={active}>{element}</RouteActiveContext.Provider>
             </div>
           )
         })}
+        {/* 重定向路由只渲染一次、立刻跳走，不进缓存（见 REDIRECT_PATHS） */}
+        {outlet && !keepAlive ? (
+          <div className="bl-route" data-active="1">
+            <RouteActiveContext.Provider value>{outlet}</RouteActiveContext.Provider>
+          </div>
+        ) : null}
       </main>
       <PlayerBar />
       <TabBar />
