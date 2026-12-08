@@ -4,16 +4,14 @@
  * 这里只放包裹层布局与无障碍兜底，不新增关键帧动画。
  * ============================================================ */
 
-/* 路由转场包裹层：只参与 opacity / transform 合成，不做 layout 动画 */
+/* 路由转场包裹层：只作为布局容器，不做透明度 / transform 动画 */
 .bl-route {
   position: relative;
-  will-change: opacity, transform;
 }
 
-/* 系统要求减动效：关掉过渡与合成提示（JS 侧由 useReducedMotion 直接落终态） */
+/* 系统要求减动效：页内子视图也直接落到终态（JS 侧由 useReducedMotion 处理） */
 @media (prefers-reduced-motion: reduce) {
   .bl-route {
-    will-change: auto;
     animation: none !important;
     transition: none !important;
   }

@@ -1,5 +1,5 @@
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import type { PluginListenerHandle } from '@capacitor/core'
@@ -35,9 +35,10 @@ export default function MainLayout() {
     void trimCache(cacheLimitMb)
   }, [])
 
-  // 路由切换：回到顶部，并收起全屏播放页（底栏切页后直接看到目标页面）
-  useEffect(() => {
-    viewRef.current?.scrollTo({ top: 0 })
+  // 路由切换：在首帧绘制前回到顶部，并收起全屏播放页（底栏切页后直接看到目标页面）
+  useLayoutEffect(() => {
+    const view = viewRef.current
+    if (view) view.scrollTop = 0
     closePlayer()
   }, [location.pathname, closePlayer])
 
@@ -77,7 +78,7 @@ export default function MainLayout() {
       <TitleBar />
       <TopBar />
       <main className="bl-view" id="bl-view" ref={viewRef}>
-        <RouteTransition routeKey={location.pathname}>
+        <RouteTransition>
           <Outlet />
         </RouteTransition>
       </main>

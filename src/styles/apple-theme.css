@@ -38,7 +38,7 @@
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Noto Sans SC", "PingFang SC", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-.bl-view { background: var(--bl-bg); }
+.bl-view { background: var(--bl-bg); scroll-behavior: auto; }
 .bl-page {
   max-width: 720px;
   padding: 0 16px 96px;

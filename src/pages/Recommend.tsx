@@ -40,22 +40,42 @@ function appendDedup(prev: SubFeedItem[], list: SubFeedItem[]): SubFeedItem[] {
   return [...prev, ...list.filter((i) => !seen.has(i.bvid))]
 }
 
+type FeedSnapshot = {
+  signature: string
+  items: SubFeedItem[]
+  done: boolean
+  page: number
+}
+
+/** 返回 tab 时直接复用上一次时间线，避免重新挂载出现整屏 spinner / 闪白 */
+let feedSnapshot: FeedSnapshot | null = null
+
+function feedSignature(subs: Subscription[]): string {
+  return subs.map(sub => sub.mid).sort((a, b) => a - b).join(',')
+}
+
+function readFeedSnapshot(subs: Subscription[]): FeedSnapshot | null {
+  if (!feedSnapshot) return null
+  return feedSnapshot.signature === feedSignature(subs) ? feedSnapshot : null
+}
+
 export default function Recommend() {
   const navigate = useNavigate()
   const player = usePlayer()
   const { isLoggedIn, username, avatar } = useAuth()
   const { openMenu } = useTrackMenu()
   const [subs] = useState<Subscription[]>(() => loadSubscriptions())
-  const [items, setItems] = useState<SubFeedItem[]>([])
+  const initialFeedRef = useRef<FeedSnapshot | null>(readFeedSnapshot(subs))
+  const [items, setItems] = useState<SubFeedItem[]>(() => initialFeedRef.current?.items ?? [])
   const [selectedMid, setSelectedMid] = useState<number | null>(null)
   const [compact, setCompact] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !initialFeedRef.current)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [done, setDone] = useState(false)
+  const [done, setDone] = useState(() => initialFeedRef.current?.done ?? false)
   const [error, setError] = useState(false)
   // 加载更多失败单独记，不要和整页首屏失败共用 error（否则整页会被错误态替换）
   const [moreError, setMoreError] = useState(false)
-  const pageRef = useRef(1)
+  const pageRef = useRef(initialFeedRef.current?.page ?? 1)
 
   // 选中单个 UP 时，为其维护独立缓存、分页计数与加载状态，避免拉全部订阅的下一页
   const [upCache, setUpCache] = useState<Record<number, SubFeedItem[]>>({})
@@ -88,10 +108,22 @@ export default function Recommend() {
   }
 
   useEffect(() => {
+    // 有本次会话的时间线快照就直接渲染；只有首次进入或订阅变化后才重新拉取
+    if (initialFeedRef.current) return
     void load(subs)
     // subs 只在进入页面时读取一次；订阅管理页返回时会重新挂载
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subs])
+
+  useEffect(() => {
+    if (loading || !subs.length || (!items.length && !done)) return
+    feedSnapshot = {
+      signature: feedSignature(subs),
+      items,
+      done,
+      page: pageRef.current,
+    }
+  }, [items, done, loading, subs])
 
   const loadUpFirst = async (sub: Subscription) => {
     setUpLoading((prev) => ({ ...prev, [sub.mid]: true }))
