@@ -42,7 +42,7 @@ export default function PlayerBar() {
           onClick={() => open('lyrics')}
           aria-label="打开播放页"
         >
-          <span className="bl-cv bl-cv--plain" style={{ width: 40, height: 40 }}>
+          <span className="bl-cv bl-cv--plain" style={{ width: 44, height: 44 }}>
             {track.coverUrl ? <img src={track.coverUrl} alt="" /> : null}
           </span>
         </button>
