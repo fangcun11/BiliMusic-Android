@@ -1,15 +1,10 @@
 /* ============================================================
- * 审计第二轮 · 统一转场语言（路由切换 / 页内子视图）
+ * 审计第二轮 · 统一转场语言（页内子视图）
  * 动效参数由 src/components/bili/Transitions.tsx 唯一维护；
- * 这里只放包裹层布局与无障碍兜底，不新增关键帧动画。
+ * 路由包裹层 .bl-route 的布局见 apple-theme.css（页面保活容器）。
  * ============================================================ */
 
-/* 路由转场包裹层：只作为布局容器，不做透明度 / transform 动画 */
-.bl-route {
-  position: relative;
-}
-
-/* 系统要求减动效：页内子视图也直接落到终态（JS 侧由 useReducedMotion 处理） */
+/* 系统要求减动效：页内子视图直接落到终态（JS 侧由 useReducedMotion 处理） */
 @media (prefers-reduced-motion: reduce) {
   .bl-route {
     animation: none !important;

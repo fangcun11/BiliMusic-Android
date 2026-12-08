@@ -1,5 +1,4 @@
 import { useReducedMotion } from 'framer-motion'
-import type { ReactNode } from 'react'
 
 /**
  * 全站统一转场语言。
@@ -10,8 +9,8 @@ import type { ReactNode } from 'react'
  * - 只动画 opacity + transform，不触发 layout
  * - 尊重系统 prefers-reduced-motion：减动效时直接落到终态，不跑过渡
  *
- * 路由切换不再做淡出 / 淡入：旧页面退出到新页面进场之间会出现一整段空屏，
- * 在移动端 WebView 上就是肉眼可见的闪白。tab 与二级页改为瞬时切换。
+ * 路由切换不做淡出 / 淡入：旧页面退出到新页面进场之间会出现一整段空屏，
+ * 在移动端 WebView 上就是肉眼可见的闪白。tab 与二级页由 MainLayout 保活并瞬时切换。
  */
 
 export const TRANSITION_ENTER_DURATION = 0.2
@@ -28,12 +27,4 @@ export function useViewMotion() {
     exit: reducedMotion ? { opacity: 1 } : { opacity: 0 },
     transition: { duration: TRANSITION_ENTER_DURATION, ease: EASE_OUT },
   }
-}
-
-/**
- * 路由切换包裹层：只保留布局容器，不做淡入淡出。
- * 全屏播放页（NowPlaying）是 .bl-app 下的兄弟浮层，不在此包裹范围内。
- */
-export function RouteTransition({ children }: { children: ReactNode }) {
-  return <div className="bl-route">{children}</div>
 }

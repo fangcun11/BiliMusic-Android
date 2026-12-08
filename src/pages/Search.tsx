@@ -309,7 +309,12 @@ export default function SearchPage() {
 
   useEffect(() => {
     const artistName = (location.state as SearchRouteState | null)?.openArtist
-    if (!artistName || consumedOpenArtistRef.current === artistName) return
+    // 页面保活后组件不会重新挂载：离开搜索页时清掉「已消费」标记，下次带同一歌手回来还能再打开
+    if (!artistName) {
+      consumedOpenArtistRef.current = ''
+      return
+    }
+    if (consumedOpenArtistRef.current === artistName) return
     consumedOpenArtistRef.current = artistName
     void openArtistSpace(artistName)
   }, [location.state, openArtistSpace])

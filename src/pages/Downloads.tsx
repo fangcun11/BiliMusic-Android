@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Check, Download, Heart, Library, ListMusic, ListPlus, Music, RefreshCw, Trash2, X } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { useDownloads } from '@/hooks/useDownloads'
+import { useRouteActive } from '@/contexts/RouteActiveContext'
 import { cancelDownload, refreshDownloads, startDownload } from '@/services/downloads'
 import ListActions from '@/components/bili/ListActions'
 import { confirmAction } from '@/components/bili/Confirm'
@@ -27,10 +28,18 @@ export default function Downloads() {
   const records = useDownloads()
   const player = usePlayer()
   const navigate = useNavigate()
-  const [favCount] = useState(() => loadFavoriteTracks().length)
-  const [playlistCount] = useState(() => loadPlaylists().length)
+  const active = useRouteActive()
+  const [favCount, setFavCount] = useState(() => loadFavoriteTracks().length)
+  const [playlistCount, setPlaylistCount] = useState(() => loadPlaylists().length)
   const [tab, setTab] = useState<TabId>('all')
   const [refreshing, setRefreshing] = useState(false)
+
+  // 页面保活后不会重新挂载：回到这个 tab 时重新读一次数量
+  useEffect(() => {
+    if (!active) return
+    setFavCount(loadFavoriteTracks().length)
+    setPlaylistCount(loadPlaylists().length)
+  }, [active])
 
   const complete = records.filter(record => record.state === 'completed')
   const totalBytes = complete.reduce((sum, record) => sum + record.parts.reduce((partSum, part) => partSum + part.received, 0), 0)

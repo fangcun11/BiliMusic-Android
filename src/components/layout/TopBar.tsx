@@ -28,7 +28,8 @@ export default function TopBar() {
   const [scrolled, setScrolled] = useState(false)
 
   useEffect(() => {
-    const el = document.getElementById('bl-view')
+    // 页面保活后每个路由各自滚动，监听当前可见的那个容器
+    const el = document.querySelector<HTMLElement>('.bl-route[data-active="1"]')
     if (!el) return
     const onScroll = () => setScrolled(el.scrollTop > 4)
     el.addEventListener('scroll', onScroll, { passive: true })

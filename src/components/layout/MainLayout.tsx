@@ -1,5 +1,5 @@
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useLocation, useNavigate, useOutlet } from 'react-router-dom'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import type { PluginListenerHandle } from '@capacitor/core'
@@ -11,16 +11,19 @@ import NowPlaying from '@/components/NowPlaying'
 import { useNowPlaying } from '@/contexts/NowPlayingContext'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { ConfirmHost } from '@/components/bili/Confirm'
-import { RouteTransition } from '@/components/bili/Transitions'
+import { RouteActiveContext } from '@/contexts/RouteActiveContext'
 import { syncSystemBarsWithTheme } from '@/services/systemBars'
 import { dispatchBack } from '@/services/backStack'
 import { trimCache } from '@/services/autoCache'
 import { loadAppSettings } from '@/utils/storage'
 
+/** 最多同时保活多少个路由：5 个底栏 tab + 少量二级页，超出按最近访问淘汰 */
+const MAX_KEPT_PAGES = 8
+
 export default function MainLayout() {
   const location = useLocation()
   const navigate = useNavigate()
-  const viewRef = useRef<HTMLElement>(null)
+  const outlet = useOutlet()
   // react-router 的首条历史 key 是 'default'，据此判断还能不能后退
   const locationKeyRef = useRef(location.key)
   locationKeyRef.current = location.key
@@ -29,16 +32,34 @@ export default function MainLayout() {
   const { currentTrack } = usePlayer()
   const hasTrack = Boolean(currentTrack)
 
+  /**
+   * 页面保活：访问过的路由保留挂载，切回时直接显示。
+   * 页面不重新挂载 → 不重拉数据、不重载封面、滚动位置保留，
+   * 也不会出现「先卸载再挂载」造成的闪白。useOutlet() 返回的节点自带
+   * 该路由的 match / params 上下文，直接缓存渲染不会丢 useParams。
+   */
+  const pagesRef = useRef(new Map<string, ReactNode>())
+  const orderRef = useRef<string[]>([])
+  if (outlet) {
+    const path = location.pathname
+    pagesRef.current.set(path, outlet)
+    const seen = orderRef.current.indexOf(path)
+    if (seen >= 0) orderRef.current.splice(seen, 1)
+    orderRef.current.push(path)
+    while (orderRef.current.length > MAX_KEPT_PAGES) {
+      const dropped = orderRef.current.shift()
+      if (dropped && dropped !== path) pagesRef.current.delete(dropped)
+    }
+  }
+
   // 启动时按当前上限清一次：上次退出前的缓存可能已超过用户调小的容量
   useEffect(() => {
     const { cacheLimitMb } = loadAppSettings()
     void trimCache(cacheLimitMb)
   }, [])
 
-  // 路由切换：在首帧绘制前回到顶部，并收起全屏播放页（底栏切页后直接看到目标页面）
-  useLayoutEffect(() => {
-    const view = viewRef.current
-    if (view) view.scrollTop = 0
+  // 路由切换：收起全屏播放页（底栏切页后直接看到目标页面）；滚动位置由保活容器各自保留
+  useEffect(() => {
     closePlayer()
   }, [location.pathname, closePlayer])
 
@@ -77,10 +98,15 @@ export default function MainLayout() {
     <div className="bl-app" data-playing={hasTrack ? '1' : '0'}>
       <TitleBar />
       <TopBar />
-      <main className="bl-view" id="bl-view" ref={viewRef}>
-        <RouteTransition>
-          <Outlet />
-        </RouteTransition>
+      <main className="bl-view" id="bl-view">
+        {Array.from(pagesRef.current).map(([path, element]) => {
+          const active = path === location.pathname
+          return (
+            <div key={path} className="bl-route" data-active={active ? '1' : '0'} hidden={!active}>
+              <RouteActiveContext.Provider value={active}>{element}</RouteActiveContext.Provider>
+            </div>
+          )
+        })}
       </main>
       <PlayerBar />
       <TabBar />

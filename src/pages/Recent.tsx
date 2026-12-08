@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Clock, Play } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { loadRecentTracks, saveRecentTracks } from '@/utils/storage'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
+import { useRouteActive } from '@/contexts/RouteActiveContext'
 import { confirmAction } from '@/components/bili/Confirm'
 import { Cover, Empty, Page, PageHeader, TrackRow } from '@/components/bili/ui'
 import { formatDuration } from '@/utils/format'
@@ -14,6 +15,13 @@ export default function Recent() {
   const player = usePlayer()
   const { openMenu } = useTrackMenu()
   const navigate = useNavigate()
+  const active = useRouteActive()
+
+  // 页面保活后不会重新挂载：回到这个 tab 时重新读一次，播放记录才会跟上
+  useEffect(() => {
+    if (!active) return
+    setTracks(loadRecentTracks())
+  }, [active])
 
   const handleClear = useCallback(() => {
     if (!tracks.length) return

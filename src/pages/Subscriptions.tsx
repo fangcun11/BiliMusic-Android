@@ -9,6 +9,7 @@ import {
   type Subscription,
 } from '@/services/subscriptions'
 import { confirmAction } from '@/components/bili/Confirm'
+import { useRouteActive } from '@/contexts/RouteActiveContext'
 import { Page, PageHeader } from '@/components/bili/ui'
 import { formatCount } from '@/utils/format'
 
@@ -16,12 +17,19 @@ const UNDO_WINDOW = 8000
 
 export default function Subscriptions() {
   const [subs, setSubs] = useState<Subscription[]>(() => loadSubscriptions())
+  const active = useRouteActive()
   const [cat, setCat] = useState<UpCategory | '全部'>('全部')
   const [undoLabel, setUndoLabel] = useState<string | null>(null)
   const snapshotRef = useRef<Subscription[]>(subs)
   const timerRef = useRef<number | undefined>(undefined)
 
   useEffect(() => () => window.clearTimeout(timerRef.current), [])
+
+  // 页面保活后不会重新挂载：回到这个页时重新读一次，首页改过的订阅也要同步
+  useEffect(() => {
+    if (!active) return
+    setSubs(loadSubscriptions())
+  }, [active])
 
   const list = useMemo(
     () => (cat === '全部' ? FEATURED_UPS : FEATURED_UPS.filter((u) => u.category === cat)),

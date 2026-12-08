@@ -4,6 +4,7 @@ import { MoreHorizontal, Music, Play, RefreshCw, Users } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
+import { useRouteActive } from '@/contexts/RouteActiveContext'
 import ListActions from '@/components/bili/ListActions'
 import { Cover, Empty, Page, Section, Spinner, TrackRow } from '@/components/bili/ui'
 import { fetchSubscriptionPage, loadSubscriptions, type SubFeedItem, type Subscription } from '@/services/subscriptions'
@@ -64,8 +65,12 @@ export default function Recommend() {
   const player = usePlayer()
   const { isLoggedIn, username, avatar } = useAuth()
   const { openMenu } = useTrackMenu()
-  const [subs] = useState<Subscription[]>(() => loadSubscriptions())
+  const active = useRouteActive()
+  const [subs, setSubs] = useState<Subscription[]>(() => loadSubscriptions())
+  const signature = feedSignature(subs)
   const initialFeedRef = useRef<FeedSnapshot | null>(readFeedSnapshot(subs))
+  // 已经按哪份订阅加载过：签名不变就不重复拉取；没有可用快照时首帧就要拉
+  const loadedSignatureRef = useRef<string | null>(initialFeedRef.current ? signature : null)
   const [items, setItems] = useState<SubFeedItem[]>(() => initialFeedRef.current?.items ?? [])
   const [selectedMid, setSelectedMid] = useState<number | null>(null)
   const [compact, setCompact] = useState(false)
@@ -107,13 +112,34 @@ export default function Recommend() {
     }
   }
 
+  // 页面保活后不会重新挂载：回到这个 tab 时重新读一次订阅（订阅管理页可能改过）
   useEffect(() => {
-    // 有本次会话的时间线快照就直接渲染；只有首次进入或订阅变化后才重新拉取
-    if (initialFeedRef.current) return
+    if (!active) return
+    setSubs(loadSubscriptions())
+  }, [active])
+
+  // 订阅集合变了才重新拉取；没变就沿用会话内快照，不出现整屏 spinner
+  useEffect(() => {
+    if (loadedSignatureRef.current === signature) return
+    loadedSignatureRef.current = signature
+    const snapshot = readFeedSnapshot(subs)
+    if (snapshot) {
+      setItems(snapshot.items)
+      setDone(snapshot.done)
+      setError(false)
+      setMoreError(false)
+      setLoading(false)
+      pageRef.current = snapshot.page
+      return
+    }
     void load(subs)
-    // subs 只在进入页面时读取一次；订阅管理页返回时会重新挂载
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subs])
+  }, [signature])
+
+  // 选中的 UP 被取消订阅后回到「全部」
+  useEffect(() => {
+    if (selectedMid !== null && !subs.some(sub => sub.mid === selectedMid)) setSelectedMid(null)
+  }, [subs, selectedMid])
 
   useEffect(() => {
     if (loading || !subs.length || (!items.length && !done)) return

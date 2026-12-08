@@ -39,6 +39,28 @@
   -webkit-font-smoothing: antialiased;
 }
 .bl-view { background: var(--bl-bg); scroll-behavior: auto; }
+
+/* ---------- 页面保活：.bl-view 只做定位容器，每个路由各自滚动 ---------- */
+/* 路由切换不再卸载页面，切回时直接显示：不重拉数据、不重载封面、滚动位置保留 */
+.bl-view {
+  position: relative;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.bl-app[data-playing="1"] .bl-view { padding-bottom: 0; }
+.bl-route {
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: calc(var(--bl-tab-h) + var(--bl-safe-b) + var(--bl-sp-4));
+}
+.bl-app[data-playing="1"] .bl-route {
+  padding-bottom: calc(var(--bl-tab-h) + var(--bl-safe-b) + var(--bl-mini-h) + var(--bl-sp-4));
+}
+.bl-route[hidden] { display: none; }
+
 .bl-page {
   max-width: 720px;
   padding: 0 16px 96px;
