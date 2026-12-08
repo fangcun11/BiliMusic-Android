@@ -28,6 +28,11 @@ export default function Subscriptions() {
     [cat],
   )
   const subscribed = useMemo(() => new Set(subs.map((s) => s.mid)), [subs])
+  // 已订阅置顶，避免摘要显示 N 位却在首屏看不到一个勾
+  const orderedList = useMemo(
+    () => [...list].sort((a, b) => Number(subscribed.has(b.mid)) - Number(subscribed.has(a.mid))),
+    [list, subscribed],
+  )
 
   const countByCat = useMemo(() => {
     const map = new Map<string, number>([['全部', FEATURED_UPS.length]])
@@ -113,7 +118,7 @@ export default function Subscriptions() {
       </div>
 
       <div className="am-sublist">
-        {list.map((up) => {
+        {orderedList.map((up) => {
           const on = subscribed.has(up.mid)
           return (
             <div key={up.mid} className={`am-subrow${on ? ' is-on' : ''}`}>

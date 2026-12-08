@@ -97,6 +97,8 @@ export default function Downloads() {
         </button>
       </div>
 
+      <div className="am-label">本地音乐</div>
+
       <div className="bl-dl-tabs" role="tablist" aria-label="本地音乐分类">
         {([['all', '全部'], ['completed', '已下载'], ['tasks', '下载任务']] as [TabId, string][]).map(([id, label]) => (
           <button
