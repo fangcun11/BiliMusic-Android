@@ -196,18 +196,45 @@ export default function NowPlaying() {
     return () => window.removeEventListener('keydown', onKey)
   }, [expanded, close])
 
+  // 歌词开合：关闭时先让歌词层自己淡出，240ms 后再撤掉布局类，
+  // 否则 .is-lyrics 一移除 display/尺寸同步生效，退出方向看不到任何动画。
+  const lyricTimerRef = useRef<number | null>(null)
+  const [lyricClosing, setLyricClosing] = useState(false)
+
+  const showLyrics = useCallback((next: boolean) => {
+    if (lyricTimerRef.current !== null) {
+      window.clearTimeout(lyricTimerRef.current)
+      lyricTimerRef.current = null
+    }
+    if (next) {
+      setLyricClosing(false)
+      setLyricsOpen(true)
+      return
+    }
+    setLyricClosing(true)
+    lyricTimerRef.current = window.setTimeout(() => {
+      setLyricClosing(false)
+      setLyricsOpen(false)
+      lyricTimerRef.current = null
+    }, 240)
+  }, [])
+
+  useEffect(() => () => {
+    if (lyricTimerRef.current !== null) window.clearTimeout(lyricTimerRef.current)
+  }, [])
+
   // 打开播放页时按来源决定展示：迷你条信息区 → 歌词（跟随设置），队列/评论按钮 → 对应弹层
   useEffect(() => {
     if (!expanded) return
     if (tab === 'queue') {
       setQueueOpen(true)
-      setLyricsOpen(false)
+      showLyrics(false)
     } else if (tab === 'comments') {
       setCommentsOpen(true)
     } else {
-      setLyricsOpen(settings.showLyrics)
+      showLyrics(settings.showLyrics)
     }
-  }, [expanded, tab, settings.showLyrics])
+  }, [expanded, tab, settings.showLyrics, showLyrics])
 
   useEffect(() => {
     const api = window.electronAPI
@@ -248,7 +275,7 @@ export default function NowPlaying() {
   // 更多菜单里的「搜索歌词」：先切到歌词，再让歌词面板弹出搜索
   const openLyricSearch = () => {
     setMoreOpen(false)
-    setLyricsOpen(true)
+    showLyrics(true)
     setLyricSearchTick(value => value + 1)
   }
 
@@ -337,7 +364,7 @@ export default function NowPlaying() {
             <button
               type="button"
               className="bl-player__coverbtn"
-              onClick={() => setLyricsOpen(value => !value)}
+              onClick={() => showLyrics(!lyricsOpen)}
               aria-label={lyricsOpen ? '返回封面' : '查看歌词'}
               title={lyricsOpen ? '返回封面' : '查看歌词'}
             >
@@ -378,7 +405,7 @@ export default function NowPlaying() {
               <h1
                 ref={ttRef}
                 className={`bl-player__tt${ttOver > 0 ? ' is-scroll' : ''}`}
-                onClick={() => setLyricsOpen(true)}
+                onClick={() => showLyrics(true)}
               >
                 <span
                   className={ttOver > 0 ? 'is-marquee' : undefined}
@@ -430,8 +457,10 @@ export default function NowPlaying() {
           <motion.div
             className="bl-player__lyrics"
             initial={false}
-            animate={lyricsOpen ? { opacity: 1, y: 0 } : { opacity: 0, y: 26 }}
-            transition={{ type: 'spring', stiffness: 520, damping: 32, mass: 0.9 }}
+            animate={lyricsOpen && !lyricClosing ? { opacity: 1, y: 0 } : { opacity: 0, y: 44 }}
+            transition={lyricClosing
+              ? { duration: 0.22, ease: [0.36, 0, 0.72, 1] }
+              : { type: 'spring', stiffness: 520, damping: 32, mass: 0.9 }}
           >
             <LyricsPanel
               lyrics={lyrics}
@@ -442,7 +471,7 @@ export default function NowPlaying() {
               onTogglePlay={player.togglePlay}
               onSeek={setProgress}
               searchSignal={lyricSearchTick}
-              onBack={() => setLyricsOpen(false)}
+              onBack={() => showLyrics(false)}
             />
           </motion.div>
 

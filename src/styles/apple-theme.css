@@ -854,6 +854,7 @@
 .bl-player__actbtn {
   width: 30px;
   height: 30px;
+  transition: width 0.4s cubic-bezier(0.22, 0.9, 0.24, 1), height 0.4s cubic-bezier(0.22, 0.9, 0.24, 1);
   display: grid;
   place-items: center;
   padding: 0;
@@ -1053,6 +1054,7 @@
 .bl-player.is-lyrics .bl-player__artist { width: 100%; margin-top: 1px; font-size: 12.5px; text-align: center; }
 .bl-player.is-lyrics .bl-player__actbtn { width: 26px; height: 26px; }
 .bl-player.is-lyrics .bl-player__actbtn svg { width: 18px; height: 18px; }
+.bl-player__actbtn svg { transition: width 0.4s cubic-bezier(0.22, 0.9, 0.24, 1), height 0.4s cubic-bezier(0.22, 0.9, 0.24, 1); }
 
 /* 歌词态把控制区收一点，把高度让给歌词 */
 .bl-player.is-lyrics .bl-player__seek { margin-top: 12px; }
