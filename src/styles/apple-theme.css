@@ -739,6 +739,11 @@
 
 /* ---------- 播放页：MeiloX / Apple Music 26 版式 ---------- */
 /* 背景：封面调色的亮渐变，不压黑 */
+/* 顶部三段可下拉收起：接管触摸以拿到跟手位移，其它区域保持正常滚动 */
+.bl-player__nav,
+.bl-player__stage,
+.bl-player__meta { touch-action: none; }
+
 .bl-player { background: #06040c; }
 .bl-player__bg {
   inset: -60px;
@@ -1122,7 +1127,11 @@
   font-size: 18px;
   line-height: 1.42;
   color: rgba(255, 255, 255, 0.28);
-  transition: color 0.2s, font-size 0.2s;
+  transition:
+    color 0.3s cubic-bezier(0.2, 1.2, 0.3, 1),
+    font-size 0.34s cubic-bezier(0.2, 1.14, 0.3, 1),
+    font-weight 0.34s cubic-bezier(0.2, 1.14, 0.3, 1),
+    letter-spacing 0.34s cubic-bezier(0.2, 1.14, 0.3, 1);
 }
 .bl-ln.is-near { color: rgba(255, 255, 255, 0.46); }
 .bl-ln.is-on { color: #fff; font-size: 23px; font-weight: 700; letter-spacing: -0.02em; }

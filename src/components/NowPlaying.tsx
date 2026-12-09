@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -76,6 +76,67 @@ export default function NowPlaying() {
   const [seeking, setSeeking] = useState(false)
   const [ttOver, setTtOver] = useState(0)
   const ttRef = useRef<HTMLHeadingElement>(null)
+
+  // 下拉收起：跟手位移，超过阈值或快速下滑即关闭（歌词滚动 / 滑块 / 弹层不参与）
+  const dragRef = useRef({ active: false, startY: 0, dy: 0, startTime: 0, moved: false })
+
+  const onPanelPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    const target = event.target as HTMLElement | null
+    if (target?.closest('.bl-lyr__scroll, input, textarea, select, .bl-mask, .bl-sheet')) return
+    const s = dragRef.current
+    s.active = true
+    s.startY = event.clientY
+    s.dy = 0
+    s.startTime = performance.now()
+    s.moved = false
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+  }
+
+  const onPanelPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const s = dragRef.current
+    if (!s.active) return
+    const raw = event.clientY - s.startY
+    if (!s.moved) {
+      if (raw < -6) { s.active = false; return }
+      if (raw < 7) return
+      s.moved = true
+      if (panelRef.current) panelRef.current.style.transition = 'none'
+    }
+    s.dy = Math.max(0, raw)
+    if (panelRef.current) panelRef.current.style.translate = `0 ${Math.round(s.dy * 0.9)}px`
+  }
+
+  const finishPanelDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const s = dragRef.current
+    if (!s.active) return
+    s.active = false
+    const panel = panelRef.current
+    if (!panel) return
+    event.currentTarget.releasePointerCapture?.(event.pointerId)
+    const velocity = s.dy / Math.max(1, performance.now() - s.startTime)
+    if (s.moved && (s.dy > 118 || velocity > 0.85)) {
+      panel.style.transition = 'translate 0.22s ease-out'
+      panel.style.translate = '0 100%'
+      window.setTimeout(() => {
+        if (panelRef.current) {
+          panelRef.current.style.transition = 'none'
+          panelRef.current.style.translate = '0 0px'
+        }
+        close()
+      }, 170)
+      return
+    }
+    panel.style.transition = 'translate 0.34s cubic-bezier(0.22, 0.9, 0.24, 1)'
+    panel.style.translate = '0 0px'
+  }
+
+  const onPanelClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!dragRef.current.moved) return
+    dragRef.current.moved = false
+    event.preventDefault()
+    event.stopPropagation()
+  }
 
   // 长标题跑马灯：只在实际溢出时滚动，不溢出保持静态
   useEffect(() => {
@@ -234,13 +295,20 @@ export default function NowPlaying() {
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
           transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+          onClickCapture={onPanelClickCapture}
         >
           {track.coverUrl ? (
             <img className="bl-player__bg" src={track.coverUrl} alt="" aria-hidden draggable={false} />
           ) : null}
           <div className="bl-player__veil" aria-hidden />
 
-          <header className="bl-player__nav">
+          <header
+            className="bl-player__nav"
+            onPointerDown={onPanelPointerDown}
+            onPointerMove={onPanelPointerMove}
+            onPointerUp={finishPanelDrag}
+            onPointerCancel={finishPanelDrag}
+          >
             <button
               type="button"
               className="bl-player__grab"
@@ -250,7 +318,13 @@ export default function NowPlaying() {
             />
           </header>
 
-          <section className="bl-player__stage">
+          <section
+            className="bl-player__stage"
+            onPointerDown={onPanelPointerDown}
+            onPointerMove={onPanelPointerMove}
+            onPointerUp={finishPanelDrag}
+            onPointerCancel={finishPanelDrag}
+          >
             <button
               type="button"
               className="bl-player__coverbtn"
@@ -274,7 +348,13 @@ export default function NowPlaying() {
             </button>
           </section>
 
-          <div className="bl-player__meta">
+          <div
+            className="bl-player__meta"
+            onPointerDown={onPanelPointerDown}
+            onPointerMove={onPanelPointerMove}
+            onPointerUp={finishPanelDrag}
+            onPointerCancel={finishPanelDrag}
+          >
             <div className="bl-player__titlerow">
               <h1 ref={ttRef} className="bl-player__tt" onClick={() => setLyricsOpen(true)}>
                 <span

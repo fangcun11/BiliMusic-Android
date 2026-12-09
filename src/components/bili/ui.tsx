@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronDown, ChevronLeft, Loader2, MoreHorizontal, Music, Play, X } from 'lucide-react'
@@ -46,8 +46,35 @@ export function PageHeader({
   sticky?: boolean
 }) {
   const goBack = usePageBack(backTo)
+  const headerRef = useRef<HTMLElement | null>(null)
+  const [shrunk, setShrunk] = useState(false)
+
+  // 一级页大标题随滚动收缩进导航栏（iOS Large Title 行为）
+  useEffect(() => {
+    if (!sticky || showBack) return
+    const host = headerRef.current?.closest('.bl-route') as HTMLElement | null
+    if (!host) return
+    let raf = 0
+    const onScroll = () => {
+      if (raf) return
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        setShrunk(host.scrollTop > 32)
+      })
+    }
+    onScroll()
+    host.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      host.removeEventListener('scroll', onScroll)
+      if (raf) cancelAnimationFrame(raf)
+    }
+  }, [sticky, showBack])
+
   return (
-    <header className={`bl-ph ${sticky ? 'is-sticky' : ''} ${showBack ? '' : 'is-hero'}`}>
+    <header
+      ref={headerRef}
+      className={`bl-ph ${sticky ? 'is-sticky' : ''} ${showBack ? '' : 'is-hero'} ${shrunk ? 'is-shrunk' : ''}`}
+    >
       {showBack ? (
         <button type="button" className="bl-ph__back" aria-label="返回" onClick={goBack}>
           <ChevronLeft size={20} />
