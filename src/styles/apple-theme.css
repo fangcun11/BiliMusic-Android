@@ -793,6 +793,7 @@
   place-items: unset;
 }
 .bl-player__coverbtn {
+  position: relative;
   width: 100%;
   height: 43vh;
   margin: 0 auto;
@@ -805,12 +806,16 @@
   -webkit-mask-image: linear-gradient(180deg, #000 0 58%, rgba(0, 0, 0, 0.55) 84%, rgba(0, 0, 0, 0) 100%);
   mask-image: linear-gradient(180deg, #000 0 58%, rgba(0, 0, 0, 0.55) 84%, rgba(0, 0, 0, 0) 100%);
 }
-.bl-player__coverbtn img {
+/* 封面层绝对叠放，切歌时新旧两张交叉淡入淡出（对齐 MeiloX 的 fadeIn/scaleIn × fadeOut） */
+.bl-player__cv {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: 50% 32%;
   display: block;
+  border-radius: 16px;
   will-change: transform, opacity;
 }
 
@@ -1030,13 +1035,14 @@
 .bl-player.is-lyrics .bl-player__stage { padding: 6px 26px 0; }
 .bl-player.is-lyrics .bl-player__coverbtn {
   display: block;
-  width: 78px;
-  height: 78px;
-  border-radius: 11px;
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
   -webkit-mask-image: none;
   mask-image: none;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
 }
+.bl-player.is-lyrics .bl-player__cv { border-radius: 10px; }
 
 /* 歌名 / 歌手：歌词态收敛成小标题，并与收藏/更多保持左右对称居中 */
 .bl-player__tt { transition: font-size 0.3s ease, letter-spacing 0.3s ease; }

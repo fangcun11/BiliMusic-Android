@@ -140,7 +140,7 @@
 
 /* ---------- 分区标题 ---------- */
 .bl-sec {
-  padding: 20px 12px 8px;
+  padding: 24px 12px 8px;
   align-items: baseline;
 }
 
@@ -170,9 +170,9 @@
 .bl-list > :last-child { border-bottom-left-radius: var(--ap-r); border-bottom-right-radius: var(--ap-r); }
 
 .bl-row {
-  min-height: 56px;
+  min-height: 64px;
   gap: 12px;
-  padding: 9px 12px;
+  padding: 10px 12px;
 }
 
 .bl-row + .bl-row { border-top: 1px solid var(--ap-sep); }
@@ -437,18 +437,23 @@
   line-height: 0;
 }
 
-/* 长标题跑马灯：仅在溢出时来回滚，两端由父级 mask 收边 */
+/* 长标题跑马灯：单向循环 + 起步停顿 + 两端渐隐（对齐 MeiloX 的 basicMarquee 行为） */
 .bl-player__tt > span { display: block; }
+.bl-player__tt.is-scroll {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+}
 .bl-player__tt span.is-marquee {
   display: inline-block;
   white-space: nowrap;
-  animation: tt-marquee 11s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: tt-marquee var(--tt-dur, 16.5s) linear infinite;
 }
+/* 复本与前文留 30px 间隔，滚完正好接上，回位不可见 */
+.bl-player__tt-dup { display: inline-block; margin-left: 30px; }
 
 @keyframes tt-marquee {
-  0%, 7% { transform: translateX(0); }
-  46%, 54% { transform: translateX(var(--tt-over)); }
-  93%, 100% { transform: translateX(0); }
+  0%, 18% { transform: translateX(0); }
+  100% { transform: translateX(calc(-50% - 15px)); }
 }
 
 /* 进度条拖拽：轨道加粗发光、拇指收起（iOS 无线头） */

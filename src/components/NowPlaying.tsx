@@ -75,6 +75,7 @@ export default function NowPlaying() {
   const [commentsLoadingMore, setCommentsLoadingMore] = useState(false)
   const [seeking, setSeeking] = useState(false)
   const [ttOver, setTtOver] = useState(0)
+  const [ttDuration, setTtDuration] = useState('16.5')
   const ttRef = useRef<HTMLHeadingElement>(null)
 
   // 下拉收起：跟手位移，超过阈值或快速下滑即关闭（歌词滚动 / 滑块 / 弹层不参与）
@@ -139,10 +140,18 @@ export default function NowPlaying() {
   }
 
   // 长标题跑马灯：只在实际溢出时滚动，不溢出保持静态
+  // 速度对齐 MeiloX/Apple Music：约 13.5 秒滚过一个视口宽度，起步前停 3 秒
   useEffect(() => {
     const el = ttRef.current
     if (!el) return
-    const measure = () => setTtOver(Math.max(0, el.scrollWidth - el.clientWidth))
+    const measure = () => {
+      const over = Math.max(0, el.scrollWidth - el.clientWidth)
+      setTtOver(over)
+      if (over > 0 && el.clientWidth > 0) {
+        const travel = 13.5 * (over + el.clientWidth + 30) / el.clientWidth
+        setTtDuration((travel + 3).toFixed(2))
+      }
+    }
     measure()
     const t = setTimeout(measure, 120)
     window.addEventListener('resize', measure)
@@ -334,15 +343,25 @@ export default function NowPlaying() {
             >
               {track.coverUrl
                 ? (
-                  <motion.img
-                    key={track.coverUrl}
-                    src={track.coverUrl}
-                    alt={track.title}
-                    draggable={false}
-                    initial={{ opacity: 0, scale: 1.0 }}
-                    animate={{ opacity: 1, scale: 1.08 }}
-                    transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
-                  />
+                  <AnimatePresence initial={false}>
+                    <motion.img
+                      key={track.coverUrl}
+                      className="bl-player__cv"
+                      src={track.coverUrl}
+                      alt={track.title}
+                      draggable={false}
+                      initial={{ opacity: 0, scale: 0.92 }}
+                      // 暂停时封面回缩到 75%（对齐 MeiloX 的 pausedScale）；歌词态按 MeiloX 的 lerp 把 scale 收回 1
+                      animate={{ opacity: 1, scale: lyricsOpen ? 1 : (player.isPlaying ? 1.06 : 0.9) }}
+                      exit={{ opacity: 0, scale: 0.92 }}
+                      transition={{
+                        opacity: { duration: 0.4, ease: [0.2, 0.8, 0.2, 1] },
+                        scale: player.isPlaying && !lyricsOpen
+                          ? { type: 'spring', stiffness: 150, damping: 16 }
+                          : { duration: 0.48, ease: [0.25, 1, 0.5, 1] },
+                      }}
+                    />
+                  </AnimatePresence>
                 )
                 : <span className="bl-player__coverbtn-empty"><Music size={44} /></span>}
             </button>
@@ -356,12 +375,19 @@ export default function NowPlaying() {
             onPointerCancel={finishPanelDrag}
           >
             <div className="bl-player__titlerow">
-              <h1 ref={ttRef} className="bl-player__tt" onClick={() => setLyricsOpen(true)}>
+              <h1
+                ref={ttRef}
+                className={`bl-player__tt${ttOver > 0 ? ' is-scroll' : ''}`}
+                onClick={() => setLyricsOpen(true)}
+              >
                 <span
                   className={ttOver > 0 ? 'is-marquee' : undefined}
-                  style={ttOver > 0 ? ({ '--tt-over': `-${ttOver}px` } as CSSProperties) : undefined}
+                  style={ttOver > 0 ? ({ '--tt-dur': `${ttDuration}s` } as CSSProperties) : undefined}
                 >
                   {track.title}
+                  {ttOver > 0 && (
+                    <span className="bl-player__tt-dup" aria-hidden>{track.title}</span>
+                  )}
                 </span>
               </h1>
               <div className="bl-player__acts">
