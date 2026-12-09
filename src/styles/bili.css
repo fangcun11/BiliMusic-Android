@@ -67,7 +67,7 @@
   overflow: hidden;
   background: var(--bl-bg);
   color: var(--bl-text);
-  font-family: -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: 'Inter', -apple-system, 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
   font-size: 14px;
 }
 

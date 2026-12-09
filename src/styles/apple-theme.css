@@ -35,8 +35,10 @@
 
 .bl-app {
   background: var(--bl-bg);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Noto Sans SC", "PingFang SC", sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Noto Sans SC', 'PingFang SC', 'HarmonyOS Sans SC', sans-serif;
+  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 .bl-view { background: var(--bl-bg); scroll-behavior: auto; }
 
@@ -111,7 +113,7 @@
 .bl-ph__tt h1 {
   font-size: 32px;
   line-height: 36px;
-  font-weight: 750;
+  font-weight: 690;
   letter-spacing: -0.035em;
 }
 .bl-ph__tt small {
@@ -134,7 +136,7 @@
 .bl-sec__t {
   font-size: 20px;
   line-height: 24px;
-  font-weight: 750;
+  font-weight: 690;
   letter-spacing: -0.02em;
 }
 .bl-sec__t svg { display: none; }
@@ -155,7 +157,7 @@
 .bl-row--compact .bl-row__mt { margin-top: 3px; font-size: 11px; }
 .bl-list .bl-row { contain-intrinsic-size: auto 62px; }
 .bl-row__rk { width: 18px; flex-basis: 18px; font-size: 12px; color: var(--bl-text-3); }
-.bl-row__rk--top { font-size: 13px; font-weight: 750; }
+.bl-row__rk--top { font-size: 13px; font-weight: 690; }
 .bl-row__tt { font-size: 14.5px; line-height: 19px; font-weight: 650; }
 .bl-row__tt--cur { color: var(--bl-pink); }
 .bl-row__mt { margin-top: 4px; font-size: 11.5px; }
@@ -374,7 +376,7 @@
   background: linear-gradient(135deg, #ffb3c7, var(--bl-pink));
   color: #fff;
   font-size: 11px;
-  font-weight: 750;
+  font-weight: 690;
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -384,7 +386,7 @@
   margin: 10px 0 0;
   font-size: 34px;
   line-height: 38px;
-  font-weight: 750;
+  font-weight: 690;
   letter-spacing: -0.04em;
 }
 .am-head--row {
@@ -440,7 +442,7 @@
 .am-hero__title {
   font-size: 23px;
   line-height: 1.2;
-  font-weight: 750;
+  font-weight: 690;
   letter-spacing: -0.025em;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -472,7 +474,7 @@
 /* 订阅 UP：横向卡片，替代原来的满屏胶囊 */
 .bl-subbar { background: transparent; border: 0; padding: 0; }
 .bl-subbar__hd { padding: 18px 0 10px; border: 0; }
-.bl-subbar__hd b { font-size: 20px; line-height: 24px; font-weight: 750; letter-spacing: -0.02em; }
+.bl-subbar__hd b { font-size: 20px; line-height: 24px; font-weight: 690; letter-spacing: -0.02em; }
 .bl-subbar__hd span { font-size: 11px; color: var(--bl-text-3); }
 .bl-subbar__manage { color: var(--bl-pink); font-size: 11.5px; font-weight: 600; }
 .bl-subbar__chips {
@@ -670,7 +672,7 @@
   font-size: 10.5px;
 }
 .bl-mine__stats { margin-top: 18px; padding: 6px 0 12px; border-bottom: 0.5px solid var(--bl-line); }
-.bl-mine__stat b { font-size: 18px; font-weight: 750; }
+.bl-mine__stat b { font-size: 18px; font-weight: 690; }
 .bl-mine__stat span { font-size: 10.5px; color: var(--bl-text-3); }
 .bl-mine__quick { padding: 12px 0 0; gap: 8px; }
 .bl-mine__q { padding: 10px 12px; border-radius: 10px; background: var(--bl-card); }
@@ -824,9 +826,9 @@
   display: block;
   margin: 0;
   font-size: 26px;
-  line-height: 1.18;
-  font-weight: 740;
-  letter-spacing: -0.032em;
+  line-height: 1.19;
+  font-weight: 700;
+  letter-spacing: -0.022em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1214,7 +1216,7 @@
 .am-subcat.is-on { background: #18191c; color: #fff; }
 .am-subcat.is-on span { color: rgba(255, 255, 255, 0.48); }
 .am-sec-head { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 2px 6px; }
-.am-sec-head h3 { margin: 0; font-size: 16px; line-height: 20px; font-weight: 750; letter-spacing: -0.02em; color: var(--bl-text); }
+.am-sec-head h3 { margin: 0; font-size: 16px; line-height: 20px; font-weight: 690; letter-spacing: -0.02em; color: var(--bl-text); }
 .am-sec-head span { font-size: 10px; color: var(--bl-text-3); }
 .am-sublist {
   overflow: hidden;

@@ -36,8 +36,8 @@
   --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
 
   /* --- Typography --- */
-  --font-heading: 'Righteous', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-body: 'Poppins', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-heading: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-body: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 
   --text-display: 28px;
   --text-h1: 22px;

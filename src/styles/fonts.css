@@ -1,6 +1,16 @@
 /* 本地字体：Android WebView 无法直连 fonts.googleapis.com（被墙），
    打包进 dist 由 Capacitor 本地服务分发。 */
 
+/* 主字体：Inter Variable（100–900 单文件可变字重，带 opsz 光学尺寸轴），
+   用于贴近 SF Pro 的字形与字重层次；中文字符自动回落到系统 Noto Sans SC。 */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/inter-variable.woff2') format('woff2');
+}
+
 @font-face {
   font-family: 'Poppins';
   font-style: normal;

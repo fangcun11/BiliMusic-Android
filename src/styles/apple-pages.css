@@ -88,9 +88,9 @@
 
 .bl-ph.is-hero .bl-ph__tt h1 {
   font-size: 32px;
-  font-weight: 780;
-  letter-spacing: -0.028em;
-  line-height: 1.12;
+  font-weight: 700;
+  letter-spacing: -0.024em;
+  line-height: 1.16;
 }
 
 .bl-ph.is-hero .bl-ph__tt small {
@@ -106,10 +106,10 @@
 .bl-ph--hero .bl-ph__back { position: absolute; left: 8px; top: calc(var(--bl-safe-t) + 8px); }
 .bl-ph--hero .bl-ph__tt h1 {
   font-size: 32px;
-  font-weight: 780;
-  letter-spacing: -0.028em;
+  font-weight: 700;
+  letter-spacing: -0.024em;
   text-align: left;
-  line-height: 1.14;
+  line-height: 1.16;
 }
 
 /* ---------- 分区标题 ---------- */
@@ -120,8 +120,8 @@
 
 .bl-sec__t {
   font-size: 19px;
-  font-weight: 740;
-  letter-spacing: -0.02em;
+  font-weight: 690;
+  letter-spacing: -0.017em;
   color: var(--bl-text);
 }
 
@@ -323,8 +323,8 @@
   display: block;
   margin: 22px 0 9px;
   font-size: 19px;
-  font-weight: 740;
-  letter-spacing: -0.02em;
+  font-weight: 690;
+  letter-spacing: -0.017em;
   color: var(--bl-text);
   text-transform: none;
 }
@@ -387,15 +387,15 @@
 .bl-mine__h {
   padding: 22px 0 9px;
   font-size: 19px;
-  font-weight: 740;
-  letter-spacing: -0.02em;
+  font-weight: 690;
+  letter-spacing: -0.017em;
   color: var(--bl-text);
 }
 
 .bl-mine__stat b {
   font-family: inherit;
   font-size: 22px;
-  font-weight: 760;
+  font-weight: 700;
   letter-spacing: -0.022em;
   font-variant-numeric: tabular-nums;
 }
