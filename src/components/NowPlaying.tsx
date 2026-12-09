@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -73,6 +73,23 @@ export default function NowPlaying() {
   const [commentsTotal, setCommentsTotal] = useState(0)
   const [commentsError, setCommentsError] = useState('')
   const [commentsLoadingMore, setCommentsLoadingMore] = useState(false)
+  const [seeking, setSeeking] = useState(false)
+  const [ttOver, setTtOver] = useState(0)
+  const ttRef = useRef<HTMLHeadingElement>(null)
+
+  // 长标题跑马灯：只在实际溢出时滚动，不溢出保持静态
+  useEffect(() => {
+    const el = ttRef.current
+    if (!el) return
+    const measure = () => setTtOver(Math.max(0, el.scrollWidth - el.clientWidth))
+    measure()
+    const t = setTimeout(measure, 120)
+    window.addEventListener('resize', measure)
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener('resize', measure)
+    }
+  }, [track?.title, expanded])
 
   // 打开定时面板时，滑块对齐到当前剩余时长（向上取整到分钟）
   useEffect(() => {
@@ -257,7 +274,17 @@ export default function NowPlaying() {
                 title="查看歌词"
               >
                 {track.coverUrl
-                  ? <img src={track.coverUrl} alt={track.title} draggable={false} />
+                  ? (
+                    <motion.img
+                      key={track.coverUrl}
+                      src={track.coverUrl}
+                      alt={track.title}
+                      draggable={false}
+                      initial={{ opacity: 0, scale: 1.0 }}
+                      animate={{ opacity: 1, scale: 1.08 }}
+                      transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
+                    />
+                  )
                   : <span className="bl-player__coverbtn-empty"><Music size={44} /></span>}
               </button>
             )}
@@ -265,7 +292,14 @@ export default function NowPlaying() {
 
           <div className="bl-player__meta">
             <div className="bl-player__titlerow">
-              <h1 className="bl-player__tt" onClick={() => setLyricsOpen(true)}>{track.title}</h1>
+              <h1 ref={ttRef} className="bl-player__tt" onClick={() => setLyricsOpen(true)}>
+                <span
+                  className={ttOver > 0 ? 'is-marquee' : undefined}
+                  style={ttOver > 0 ? ({ '--tt-over': `-${ttOver}px` } as CSSProperties) : undefined}
+                >
+                  {track.title}
+                </span>
+              </h1>
               <div className="bl-player__acts">
                 <button
                   type="button"
@@ -274,7 +308,13 @@ export default function NowPlaying() {
                   aria-label={track.isLiked ? '取消喜欢' : '喜欢'}
                   aria-pressed={Boolean(track.isLiked)}
                 >
-                  <Heart size={21} fill={track.isLiked ? 'currentColor' : 'none'} />
+                  <motion.span
+                    style={{ display: 'inline-flex' }}
+                    animate={track.isLiked ? { scale: [1, 1.34, 0.97, 1] } : { scale: 1 }}
+                    transition={{ duration: 0.42, times: [0, 0.32, 0.66, 1] }}
+                  >
+                    <Heart size={21} fill={track.isLiked ? 'currentColor' : 'none'} />
+                  </motion.span>
                 </button>
                 <button
                   type="button"
@@ -297,7 +337,12 @@ export default function NowPlaying() {
             </button>
           </div>
 
-          <div className="bl-player__seek">
+          <div
+            className={`bl-player__seek${seeking ? ' is-dragging' : ''}`}
+            onPointerDown={() => setSeeking(true)}
+            onPointerUp={() => setSeeking(false)}
+            onPointerCancel={() => setSeeking(false)}
+          >
             <Range label="播放进度" value={progress} max={duration} onChange={setProgress} />
           </div>
           <div className="bl-player__times">
@@ -320,9 +365,31 @@ export default function NowPlaying() {
               disabled={player.loadingAudio}
               aria-label={player.isPlaying ? '暂停' : '播放'}
             >
-              {player.isPlaying
-                ? <Pause size={34} fill="currentColor" />
-                : <Play size={34} fill="currentColor" style={{ marginLeft: 2 }} />}
+              <AnimatePresence mode="wait" initial={false}>
+                {player.isPlaying ? (
+                  <motion.span
+                    key="pause"
+                    className="bl-player__playicon"
+                    initial={{ scale: 0.4, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ scale: 0.4, opacity: 0 }}
+                    transition={{ duration: 0.18, ease: 'easeOut' }}
+                  >
+                    <Pause size={34} fill="currentColor" />
+                  </motion.span>
+                ) : (
+                  <motion.span
+                    key="play"
+                    className="bl-player__playicon"
+                    initial={{ scale: 0.4, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ scale: 0.4, opacity: 0 }}
+                    transition={{ duration: 0.18, ease: 'easeOut' }}
+                  >
+                    <Play size={34} fill="currentColor" style={{ marginLeft: 2 }} />
+                  </motion.span>
+                )}
+              </AnimatePresence>
             </button>
             <button type="button" className="bl-player__skip" onClick={player.next} aria-label="下一首" title="下一首">
               <SkipForward size={25} />

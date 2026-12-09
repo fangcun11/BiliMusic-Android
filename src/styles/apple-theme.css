@@ -803,8 +803,8 @@
   height: 100%;
   object-fit: cover;
   object-position: 50% 32%;
-  transform: scale(1.08);
   display: block;
+  will-change: transform, opacity;
 }
 
 /* 标题行：歌名 + 收藏 / 更多；下面是歌手（UP 主） */

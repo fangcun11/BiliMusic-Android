@@ -1,3 +1,4 @@
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { usePlaybackMode } from '@/hooks/usePlaybackMode'
 import { Heart, ListMusic, Pause, Play, SkipBack, SkipForward, Timer, Volume2, VolumeX } from 'lucide-react'
 import { usePlayer, usePlayerProgress } from '@/contexts/PlayerContext'
@@ -24,18 +25,59 @@ export default function PlayerBar() {
   const mobile = useIsMobile()
   const mode = usePlaybackMode()
   const track = player.currentTrack
+  const [dx, setDx] = useState(0)
+  const dragging = useRef(false)
+  const startX = useRef(0)
+  const suppressClick = useRef(false)
 
   if (!track) return null
+
+  // 迷你条左右滑：跟手位移，松手超过阈值切歌（MeiloX 的 MiniPlayerTrackSwipe）
+  const onDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!mobile) return
+    dragging.current = true
+    startX.current = event.clientX
+    setDx(0)
+  }
+  const onMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragging.current) return
+    const delta = event.clientX - startX.current
+    if (Math.abs(delta) > 8) suppressClick.current = true
+    setDx(Math.max(-120, Math.min(120, delta)))
+  }
+  const onUp = () => {
+    if (!dragging.current) return
+    dragging.current = false
+    if (dx <= -56) player.next()
+    else if (dx >= 56) player.prev()
+    setDx(0)
+  }
 
   const total = duration || track.duration || 0
   const percent = total > 0 ? Math.min(100, (progress / total) * 100) : 0
   const sleepLeft = player.sleepRemaining
 
   return (
-    <div className="bl-mini">
+    <div
+      className="bl-mini"
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={onUp}
+      onClickCapture={(event) => {
+        if (!suppressClick.current) return
+        suppressClick.current = false
+        event.preventDefault()
+        event.stopPropagation()
+      }}
+    >
       <i className="bl-mini__bar" style={{ width: `${percent}%` }} />
 
-      <div className="bl-mini__main">
+      <div
+        className="bl-mini__main"
+        data-dragging={dragging.current ? '1' : '0'}
+        style={dx !== 0 ? { transform: `translateX(${dx}px)` } : undefined}
+      >
         <button
           type="button"
           className="bl-mini__cover"

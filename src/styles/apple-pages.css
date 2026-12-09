@@ -404,3 +404,85 @@
 .bl-mine__card { border-radius: var(--ap-r); overflow: hidden; }
 .bl-mine__q { border-radius: 12px; }
 .bl-me-entry { height: 56px; }
+
+/* ---------- 播放页动效（MeiloX 质感）---------- */
+.bl-player__playicon {
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+
+/* 长标题跑马灯：仅在溢出时来回滚，两端由父级 mask 收边 */
+.bl-player__tt > span { display: block; }
+.bl-player__tt span.is-marquee {
+  display: inline-block;
+  white-space: nowrap;
+  animation: tt-marquee 11s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes tt-marquee {
+  0%, 7% { transform: translateX(0); }
+  46%, 54% { transform: translateX(var(--tt-over)); }
+  93%, 100% { transform: translateX(0); }
+}
+
+/* 进度条拖拽：轨道加粗 + 出现滑块 */
+.bl-player__seek.is-dragging .bl-range::-webkit-slider-runnable-track { height: 6px; }
+.bl-player__seek.is-dragging .bl-range::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  background: #fff;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+}
+.bl-player__seek.is-dragging .bl-range::-moz-range-track { height: 6px; }
+.bl-player__seek.is-dragging .bl-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  background: #fff;
+  border: 0;
+}
+
+/* 收藏/更多按钮点击反馈 */
+.bl-player__actbtn { transition: transform 0.15s ease, color 0.2s ease; }
+.bl-player__actbtn:active { transform: scale(0.86); }
+
+/* 资料库快捷卡：三张并排时标题不换行 */
+.am-lib-link__t { min-width: 0; }
+.am-lib-link__t b {
+  font-size: 13px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- 迷你条：左右滑 ---------- */
+.bl-mini { touch-action: pan-y; }
+.bl-mini__main {
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bl-mini__main[data-dragging="1"] { transition: none; }
+
+/* 底栏渐隐：抬到完全不透明更早，避免文字透出来 */
+.bl-tabbar::before {
+  background: linear-gradient(
+    180deg,
+    rgba(241, 242, 243, 0) 0%,
+    rgba(241, 242, 243, 0.62) 34%,
+    rgba(241, 242, 243, 0.97) 62%,
+    var(--bl-bg) 78%,
+    var(--bl-bg) 100%
+  );
+}
+
+[data-theme="dark"] .bl-tabbar::before {
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.52) 34%,
+    rgba(0, 0, 0, 0.96) 62%,
+    #000 100%
+  );
+}
