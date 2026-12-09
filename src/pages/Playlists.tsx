@@ -253,7 +253,6 @@ function PlaylistDetail({ playlistId }: { playlistId: string }) {
     <Page>
       <PageHeader
         title={playlist.name}
-        subtitle={`${tracks.length} 首`}
         backTo="/playlists"
         actions={(
           <button

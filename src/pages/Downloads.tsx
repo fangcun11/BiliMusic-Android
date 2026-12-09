@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, Download, Heart, Library, ListMusic, ListPlus, Music, RefreshCw, Trash2, X } from 'lucide-react'
+import { Check, Download, Heart, History, ListMusic, ListPlus, Music, RefreshCw, Trash2, X } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { useDownloads } from '@/hooks/useDownloads'
 import { useRouteActive } from '@/contexts/RouteActiveContext'
@@ -42,7 +42,6 @@ export default function Downloads() {
   }, [active])
 
   const complete = records.filter(record => record.state === 'completed')
-  const totalBytes = complete.reduce((sum, record) => sum + record.parts.reduce((partSum, part) => partSum + part.received, 0), 0)
   const visible = records.filter(record => (
     tab === 'all' ? true : tab === 'completed' ? record.state === 'completed' : record.state !== 'completed'
   ))
@@ -83,27 +82,37 @@ export default function Downloads() {
         )}
       />
 
-      <div className="am-lib-summary">
-        <span className="am-lib-summary__ic"><Library size={19} /></span>
-        <div className="am-lib-summary__main">
-          <b>{favCount} 首喜欢 · {playlistCount} 个歌单</b>
-          <span>本地 {complete.length} 首 · {formatBytes(totalBytes)}</span>
+      <div className="am-bento">
+        <button type="button" className="am-bento__hero" onClick={() => navigate('/recent')}>
+          {player.currentTrack?.coverUrl
+            ? <img src={player.currentTrack.coverUrl} alt="" />
+            : <span className="am-bento__blank" />}
+          <span className="am-bento__shade" />
+          <span className="am-bento__hero-txt">
+            <History size={22} />
+            <span>最近播放</span>
+            <b>{player.currentTrack ? '继续聆听' : '开始聆听'}</b>
+          </span>
+        </button>
+        <div className="am-bento__col">
+          <button type="button" className="am-bento__tile am-bento__tile--fav" onClick={() => navigate('/favorites')}>
+            <Heart size={22} />
+            <b>我喜欢</b>
+            <span>{favCount} 首</span>
+          </button>
+          <div className="am-bento__pair">
+            <button type="button" className="am-bento__tile" onClick={() => navigate('/playlists')}>
+              <ListMusic size={22} />
+              <b>歌单</b>
+              <span>{playlistCount} 个</span>
+            </button>
+            <button type="button" className="am-bento__tile" onClick={() => setTab('all')}>
+              <Music size={22} />
+              <b>本地</b>
+              <span>{complete.length} 首</span>
+            </button>
+          </div>
         </div>
-      </div>
-
-      <div className="am-lib-links">
-        <button type="button" className="am-lib-link" onClick={() => navigate('/favorites')}>
-          <span className="am-lib-link__ic"><Heart size={15} /></span>
-          <span className="am-lib-link__t"><b>我喜欢</b><span>{favCount} 首</span></span>
-        </button>
-        <button type="button" className="am-lib-link" onClick={() => navigate('/playlists')}>
-          <span className="am-lib-link__ic"><ListMusic size={15} /></span>
-          <span className="am-lib-link__t"><b>我的歌单</b><span>{playlistCount} 个</span></span>
-        </button>
-        <button type="button" className="am-lib-link" onClick={() => setTab('all')}>
-          <span className="am-lib-link__ic"><Music size={15} /></span>
-          <span className="am-lib-link__t"><b>本地音乐</b><span>{complete.length} 首</span></span>
-        </button>
       </div>
 
       <div className="am-label">本地音乐</div>
