@@ -251,43 +251,27 @@ export default function NowPlaying() {
           </header>
 
           <section className="bl-player__stage">
-            {lyricsOpen ? (
-              <div className="bl-player__lyrics">
-                <LyricsPanel
-                  lyrics={lyrics}
-                  track={track}
-                  currentTime={progress}
-                  duration={duration}
-                  isPlaying={player.isPlaying}
-                  onTogglePlay={player.togglePlay}
-                  onSeek={setProgress}
-                  searchSignal={lyricSearchTick}
-                  onBack={() => setLyricsOpen(false)}
-                />
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="bl-player__coverbtn"
-                onClick={() => setLyricsOpen(true)}
-                aria-label="查看歌词"
-                title="查看歌词"
-              >
-                {track.coverUrl
-                  ? (
-                    <motion.img
-                      key={track.coverUrl}
-                      src={track.coverUrl}
-                      alt={track.title}
-                      draggable={false}
-                      initial={{ opacity: 0, scale: 1.0 }}
-                      animate={{ opacity: 1, scale: 1.08 }}
-                      transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
-                    />
-                  )
-                  : <span className="bl-player__coverbtn-empty"><Music size={44} /></span>}
-              </button>
-            )}
+            <button
+              type="button"
+              className="bl-player__coverbtn"
+              onClick={() => setLyricsOpen(value => !value)}
+              aria-label={lyricsOpen ? '返回封面' : '查看歌词'}
+              title={lyricsOpen ? '返回封面' : '查看歌词'}
+            >
+              {track.coverUrl
+                ? (
+                  <motion.img
+                    key={track.coverUrl}
+                    src={track.coverUrl}
+                    alt={track.title}
+                    draggable={false}
+                    initial={{ opacity: 0, scale: 1.0 }}
+                    animate={{ opacity: 1, scale: 1.08 }}
+                    transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
+                  />
+                )
+                : <span className="bl-player__coverbtn-empty"><Music size={44} /></span>}
+            </button>
           </section>
 
           <div className="bl-player__meta">
@@ -336,6 +320,25 @@ export default function NowPlaying() {
               {track.artist}
             </button>
           </div>
+
+          <motion.div
+            className="bl-player__lyrics"
+            initial={false}
+            animate={lyricsOpen ? { opacity: 1, y: 0 } : { opacity: 0, y: 26 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 32, mass: 0.9 }}
+          >
+            <LyricsPanel
+              lyrics={lyrics}
+              track={track}
+              currentTime={progress}
+              duration={duration}
+              isPlaying={player.isPlaying}
+              onTogglePlay={player.togglePlay}
+              onSeek={setProgress}
+              searchSignal={lyricSearchTick}
+              onBack={() => setLyricsOpen(false)}
+            />
+          </motion.div>
 
           <div
             className={`bl-player__seek${seeking ? ' is-dragging' : ''}`}

@@ -992,21 +992,62 @@
 .bl-player__act svg { width: 22px; height: 22px; }
 .bl-player__act.is-on { color: #c9beff; }
 
-/* 歌词：整页覆盖，不再让下面的标题/进度/控件露出来 */
-.bl-player.is-lyrics .bl-player__nav,
-.bl-player.is-lyrics .bl-player__meta,
-.bl-player.is-lyrics .bl-player__seek,
-.bl-player.is-lyrics .bl-player__transport,
-.bl-player.is-lyrics .bl-player__bottom { display: none; }
-.bl-player.is-lyrics .bl-player__stage {
-  position: absolute;
-  inset: 0;
-  padding: 0;
-  z-index: 2;
+/* 歌词：同屏展开 —— 封面缩成小方块让位，歌词在下方弹入，控制条始终可操作 */
+.bl-player__lyrics { display: none; }
+.bl-player.is-lyrics .bl-player__lyrics {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  padding: 2px 0 0;
+}
+.bl-player.is-lyrics .bl-player__lyrics .bl-lyr {
+  position: relative;
+  inset: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: transparent;
+  padding-top: 6px;
+}
+/* 面板自带的顶栏 / 底部条在歌词态收起：外层已有封面、歌名与完整控制条 */
+.bl-player.is-lyrics .bl-lyr__top,
+.bl-player.is-lyrics .bl-lyr__bottom { display: none; }
+
+/* 封面：43vh → 78px 小方块 */
+.bl-player__stage { transition: padding 0.5s cubic-bezier(0.22, 0.9, 0.24, 1); }
+.bl-player__coverbtn {
+  transition:
+    width 0.5s cubic-bezier(0.22, 0.9, 0.24, 1),
+    height 0.5s cubic-bezier(0.22, 0.9, 0.24, 1),
+    border-radius 0.45s ease;
+}
+.bl-player.is-lyrics .bl-player__stage { padding: 6px 26px 0; }
+.bl-player.is-lyrics .bl-player__coverbtn {
+  display: block;
+  width: 78px;
+  height: 78px;
+  border-radius: 11px;
+  -webkit-mask-image: none;
+  mask-image: none;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
 }
 
-/* 播放页歌词：用 Apple Music 的大字号居中排版 */
-.bl-player.is-lyrics .bl-lyr { background: transparent; }
+/* 歌名 / 歌手：歌词态收敛成小标题，并与收藏/更多保持左右对称居中 */
+.bl-player__tt { transition: font-size 0.3s ease, letter-spacing 0.3s ease; }
+.bl-player__artist { transition: font-size 0.3s ease; }
+.bl-player.is-lyrics .bl-player__meta { margin-top: 8px; }
+.bl-player.is-lyrics .bl-player__titlerow { padding: 0 48px; }
+.bl-player.is-lyrics .bl-player__tt { font-size: 16px; letter-spacing: -0.01em; text-align: center; }
+.bl-player.is-lyrics .bl-player__artist { width: 100%; margin-top: 1px; font-size: 12.5px; text-align: center; }
+.bl-player.is-lyrics .bl-player__actbtn { width: 26px; height: 26px; }
+.bl-player.is-lyrics .bl-player__actbtn svg { width: 18px; height: 18px; }
+
+/* 歌词态把控制区收一点，把高度让给歌词 */
+.bl-player.is-lyrics .bl-player__seek { margin-top: 12px; }
+.bl-player.is-lyrics .bl-player__transport { margin-top: 8px; }
+.bl-player.is-lyrics .bl-lyr__pad { padding: 10% 24px 30%; }
+.bl-player.is-lyrics .bl-lyr__empty { flex: 1 1 auto; }
 
 /* 歌词页顶栏：68 小封面 + 歌名歌手 + 搜索，和播放页同宽节奏 */
 .bl-lyr__top {
