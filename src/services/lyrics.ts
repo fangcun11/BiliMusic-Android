@@ -1,11 +1,14 @@
 /**
  * 歌词服务（渲染层）
  *
- * 数据源：OIAPI QQ Music Lyric。主进程负责跨域请求，本层负责：
- * B站视频标题清洗 → 关键词候选 → QQ音乐候选评分 → LRC 解析 → 缓存 → 手动纠正。
+ * 数据源：优先 B 站该视频自带的字幕（UP 主 CC / AI 语音识别，时间轴与音频同源），
+ * 拿不到再回落到 OIAPI QQ Music Lyric。B站视频标题清洗 → 关键词候选 → 候选评分 →
+ * LRC 解析 / 字幕 JSON 解析 → 缓存 → 手动纠正。
  */
 
+import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import type { Track } from '@/types'
+import { getPlayerSubtitles, getVideoDetail } from '@/services/bilibiliApi'
 
 export interface LyricLine {
   time: number
@@ -323,6 +326,85 @@ function lyricToResult(candidate: LyricCandidate, content: string): LyricResult 
   }
 }
 
+// ===== B 站字幕作为歌词 =====
+
+/** 语言优先级：AI 中文 > 人工中文 > 其它中文变体 > 首个可用。 */
+const SUBTITLE_LAN_PRIORITY = ['ai-zh', 'zh-cn', 'zh-hans', 'zh', 'ai-zh-hans']
+
+/** 字幕 JSON 是裸对象（无 code 信封），要绕开 requestBiliJson 的信封校验。 */
+async function fetchSubtitleBody(url: string): Promise<any[]> {
+  const absolute = url.startsWith('//') ? `https:${url}` : url
+  let payload: any
+  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+    const res = await CapacitorHttp.get({
+      url: absolute,
+      headers: { Referer: 'https://www.bilibili.com' },
+      responseType: 'text',
+      connectTimeout: 8000,
+      readTimeout: 12000,
+    })
+    const raw = typeof res.data === 'string' ? res.data : JSON.stringify(res.data)
+    payload = JSON.parse(raw)
+  } else {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 9000)
+    try {
+      payload = await (await fetch(absolute, { signal: controller.signal })).json()
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  return Array.isArray(payload?.body) ? payload.body : []
+}
+
+/**
+ * 用当前曲目对应视频的字幕做歌词。
+ * 时间轴直接来自同一条音频，不依赖歌名匹配，冷门歌/翻唱命中率明显高于歌词库。
+ * 纯音乐、无人声投稿没有字幕，返回 null 交给原歌词库。
+ */
+async function biliSubtitleResult(track: Track): Promise<LyricResult | null> {
+  try {
+    if (!track.bvid) return null
+    let cid = track.cid
+    if (!cid) {
+      const detail = await getVideoDetail(track.bvid)
+      cid = detail?.cid
+    }
+    if (!cid) return null
+
+    const subs = await getPlayerSubtitles(track.bvid, cid)
+    if (!subs.length) return null
+
+    const rankOf = (lan: string) => {
+      const i = SUBTITLE_LAN_PRIORITY.indexOf(String(lan || '').toLowerCase())
+      return i < 0 ? 99 : i
+    }
+    const best = subs
+      .map(item => ({ item, rank: rankOf(item.lan) }))
+      .sort((a, b) => a.rank - b.rank)[0]?.item
+    if (!best?.subtitle_url) return null
+
+    const body = await fetchSubtitleBody(best.subtitle_url)
+    const lines = body
+      .map(item => ({ time: Number(item?.from) || 0, text: String(item?.content ?? '').trim() }))
+      // 识别结果里的 [音乐]、（掌声）等纯标记行不是歌词
+      .filter(line => line.text && !/^\[.*\]$/.test(line.text) && !/^[（(].*[)）]$/.test(line.text))
+      .sort((a, b) => a.time - b.time)
+
+    if (lines.length < 3) return null
+    return {
+      lines,
+      synced: true,
+      instrumental: false,
+      trackName: track.title,
+      artistName: track.artist,
+      sourceId: `bili:${best.lan}`,
+    }
+  } catch {
+    return null
+  }
+}
+
 // ===== 缓存 =====
 
 const CACHE_KEY = 'bilimusic_lyrics_v2'
@@ -369,8 +451,17 @@ export function clearLyricCache(trackId: string): void {
 export async function getLyricForTrack(track: Track): Promise<LyricResult | null> {
   const entry = readCache()[track.id]
   if (entry?.status === 'ok') return entry.result
+
+  // 1) 同视频字幕：时间轴最准，优先。不受歌词库 miss 缓存影响（AI 字幕可能后来才生成）
+  const subtitle = await biliSubtitleResult(track)
+  if (subtitle) {
+    cacheOk(track.id, subtitle)
+    return subtitle
+  }
+
   if (entry?.status === 'miss' && Date.now() - entry.ts < MISS_TTL) return null
 
+  // 2) 歌词库按歌名匹配
   const candidate = await searchBestCandidate(track)
   if (!candidate) { cacheMiss(track.id); return null }
 

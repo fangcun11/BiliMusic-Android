@@ -899,6 +899,44 @@ export interface QrCodeData {
   qrcodeKey: string
 }
 
+// ===== 播放器字幕（UP 主 CC / B 站 AI 语音识别）=====
+
+export interface PlayerSubtitleItem {
+  lan: string
+  lan_doc: string
+  subtitle_url: string
+}
+
+/**
+ * 取某个分 P 的字幕列表。
+ * AI 字幕（lan = ai-zh）只在请求带登录 Cookie 时返回；游客态只能看到 UP 主手动上传的字幕。
+ * 两个入口都试一遍：wbi/v2 是现行接口，v2 是不依赖 WBI key 的兜底。
+ */
+export async function getPlayerSubtitles(
+  bvid: string,
+  cid: number | string,
+): Promise<PlayerSubtitleItem[]> {
+  const referer = `https://www.bilibili.com/video/${bvid}`
+  try {
+    const query = await encodeWbi({ bvid, cid })
+    const data = await requestBiliJson(`${BILI_API}/x/player/wbi/v2?${query}`, referer)
+    const list = data?.data?.subtitle?.subtitles
+    if (Array.isArray(list) && list.length) return list as PlayerSubtitleItem[]
+  } catch {
+    // WBI key 取不到时往下走老接口
+  }
+  try {
+    const data = await requestBiliJson(
+      `${BILI_API}/x/player/v2?bvid=${encodeURIComponent(bvid)}&cid=${encodeURIComponent(String(cid))}`,
+      referer,
+    )
+    const list = data?.data?.subtitle?.subtitles
+    return Array.isArray(list) ? (list as PlayerSubtitleItem[]) : []
+  } catch {
+    return []
+  }
+}
+
 export interface QrPollResult {
   code: number
   status: number
