@@ -47,7 +47,7 @@ export function PageHeader({
 }) {
   const goBack = usePageBack(backTo)
   return (
-    <header className={`bl-ph ${sticky ? 'is-sticky' : ''}`}>
+    <header className={`bl-ph ${sticky ? 'is-sticky' : ''} ${showBack ? '' : 'is-hero'}`}>
       {showBack ? (
         <button type="button" className="bl-ph__back" aria-label="返回" onClick={goBack}>
           <ChevronLeft size={20} />

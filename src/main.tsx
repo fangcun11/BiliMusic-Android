@@ -18,6 +18,7 @@ import './styles/audit2-empty.css'
 import './styles/audit2-motion.css'
 // Apple Music 版式 × B 站配色：最后加载，只做视觉覆盖
 import './styles/apple-theme.css'
+import './styles/apple-pages.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

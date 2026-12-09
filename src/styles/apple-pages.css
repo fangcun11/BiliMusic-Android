@@ -1,0 +1,406 @@
+/* ============================================================
+ * Apple Music 页面层（列表 / 卡片 / 导航栏 / 按钮）
+ * 在 apple-theme.css 之后加载，只覆盖通用件，不碰页面结构。
+ * 版式取自 MeiloX 的 GlasmioListRow：圆角分组卡片、17pt 行标题、
+ * inset 分隔线、导航栏居中标题 + 裸 chevron、胶囊按钮。
+ * ============================================================ */
+
+:root {
+  --ap-r: 14px;
+  --ap-gap: 12px;
+  --ap-sep: rgba(60, 60, 67, 0.10);
+  --ap-fill: rgba(120, 120, 128, 0.10);
+  --ap-fill-2: rgba(120, 120, 128, 0.16);
+  --ap-nav: rgba(241, 242, 243, 0.88);
+  --ap-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+[data-theme="dark"] {
+  --ap-sep: rgba(255, 255, 255, 0.10);
+  --ap-fill: rgba(255, 255, 255, 0.08);
+  --ap-fill-2: rgba(255, 255, 255, 0.14);
+  --ap-nav: rgba(23, 24, 26, 0.86);
+}
+
+/* ---------- 二级页导航栏：居中标题 + 裸 chevron ---------- */
+.bl-ph {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 6px 8px;
+  background: transparent;
+  border-bottom: 0;
+}
+
+.bl-ph.is-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 9;
+  padding-top: calc(var(--bl-safe-t) + 6px);
+  background: var(--ap-nav);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+.bl-ph__back {
+  grid-column: 1;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  margin-left: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--bl-pink);
+}
+
+.bl-ph__back:active { background: var(--ap-fill); }
+
+.bl-ph__tt { grid-column: 2; text-align: center; min-width: 0; }
+
+.bl-ph__tt h1 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.bl-ph__tt small {
+  margin-top: 1px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--bl-text-3);
+}
+
+.bl-ph__acts { grid-column: 3; justify-self: end; gap: 2px; }
+
+/* 无返回按钮 = 一级页：大标题（Large Title） */
+.bl-ph.is-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  padding: calc(var(--bl-safe-t) + 10px) 14px 6px;
+}
+
+.bl-ph.is-hero .bl-ph__tt { flex: 1; min-width: 0; text-align: left; }
+
+.bl-ph.is-hero .bl-ph__tt h1 {
+  font-size: 32px;
+  font-weight: 780;
+  letter-spacing: -0.028em;
+  line-height: 1.12;
+}
+
+.bl-ph.is-hero .bl-ph__tt small {
+  margin-top: 3px;
+  font-size: 12px;
+  text-align: left;
+}
+
+.bl-ph.is-hero .bl-ph__acts { flex: 0 0 auto; justify-self: auto; margin-bottom: 6px; }
+
+/* 顶部大标题（一级页 / 二级页 hero 共用）*/
+.bl-ph--hero { display: block; padding: 4px 6px 10px; }
+.bl-ph--hero .bl-ph__back { position: absolute; left: 8px; top: calc(var(--bl-safe-t) + 8px); }
+.bl-ph--hero .bl-ph__tt h1 {
+  font-size: 32px;
+  font-weight: 780;
+  letter-spacing: -0.028em;
+  text-align: left;
+  line-height: 1.14;
+}
+
+/* ---------- 分区标题 ---------- */
+.bl-sec {
+  padding: 20px 12px 8px;
+  align-items: baseline;
+}
+
+.bl-sec__t {
+  font-size: 19px;
+  font-weight: 740;
+  letter-spacing: -0.02em;
+  color: var(--bl-text);
+}
+
+.bl-sec__cnt {
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* ---------- 分组列表：圆角卡片 ---------- */
+.bl-list {
+  margin: 0 12px 14px;
+  border-radius: var(--ap-r);
+  overflow: hidden;
+  background: var(--bl-card);
+  box-shadow: var(--ap-shadow);
+}
+
+.bl-list > :first-child { border-top-left-radius: var(--ap-r); border-top-right-radius: var(--ap-r); }
+.bl-list > :last-child { border-bottom-left-radius: var(--ap-r); border-bottom-right-radius: var(--ap-r); }
+
+.bl-row {
+  min-height: 56px;
+  gap: 12px;
+  padding: 9px 12px;
+}
+
+.bl-row + .bl-row { border-top: 1px solid var(--ap-sep); }
+.bl-row:active { background: var(--ap-fill); }
+
+.bl-row__tt {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.008em;
+  line-height: 1.32;
+}
+
+.bl-row__mt {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--bl-text-3);
+  letter-spacing: 0;
+}
+
+/* ---------- 卡片（网格 / 歌单） ---------- */
+.bl-card {
+  border-radius: var(--ap-r);
+  overflow: hidden;
+  background: var(--bl-card);
+  box-shadow: var(--ap-shadow);
+}
+
+.bl-card__tt { font-size: 13.5px; font-weight: 600; letter-spacing: -0.006em; }
+
+/* ---------- 按钮：胶囊 ---------- */
+.bl-btn {
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ap-fill);
+  color: var(--bl-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.004em;
+}
+
+.bl-btn--pri { background: var(--bl-pink); color: #fff; }
+.bl-btn--danger { background: var(--bl-red); color: #fff; }
+.bl-btn--ghost { background: transparent; }
+.bl-btn--sm { height: 28px; padding: 0 11px; font-size: 12px; font-weight: 600; }
+.bl-btn:active:not(:disabled) { filter: none; transform: scale(0.97); }
+
+/* ---------- 筛选胶囊 ---------- */
+.bl-chip {
+  height: 30px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--ap-fill);
+  color: var(--bl-text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.bl-chip.is-on,
+.bl-chip[aria-selected="true"] { background: var(--bl-pink); color: #fff; }
+
+.bl-chips { gap: 8px; padding: 2px 12px 12px; }
+
+/* ---------- 设置：入口卡片 ---------- */
+.bl-set-list { padding: 0 12px; gap: 10px; }
+
+.bl-set-entry {
+  padding: 13px 14px;
+  gap: 13px;
+  border-radius: var(--ap-r);
+  background: var(--bl-card);
+  box-shadow: var(--ap-shadow);
+}
+
+.bl-set-entry__ic {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--ap-fill);
+  color: var(--bl-text-2);
+}
+
+.bl-set-entry__lb { font-size: 15px; font-weight: 600; letter-spacing: -0.008em; }
+.bl-set-entry__sub { margin-top: 2px; font-size: 12px; }
+
+.bl-set-entry__chev { color: var(--bl-text-3); opacity: 0.7; }
+
+.bl-set-card {
+  border-radius: var(--ap-r);
+  background: var(--bl-card);
+  box-shadow: var(--ap-shadow);
+  overflow: hidden;
+}
+
+.bl-set-card__t {
+  padding: 14px 14px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bl-text-3);
+}
+
+.bl-set-card__b { padding: 0 14px 6px; }
+
+/* ---------- 表格行（开关 / 选项） ---------- */
+.bl-cell { min-height: 48px; padding: 8px 0; }
+.bl-cell + .bl-cell { border-top: 1px solid var(--ap-sep); }
+.bl-cell__lb { font-size: 14.5px; font-weight: 500; }
+
+/* ---------- 分段控件：灰底 + 白滑块（iOS Segmented）---------- */
+.bl-seg,
+.bl-dl-tabs {
+  background: var(--ap-fill);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.bl-seg button,
+.bl-dl-tabs button {
+  height: 30px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.004em;
+  color: var(--bl-text-2);
+  background: transparent;
+}
+
+.bl-seg button.is-on,
+.bl-dl-tabs button.is-on {
+  background: var(--bl-card);
+  color: var(--bl-text);
+  font-weight: 660;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.10);
+}
+
+[data-theme="dark"] .bl-seg button.is-on,
+[data-theme="dark"] .bl-dl-tabs button.is-on {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  box-shadow: none;
+}
+
+/* ---------- 资料库快捷卡：字号对齐正文 ---------- */
+.am-lib-link__t b { font-size: 14px; font-weight: 620; letter-spacing: -0.008em; }
+.am-lib-link__t span { margin-top: 2px; font-size: 11.5px; }
+
+.am-lib-summary__main b { font-size: 15.5px; font-weight: 660; letter-spacing: -0.012em; }
+.am-lib-summary__main span { margin-top: 3px; font-size: 12px; }
+
+/* ---------- 空态 ---------- */
+.bl-empty { padding: 56px 24px; text-align: center; }
+.bl-empty__ic {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 14px;
+  background: var(--ap-fill);
+  color: var(--bl-text-3);
+}
+
+.bl-empty strong { font-size: 16px; font-weight: 640; letter-spacing: -0.01em; }
+.bl-empty p { margin-top: 6px; font-size: 12.5px; line-height: 1.5; color: var(--bl-text-3); }
+
+/* ---------- 分区小标签（最近 / 本地）---------- */
+.am-label {
+  display: block;
+  margin: 22px 0 9px;
+  font-size: 19px;
+  font-weight: 740;
+  letter-spacing: -0.02em;
+  color: var(--bl-text);
+  text-transform: none;
+}
+
+/* ---------- 最近播放卡 ---------- */
+.am-continue {
+  border-radius: var(--ap-r);
+  box-shadow: var(--ap-shadow);
+  padding: 10px;
+}
+
+.am-continue__t { font-size: 15px; font-weight: 600; letter-spacing: -0.008em; }
+.am-continue__s { margin-top: 3px; font-size: 12px; }
+
+/* ---------- 资料库快捷卡 ---------- */
+.am-lib-link,
+.am-lib-summary {
+  border-radius: var(--ap-r);
+  box-shadow: var(--ap-shadow);
+}
+
+.am-lib-link__t { font-size: 14.5px; font-weight: 600; }
+.am-lib-summary__main { font-size: 15.5px; font-weight: 640; letter-spacing: -0.012em; }
+
+/* ---------- 搜索框 ---------- */
+.bl-searchbox,
+.am-search {
+  height: 36px;
+  border-radius: 11px;
+  background: var(--ap-fill);
+  border: 0;
+}
+
+/* ---------- 歌单头部：大封面 + 标题区收敛 ---------- */
+.bl-pl-hd { padding: 6px 12px 0; }
+.bl-pl-hd__acts { margin-top: 10px; }
+
+/* ---------- 卡片网格间距 ---------- */
+.bl-grid { gap: 12px; padding: 0 12px 12px; }
+</content>
+
+/* ---------- 订阅筛选 ---------- */
+.am-subcats { margin: 0; padding: 2px 12px 10px; gap: 8px; }
+.am-subcat {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--ap-fill);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.am-subcat.is-on {
+  background: var(--bl-pink);
+  color: #fff;
+  border-color: transparent;
+}
+
+/* ---------- 我的：分区标题 + 统计数字 ---------- */
+.bl-mine__h {
+  padding: 22px 0 9px;
+  font-size: 19px;
+  font-weight: 740;
+  letter-spacing: -0.02em;
+  color: var(--bl-text);
+}
+
+.bl-mine__stat b {
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: 760;
+  letter-spacing: -0.022em;
+  font-variant-numeric: tabular-nums;
+}
+
+.bl-mine__stat span { font-size: 11.5px; }
+.bl-mine__card { border-radius: var(--ap-r); overflow: hidden; }
+.bl-mine__q { border-radius: 12px; }
+.bl-me-entry { height: 56px; }
