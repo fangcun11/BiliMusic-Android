@@ -1050,7 +1050,24 @@
 .bl-player__artist { transition: font-size 0.3s ease; }
 .bl-player.is-lyrics .bl-player__meta { margin-top: 8px; }
 .bl-player.is-lyrics .bl-player__titlerow { padding: 0 48px; }
-.bl-player.is-lyrics .bl-player__tt { font-size: 16px; letter-spacing: -0.01em; text-align: center; }
+/* 歌词态：标题居中单行，溢出只在末尾收口；不做跑马灯 */
+.bl-player.is-lyrics .bl-player__tt {
+  display: flex;
+  justify-content: center;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+.bl-player.is-lyrics .bl-player__tt > span {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+.bl-player.is-lyrics .bl-player__tt.is-scroll { -webkit-mask-image: none; mask-image: none; }
+.bl-player.is-lyrics .bl-player__tt.is-scroll .is-marquee { animation: none; }
+.bl-player.is-lyrics .bl-player__tt.is-scroll .bl-player__tt-dup { display: none; }
 .bl-player.is-lyrics .bl-player__artist { width: 100%; margin-top: 1px; font-size: 12.5px; text-align: center; }
 .bl-player.is-lyrics .bl-player__actbtn { width: 26px; height: 26px; }
 .bl-player.is-lyrics .bl-player__actbtn svg { width: 18px; height: 18px; }

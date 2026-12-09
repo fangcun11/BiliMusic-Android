@@ -175,7 +175,17 @@
   padding: 10px 12px;
 }
 
-.bl-row + .bl-row { border-top: 1px solid var(--ap-sep); }
+/* 分隔线内缩到文字左边缘，发丝线（Apple Music 列表的默认做法） */
+.bl-row + .bl-row { position: relative; border-top: 0; }
+.bl-row + .bl-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 72px;
+  right: 12px;
+  height: 0.5px;
+  background: var(--ap-sep);
+}
 .bl-row:active { background: var(--ap-fill); }
 
 .bl-row__tt {
@@ -526,3 +536,51 @@
     #000 100%
   );
 }
+
+/* 骨架屏：与真实行的尺寸对齐，加载完成不跳版 */
+.bl-skel { padding: 0 16px; }
+
+.bl-skel__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 0;
+}
+
+.bl-skel__row + .bl-skel__row { position: relative; }
+
+.bl-skel__row + .bl-skel__row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 72px;
+  right: 0;
+  height: 0.5px;
+  background: var(--ap-sep);
+}
+
+.bl-skel__thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  flex: 0 0 auto;
+}
+
+.bl-skel__lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+
+.bl-skel__t { height: 13px; border-radius: 7px; }
+.bl-skel__m { width: 34%; height: 10px; border-radius: 6px; }
+
+.bl-skel--feed { display: flex; flex-direction: column; gap: 18px; padding-top: 8px; }
+
+.bl-skel__feed { display: flex; gap: 12px; align-items: flex-start; }
+
+.bl-skel__cover {
+  width: 148px;
+  height: 84px;
+  border-radius: 10px;
+  flex: 0 0 auto;
+}
+
+.bl-skel__meta { width: 46%; height: 10px; border-radius: 6px; }

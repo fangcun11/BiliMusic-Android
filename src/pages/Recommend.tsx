@@ -6,7 +6,7 @@ import { usePlayer } from '@/contexts/PlayerContext'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
 import { useRouteActive } from '@/contexts/RouteActiveContext'
 import ListActions from '@/components/bili/ListActions'
-import { Cover, Empty, Page, Section, Spinner, TrackRow } from '@/components/bili/ui'
+import { Cover, Empty, FeedSkeleton, Page, Section, Spinner, TrackRow } from '@/components/bili/ui'
 import { fetchSubscriptionPage, loadSubscriptions, type SubFeedItem, type Subscription } from '@/services/subscriptions'
 import { formatAgo } from '@/utils/format'
 import type { Track } from '@/types'
@@ -257,7 +257,17 @@ export default function Recommend() {
         : 'idle'
 
   if (loading) {
-    return <Page><div style={{ padding: 56, display: 'grid', placeItems: 'center' }}><Spinner size={26} /></div></Page>
+    return (
+      <Page>
+        <div className="am-head">
+          <div className="am-head__top">
+            <span className="am-head__date">{dateLabel}</span>
+          </div>
+          <h1>现在就听</h1>
+        </div>
+        <FeedSkeleton rows={5} />
+      </Page>
+    )
   }
 
   if (!subs.length) {

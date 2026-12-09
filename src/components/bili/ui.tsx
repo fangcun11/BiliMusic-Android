@@ -333,6 +333,40 @@ function CheckMark() {
   )
 }
 
+export function RowSkeleton({ rows = 8 }: { rows?: number }) {
+  const widths = [72, 56, 64, 48]
+  return (
+    <div className="bl-skel" aria-hidden="true">
+      {Array.from({ length: rows }).map((_, index) => (
+        <div className="bl-skel__row" key={index}>
+          <div className="skeleton bl-skel__thumb" />
+          <div className="bl-skel__lines">
+            <div className="skeleton bl-skel__t" style={{ width: `${widths[index % widths.length]}%` }} />
+            <div className="skeleton bl-skel__m" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function FeedSkeleton({ rows = 5 }: { rows?: number }) {
+  return (
+    <div className="bl-skel bl-skel--feed" aria-hidden="true">
+      {Array.from({ length: rows }).map((_, index) => (
+        <div className="bl-skel__feed" key={index}>
+          <div className="skeleton bl-skel__cover" />
+          <div className="bl-skel__lines">
+            <div className="skeleton bl-skel__t" style={{ width: index % 2 ? '84%' : '96%' }} />
+            <div className="skeleton bl-skel__t" style={{ width: index % 2 ? '52%' : '38%' }} />
+            <div className="skeleton bl-skel__meta" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function Empty({
   icon,
   title,
