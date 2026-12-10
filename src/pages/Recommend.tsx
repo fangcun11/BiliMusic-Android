@@ -6,9 +6,9 @@ import { usePlayer } from '@/contexts/PlayerContext'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
 import { useRouteActive } from '@/contexts/RouteActiveContext'
 import ListActions from '@/components/bili/ListActions'
-import { Cover, Empty, FeedSkeleton, Page, Section, Spinner, TrackRow } from '@/components/bili/ui'
+import { Empty, FeedSkeleton, Page, Section, Spinner, TrackRow } from '@/components/bili/ui'
 import { fetchSubscriptionPage, loadSubscriptions, type SubFeedItem, type Subscription } from '@/services/subscriptions'
-import { formatAgo } from '@/utils/format'
+import { formatAgo, formatDuration } from '@/utils/format'
 import type { Track } from '@/types'
 
 function feedToTrack(item: SubFeedItem): Track {
@@ -25,20 +25,66 @@ function feedToTrack(item: SubFeedItem): Track {
   }
 }
 
-function dayLabel(ts: number): string {
-  const d = new Date(ts * 1000)
-  const now = new Date()
-  const same = (a: Date, b: Date) =>
-    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-  if (same(d, now)) return '今天'
-  const yesterday = new Date(now.getTime() - 86400000)
-  if (same(d, yesterday)) return '昨天'
-  return `${d.getMonth() + 1}月${d.getDate()}日`
-}
-
 function appendDedup(prev: SubFeedItem[], list: SubFeedItem[]): SubFeedItem[] {
   const seen = new Set(prev.map((i) => i.bvid))
   return [...prev, ...list.filter((i) => !seen.has(i.bvid))]
+}
+
+const SHELF_LIMIT = 12
+
+type ShelfProps = {
+  items: SubFeedItem[]
+  currentId?: string
+  playing: boolean
+  onPlay: (item: SubFeedItem) => void
+  onMore: (item: SubFeedItem) => void
+}
+
+/** 横滑卡组：3:4 卡 + 吸附，对齐 MeiloX 首页 RecommendCard 排布 */
+function Shelf({ items, currentId, playing, onPlay, onMore }: ShelfProps) {
+  return (
+    <div className="am-shelf" role="list">
+      {items.map((item) => (
+        <div
+          key={item.bvid}
+          className={`am-card${currentId === item.bvid ? ' is-cur' : ''}`}
+          role="listitem"
+          tabIndex={0}
+          onClick={() => onPlay(item)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              onPlay(item)
+            }
+          }}
+        >
+          {item.coverUrl ? <img className="am-card__img" src={item.coverUrl} alt="" loading="lazy" /> : null}
+          <span className="am-card__shade" aria-hidden="true" />
+          {item.duration > 0 && <span className="am-card__dur">{formatDuration(item.duration)}</span>}
+          <button
+            type="button"
+            className="am-card__more"
+            aria-label="更多操作"
+            onClick={(event) => {
+              event.stopPropagation()
+              onMore(item)
+            }}
+          >
+            <MoreHorizontal size={16} />
+          </button>
+          <span className="am-card__txt">
+            <span className="am-card__meta">{item.up}</span>
+            <span className="am-card__tt">{item.title}</span>
+          </span>
+          {currentId === item.bvid && playing && (
+            <span className="am-card__eq" aria-hidden="true">
+              <i /><i /><i />
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  )
 }
 
 type FeedSnapshot = {
@@ -229,17 +275,10 @@ export default function Recommend() {
     return map
   }, [items])
 
-  const grouped = useMemo(() => {
-    const groups: { label: string; list: SubFeedItem[] }[] = []
-    for (const item of visible) {
-      const label = dayLabel(item.created)
-      const last = groups[groups.length - 1]
-      if (last && last.label === label) last.list.push(item)
-      else groups.push({ label, list: [item] })
-    }
-    return groups
-  }, [visible])
-
+  // 卡组只铺一屏多一点，其余交给「查看全部」
+  // 首卡已在 hero 出现过，卡组从第二条开始，避免首屏重复
+  const shelfItems = visible.slice(1, 1 + SHELF_LIMIT)
+  const olderItems = visible.slice(1 + SHELF_LIMIT, 1 + SHELF_LIMIT * 2)
   const handlePlay = (item: SubFeedItem) => player.playNow(feedToTrack(item))
   const tracks = visible.map(feedToTrack)
   const hero = visible[0]
@@ -430,53 +469,16 @@ export default function Recommend() {
             ))}
           </div>
         ) : (
-          <div className="bl-feed">
-            {grouped.map((group) => (
-              <div key={group.label} className="bl-feed__group">
-                <div className="bl-feed__day"><span>{group.label}</span></div>
-                {group.list.map((item) => (
-                  <div
-                    key={item.bvid}
-                    className={`bl-feedrow${player.currentTrack?.id === item.bvid ? ' is-cur' : ''}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => handlePlay(item)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault()
-                        handlePlay(item)
-                      }
-                    }}
-                  >
-                    <Cover src={item.coverUrl} duration={item.duration} />
-                    <div className="bl-feedrow__main">
-                      <div className="bl-feedrow__tt">{item.title}</div>
-                      <div className="bl-feedrow__mt">
-                        <img className="bl-feedrow__ava" src={item.avatar} alt="" loading="lazy" />
-                        <span className="bl-feedrow__up">{item.up}</span>
-                        <span className="bl-feedrow__dot" />
-                        <span>{formatAgo(item.created)}</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="bl-more"
-                      aria-label="更多操作"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        openMenu(feedToTrack(item))
-                      }}
-                    >
-                      <MoreHorizontal size={18} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
+          <Shelf
+            items={shelfItems}
+            currentId={player.currentTrack?.id}
+            playing={player.isPlaying}
+            onPlay={handlePlay}
+            onMore={(item) => openMenu(feedToTrack(item))}
+          />
         )}
 
-        {visible.length > 0 && (
+        {visible.length > 0 && compact && (
           <button
             type="button"
             className={`bl-tlmore${moreState === 'error' ? ' bl-tlmore--error' : ''}`}
@@ -491,6 +493,23 @@ export default function Recommend() {
           </button>
         )}
       </Section>
+
+      {!compact && olderItems.length > 0 && (
+        <Section title="更早的更新" count={`${Math.max(visible.length - 13, 0)} 条`}>
+          <Shelf
+            items={olderItems}
+            currentId={player.currentTrack?.id}
+            playing={player.isPlaying}
+            onPlay={handlePlay}
+            onMore={(item) => openMenu(feedToTrack(item))}
+          />
+        </Section>
+      )}
+      {!compact && visible.length > SHELF_LIMIT && (
+        <button type="button" className="am-shelf__all" onClick={() => setCompact(true)}>
+          查看全部 {visible.length} 条
+        </button>
+      )}
       </div>
     </Page>
   )
