@@ -359,104 +359,106 @@ export default function NowPlaying() {
             />
           </header>
 
-          <section
-            className="bl-player__stage"
-            onPointerDown={onPanelPointerDown}
-            onPointerMove={onPanelPointerMove}
-            onPointerUp={finishPanelDrag}
-            onPointerCancel={finishPanelDrag}
-          >
-            <button
-              type="button"
-              className="bl-player__coverbtn"
-              onClick={() => showLyrics(!lyricsOpen)}
-              aria-label={lyricsOpen ? '返回封面' : '查看歌词'}
-              title={lyricsOpen ? '返回封面' : '查看歌词'}
+          <div className="bl-player__head">
+            <section
+              className="bl-player__stage"
+              onPointerDown={onPanelPointerDown}
+              onPointerMove={onPanelPointerMove}
+              onPointerUp={finishPanelDrag}
+              onPointerCancel={finishPanelDrag}
             >
-              {track.coverUrl
-                ? (
-                  <AnimatePresence initial={false}>
-                    <motion.img
-                      key={track.coverUrl}
-                      className="bl-player__cv"
-                      src={track.coverUrl}
-                      alt={track.title}
-                      draggable={false}
-                      initial={{ opacity: 0, scale: 0.92 }}
-                      // 暂停时封面回缩到 75%（对齐 MeiloX 的 pausedScale）；歌词态按 MeiloX 的 lerp 把 scale 收回 1
-                      animate={{ opacity: 1, scale: lyricsOpen ? 1 : (player.isPlaying ? 1.06 : 0.9) }}
-                      exit={{ opacity: 0, scale: 0.92 }}
-                      transition={{
-                        opacity: { duration: 0.4, ease: [0.2, 0.8, 0.2, 1] },
-                        scale: player.isPlaying && !lyricsOpen
-                          ? { type: 'spring', stiffness: 150, damping: 16 }
-                          : { duration: 0.48, ease: [0.25, 1, 0.5, 1] },
-                      }}
-                    />
-                  </AnimatePresence>
-                )
-                : <span className="bl-player__coverbtn-empty"><Music size={44} /></span>}
-            </button>
-          </section>
-
-          <div
-            className="bl-player__meta"
-            onPointerDown={onPanelPointerDown}
-            onPointerMove={onPanelPointerMove}
-            onPointerUp={finishPanelDrag}
-            onPointerCancel={finishPanelDrag}
-          >
-            <div className="bl-player__titlerow">
-              <h1
-                ref={ttRef}
-                className={`bl-player__tt${ttOver > 0 ? ' is-scroll' : ''}`}
-                onClick={() => showLyrics(true)}
+              <button
+                type="button"
+                className="bl-player__coverbtn"
+                onClick={() => showLyrics(!lyricsOpen)}
+                aria-label={lyricsOpen ? '返回封面' : '查看歌词'}
+                title={lyricsOpen ? '返回封面' : '查看歌词'}
               >
-                <span
-                  className={ttOver > 0 ? 'is-marquee' : undefined}
-                  style={ttOver > 0 ? ({ '--tt-dur': `${ttDuration}s` } as CSSProperties) : undefined}
-                >
-                  {track.title}
-                  {ttOver > 0 && (
-                    <span className="bl-player__tt-dup" aria-hidden>{track.title}</span>
-                  )}
-                </span>
-              </h1>
-              <div className="bl-player__acts">
-                <button
-                  type="button"
-                  className={`bl-player__actbtn ${track.isLiked ? 'is-on' : ''}`}
-                  onClick={() => { haptic('medium'); player.toggleLike(track.id) }}
-                  aria-label={track.isLiked ? '取消喜欢' : '喜欢'}
-                  aria-pressed={Boolean(track.isLiked)}
-                >
-                  <motion.span
-                    style={{ display: 'inline-flex' }}
-                    animate={track.isLiked ? { scale: [1, 1.34, 0.97, 1] } : { scale: 1 }}
-                    transition={{ duration: 0.42, times: [0, 0.32, 0.66, 1] }}
-                  >
-                    <Heart size={21} fill={track.isLiked ? 'currentColor' : 'none'} />
-                  </motion.span>
-                </button>
-                <button
-                  type="button"
-                  className="bl-player__actbtn"
-                  onClick={() => setMoreOpen(true)}
-                  aria-label="更多"
-                  title="更多"
-                >
-                  <Ellipsis size={21} />
-                </button>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="bl-player__artist"
-              onClick={openArtistSpace}
-              title={`查看 ${track.artist} 的空间`}
+                {track.coverUrl
+                  ? (
+                    <AnimatePresence initial={false}>
+                      <motion.img
+                        key={track.coverUrl}
+                        className="bl-player__cv"
+                        src={track.coverUrl}
+                        alt={track.title}
+                        draggable={false}
+                        initial={{ opacity: 0, scale: 0.92 }}
+                        // 暂停时封面回缩到 75%（对齐 MeiloX 的 pausedScale）；歌词态按 MeiloX 的 lerp 把 scale 收回 1
+                        animate={{ opacity: 1, scale: lyricsOpen ? 1 : (player.isPlaying ? 1.06 : 0.9) }}
+                        exit={{ opacity: 0, scale: 0.92 }}
+                        transition={{
+                          opacity: { duration: 0.4, ease: [0.2, 0.8, 0.2, 1] },
+                          scale: player.isPlaying && !lyricsOpen
+                            ? { type: 'spring', stiffness: 150, damping: 16 }
+                            : { duration: 0.48, ease: [0.25, 1, 0.5, 1] },
+                        }}
+                      />
+                    </AnimatePresence>
+                  )
+                  : <span className="bl-player__coverbtn-empty"><Music size={44} /></span>}
+              </button>
+            </section>
+
+            <div
+              className="bl-player__meta"
+              onPointerDown={onPanelPointerDown}
+              onPointerMove={onPanelPointerMove}
+              onPointerUp={finishPanelDrag}
+              onPointerCancel={finishPanelDrag}
             >
-              {track.artist}
-            </button>
+              <div className="bl-player__titlerow">
+                <h1
+                  ref={ttRef}
+                  className={`bl-player__tt${ttOver > 0 ? ' is-scroll' : ''}`}
+                  onClick={() => showLyrics(true)}
+                >
+                  <span
+                    className={ttOver > 0 ? 'is-marquee' : undefined}
+                    style={ttOver > 0 ? ({ '--tt-dur': `${ttDuration}s` } as CSSProperties) : undefined}
+                  >
+                    {track.title}
+                    {ttOver > 0 && (
+                      <span className="bl-player__tt-dup" aria-hidden>{track.title}</span>
+                    )}
+                  </span>
+                </h1>
+                <div className="bl-player__acts">
+                  <button
+                    type="button"
+                    className={`bl-player__actbtn ${track.isLiked ? 'is-on' : ''}`}
+                    onClick={() => { haptic('medium'); player.toggleLike(track.id) }}
+                    aria-label={track.isLiked ? '取消喜欢' : '喜欢'}
+                    aria-pressed={Boolean(track.isLiked)}
+                  >
+                    <motion.span
+                      style={{ display: 'inline-flex' }}
+                      animate={track.isLiked ? { scale: [1, 1.34, 0.97, 1] } : { scale: 1 }}
+                      transition={{ duration: 0.42, times: [0, 0.32, 0.66, 1] }}
+                    >
+                      <Heart size={21} fill={track.isLiked ? 'currentColor' : 'none'} />
+                    </motion.span>
+                  </button>
+                  <button
+                    type="button"
+                    className="bl-player__actbtn"
+                    onClick={() => setMoreOpen(true)}
+                    aria-label="更多"
+                    title="更多"
+                  >
+                    <Ellipsis size={21} />
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="bl-player__artist"
+                onClick={openArtistSpace}
+                title={`查看 ${track.artist} 的空间`}
+              >
+                {track.artist}
+              </button>
+            </div>
           </div>
 
           <motion.div

@@ -1036,7 +1036,8 @@
 .bl-player.is-lyrics .bl-lyr__top,
 .bl-player.is-lyrics .bl-lyr__bottom { display: none; }
 
-/* 封面：43vh → 78px 小方块 */
+/* 封面：43vh → 68px 小方块 */
+.bl-player__head { display: block; }
 .bl-player__stage { transition: padding 0.5s cubic-bezier(0.22, 0.9, 0.24, 1); }
 .bl-player__coverbtn {
   transition:
@@ -1044,7 +1045,14 @@
     height 0.5s cubic-bezier(0.22, 0.9, 0.24, 1),
     border-radius 0.45s ease;
 }
-.bl-player.is-lyrics .bl-player__stage { padding: 6px 26px 0; }
+/* 歌词态：封面、歌名歌手、收藏/更多排成一行（对齐 MeiloX 的内联头部） */
+.bl-player.is-lyrics .bl-player__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 28px 0;
+}
+.bl-player.is-lyrics .bl-player__stage { flex: 0 0 auto; padding: 0; }
 .bl-player.is-lyrics .bl-player__coverbtn {
   display: block;
   width: 68px;
@@ -1056,30 +1064,55 @@
 }
 .bl-player.is-lyrics .bl-player__cv { border-radius: 10px; }
 
-/* 歌名 / 歌手：歌词态收敛成小标题，并与收藏/更多保持左右对称居中 */
+/* 歌名 / 歌手：歌词态靠左成列，收藏与更多垂直居中贴右边 */
 .bl-player__tt { transition: font-size 0.3s ease, letter-spacing 0.3s ease; }
 .bl-player__artist { transition: font-size 0.3s ease; }
-.bl-player.is-lyrics .bl-player__meta { margin-top: 8px; }
-.bl-player.is-lyrics .bl-player__titlerow { padding: 0 48px; }
-/* 歌词态：标题居中单行，溢出只在末尾收口；不做跑马灯 */
+.bl-player.is-lyrics .bl-player__meta {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-top: 0;
+  padding: 0 76px 0 0;
+}
+.bl-player.is-lyrics .bl-player__titlerow { padding: 0; align-items: center; gap: 0; }
+.bl-player.is-lyrics .bl-player__acts {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  padding-top: 0;
+  gap: 0;
+}
+/* 歌词态：标题左对齐单行，溢出在末尾收口；不做跑马灯 */
 .bl-player.is-lyrics .bl-player__tt {
-  display: flex;
-  justify-content: center;
+  display: block;
+  overflow: hidden;
   font-size: 16px;
+  line-height: 20px;
   letter-spacing: -0.01em;
-  text-align: center;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .bl-player.is-lyrics .bl-player__tt > span {
+  display: block;
   max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  text-align: center;
+  text-align: left;
 }
 .bl-player.is-lyrics .bl-player__tt.is-scroll { -webkit-mask-image: none; mask-image: none; }
 .bl-player.is-lyrics .bl-player__tt.is-scroll .is-marquee { animation: none; }
 .bl-player.is-lyrics .bl-player__tt.is-scroll .bl-player__tt-dup { display: none; }
-.bl-player.is-lyrics .bl-player__artist { width: 100%; margin-top: 1px; font-size: 12.5px; text-align: center; }
+.bl-player.is-lyrics .bl-player__artist {
+  width: 100%;
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 19px;
+  text-align: left;
+  color: rgba(255, 255, 255, 0.72);
+}
 .bl-player.is-lyrics .bl-player__actbtn { width: 26px; height: 26px; }
 .bl-player.is-lyrics .bl-player__actbtn svg { width: 18px; height: 18px; }
 .bl-player__actbtn svg { transition: width 0.4s cubic-bezier(0.22, 0.9, 0.24, 1), height 0.4s cubic-bezier(0.22, 0.9, 0.24, 1); }
