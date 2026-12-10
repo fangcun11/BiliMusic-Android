@@ -1170,3 +1170,37 @@
   font-weight: 690;
   letter-spacing: -0.01em;
 }
+
+
+/* 长按封面：全屏看图（MeiloX FullScreenImageViewer：黑底 fit、双击放大、单击关闭） */
+.bl-artwork-view {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  background: #000;
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+.bl-artwork-view__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.bl-artwork-view__close {
+  position: absolute;
+  top: calc(var(--bl-safe-t, 0px) + 12px);
+  left: 12px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}

@@ -18,7 +18,6 @@ import {
   Play,
   RefreshCw,
   Search,
-  Star,
   ThumbsUp,
   Timer,
   Gauge,
@@ -35,6 +34,9 @@ import { canDownload, startDownload } from '@/services/downloads'
 import { getVideoComments, type VideoComment } from '@/services/api'
 import LyricsView from '@/components/LyricsView'
 import QueueList from '@/components/QueueList'
+import { PlayPauseGlyph, SkipGlyph } from '@/components/PlayerTransportGlyphs'
+import { ArtworkViewer } from '@/components/ArtworkViewer'
+import { SfStar } from '@/components/SfStar'
 import { CommentSkeleton, Range, Sheet, Spinner } from '@/components/bili/ui'
 import { haptic } from '@/utils/haptics'
 import { formatCount, formatDuration } from '@/utils/format'
@@ -42,45 +44,6 @@ import type { LyricCandidate } from '@/services/lyrics'
 import type { Track } from '@/types'
 
 const commentPageSize = 20
-
-// SF pause.fill / play.fill 的比例：两条 6×24 圆角竖条，或 20×24 圆角三角
-function PlayPauseGlyph({ playing }: { playing?: boolean }) {
-  if (playing) {
-    return (
-      <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden style={{ display: 'block' }}>
-        <rect x="13.3" y="10" width="6" height="24" rx="1.8" fill="currentColor" />
-        <rect x="24.7" y="10" width="6" height="24" rx="1.8" fill="currentColor" />
-      </svg>
-    )
-  }
-  return (
-    <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden style={{ display: 'block' }}>
-      <path
-        d="M14.6 10.6 34.6 22 14.6 33.4Z"
-        fill="currentColor"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-// SF backward/forward.fill 观感的实心双三角：外框 44、三角 24.75（对齐 MeiloX AppleMusicSkipIcon）
-function SkipGlyph({ forward }: { forward?: boolean }) {
-  return (
-    <svg
-      width="44"
-      height="44"
-      viewBox="0 0 44 44"
-      aria-hidden
-      style={{ transform: forward ? 'none' : 'scaleX(-1)', display: 'block' }}
-    >
-      <path d="M36.4 22 23.4 34.6 23.4 9.4Z" fill="currentColor" />
-      <path d="M20.6 22 7.6 34.6 7.6 9.4Z" fill="currentColor" />
-    </svg>
-  )
-}
 
 export default function NowPlaying() {
   const navigate = useNavigate()
@@ -114,8 +77,36 @@ export default function NowPlaying() {
   const [seeking, setSeeking] = useState(false)
   const [ttOver, setTtOver] = useState(0)
   const [ttRest, setTtRest] = useState(true)
+  const [coverZoom, setCoverZoom] = useState(false)
+  const [prevClicks, setPrevClicks] = useState(0)
+  const [nextClicks, setNextClicks] = useState(0)
   const [ttDuration, setTtDuration] = useState('13.5')
   const ttRef = useRef<HTMLHeadingElement>(null)
+
+  // 长按封面 480ms 打开全屏看图（对齐 MeiloX onLongPress → FullScreenImageViewer）
+  const coverPress = useRef({ timer: 0, x: 0, y: 0 })
+  const coverLongPress = useRef(false)
+  const cancelCoverPress = () => {
+    window.clearTimeout(coverPress.current.timer)
+    coverPress.current.timer = 0
+  }
+  const onCoverPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const { clientX, clientY } = event
+    coverPress.current.x = clientX
+    coverPress.current.y = clientY
+    cancelCoverPress()
+    if (!track?.coverUrl) return
+    coverPress.current.timer = window.setTimeout(() => {
+      coverLongPress.current = true
+      haptic('medium')
+      setCoverZoom(true)
+    }, 480)
+  }
+  const onCoverPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!coverPress.current.timer) return
+    if (Math.abs(event.clientX - coverPress.current.x) > 8 || Math.abs(event.clientY - coverPress.current.y) > 8) cancelCoverPress()
+  }
+  const onCoverPointerUp = () => cancelCoverPress()
 
   // 下拉收起：跟手位移，超过阈值或快速下滑即关闭（歌词滚动 / 滑块 / 弹层不参与）
   const dragRef = useRef({ active: false, startY: 0, dy: 0, startTime: 0, moved: false })
@@ -415,7 +406,12 @@ export default function NowPlaying() {
               <motion.button
                 type="button"
                 className="bl-player__coverbtn"
-                onClick={() => showLyrics(!lyricsOpen)}
+                onPointerDown={onCoverPointerDown}
+                onPointerMove={onCoverPointerMove}
+                onPointerUp={onCoverPointerUp}
+                onPointerCancel={cancelCoverPress}
+                onContextMenu={(event) => event.preventDefault()}
+                onClick={() => { if (coverLongPress.current) { coverLongPress.current = false; return } showLyrics(!lyricsOpen) }}
                 aria-label={lyricsOpen ? '返回封面' : '查看歌词'}
                 title={lyricsOpen ? '返回封面' : '查看歌词'}
                 // 对齐 MeiloX：缩放作用在封面外框上，暂停回缩到 0.75，播放用 spring 弹回
@@ -483,7 +479,7 @@ export default function NowPlaying() {
                       animate={track.isLiked ? { scale: [1, 1.34, 0.97, 1] } : { scale: 1 }}
                       transition={{ duration: 0.42, times: [0, 0.32, 0.66, 1] }}
                     >
-                      <Star size={24} fill={track.isLiked ? 'currentColor' : 'none'} strokeWidth={track.isLiked ? 0 : 1.8} />
+                      <SfStar filled={Boolean(track.isLiked)} />
                     </motion.span>
                   </button>
                   <button
@@ -558,8 +554,14 @@ export default function NowPlaying() {
           </div>
 
           <div className="bl-player__transport">
-            <button type="button" className="bl-player__skip" onClick={player.prev} aria-label="上一首" title="上一首">
-              <SkipGlyph />
+            <button
+              type="button"
+              className="bl-player__skip"
+              onClick={() => { setPrevClicks(value => value + 1); player.prev() }}
+              aria-label="上一首"
+              title="上一首"
+            >
+              <SkipGlyph clickCount={prevClicks} />
             </button>
             <button
               type="button"
@@ -568,18 +570,18 @@ export default function NowPlaying() {
               disabled={player.loadingAudio}
               aria-label={player.isPlaying ? '暂停' : '播放'}
             >
-              <motion.span
-                key={player.isPlaying ? 'pause' : 'play'}
-                className="bl-player__playicon"
-                initial={{ scale: 0.3, opacity: 0.5 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ duration: 0.28, times: [0, 1], ease: [0.25, 0.9, 0.35, 1] }}
-              >
+              <span className="bl-player__playicon">
                 <PlayPauseGlyph playing={player.isPlaying} />
-              </motion.span>
+              </span>
             </button>
-            <button type="button" className="bl-player__skip" onClick={player.next} aria-label="下一首" title="下一首">
-              <SkipGlyph forward />
+            <button
+              type="button"
+              className="bl-player__skip"
+              onClick={() => { setNextClicks(value => value + 1); player.next() }}
+              aria-label="下一首"
+              title="下一首"
+            >
+              <SkipGlyph forward clickCount={nextClicks} />
             </button>
           </div>
 
@@ -717,6 +719,9 @@ export default function NowPlaying() {
             />
           </Sheet>
         </motion.div>
+      )}
+      {coverZoom && track?.coverUrl && (
+        <ArtworkViewer url={track.coverUrl} title={track.title} onClose={() => setCoverZoom(false)} />
       )}
     </AnimatePresence>
   )
