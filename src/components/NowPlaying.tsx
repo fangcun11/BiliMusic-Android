@@ -38,6 +38,7 @@ import { getVideoComments, type VideoComment } from '@/services/api'
 import LyricsView from '@/components/LyricsView'
 import QueueList from '@/components/QueueList'
 import { Range, Sheet, Spinner } from '@/components/bili/ui'
+import { haptic } from '@/utils/haptics'
 import { formatCount, formatDuration } from '@/utils/format'
 import type { LyricCandidate } from '@/services/lyrics'
 import type { Track } from '@/types'
@@ -425,7 +426,7 @@ export default function NowPlaying() {
                 <button
                   type="button"
                   className={`bl-player__actbtn ${track.isLiked ? 'is-on' : ''}`}
-                  onClick={() => player.toggleLike(track.id)}
+                  onClick={() => { haptic('medium'); player.toggleLike(track.id) }}
                   aria-label={track.isLiked ? '取消喜欢' : '喜欢'}
                   aria-pressed={Boolean(track.isLiked)}
                 >
@@ -493,7 +494,7 @@ export default function NowPlaying() {
           <div
             className={`bl-player__seek${seeking ? ' is-dragging' : ''}`}
             onPointerDown={() => setSeeking(true)}
-            onPointerUp={() => setSeeking(false)}
+            onPointerUp={() => { setSeeking(false); haptic('light') }}
             onPointerCancel={() => setSeeking(false)}
           >
             <Range label="播放进度" value={progress} max={duration} onChange={setProgress} />

@@ -5,6 +5,7 @@ import { usePlayer, usePlayerProgress } from '@/contexts/PlayerContext'
 import { useNowPlaying } from '@/contexts/NowPlayingContext'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { Range } from '@/components/bili/ui'
+import { haptic } from '@/utils/haptics'
 
 /**
  * 定时剩余时长格式化（与全屏播放页 formatSleep 完全同口径，单位：秒）：
@@ -29,6 +30,7 @@ export default function PlayerBar() {
   const dragging = useRef(false)
   const startX = useRef(0)
   const suppressClick = useRef(false)
+  const armed = useRef(false)
 
   if (!track) return null
 
@@ -36,6 +38,7 @@ export default function PlayerBar() {
   const onDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!mobile) return
     dragging.current = true
+    armed.current = false
     startX.current = event.clientX
     setDx(0)
   }
@@ -43,13 +46,14 @@ export default function PlayerBar() {
     if (!dragging.current) return
     const delta = event.clientX - startX.current
     if (Math.abs(delta) > 8) suppressClick.current = true
+    if (!armed.current && Math.abs(delta) >= 56) { armed.current = true; haptic('tick') }
     setDx(Math.max(-120, Math.min(120, delta)))
   }
   const onUp = () => {
     if (!dragging.current) return
     dragging.current = false
-    if (dx <= -56) player.next()
-    else if (dx >= 56) player.prev()
+    if (dx <= -56) { haptic('light'); player.next() }
+    else if (dx >= 56) { haptic('light'); player.prev() }
     setDx(0)
   }
 

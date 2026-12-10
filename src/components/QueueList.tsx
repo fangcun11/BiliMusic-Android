@@ -6,6 +6,7 @@ import { useTrackMenu } from '@/components/bili/TrackMenu'
 import { Empty, Equalizer } from '@/components/bili/ui'
 import { confirmAction } from '@/components/bili/Confirm'
 import { formatDuration } from '@/utils/format'
+import { haptic } from '@/utils/haptics'
 import type { Track } from '@/types'
 
 /** 顶部下拉阻尼：offset = limit * pull / (pull + 3 * limit)，与 MeiloX 队列顶部回弹同一曲线 */
@@ -24,6 +25,7 @@ export default function QueueList({ onClose }: { onClose?: () => void }) {
   const [settling, setSettling] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
   const pullStart = useRef<number | null>(null)
+  const pullArmed = useRef(false)
   const located = useRef(false)
 
   const queue = player.queue
@@ -100,7 +102,9 @@ export default function QueueList({ onClose }: { onClose?: () => void }) {
     const host = listRef.current
     if (!host || pullStart.current === null || host.scrollTop > 0) return
     const dy = event.touches[0].clientY - pullStart.current
-    if (dy <= 0) { setPull(0); return }
+    if (dy <= 0) { setPull(0); pullArmed.current = false; return }
+    if (!pullArmed.current && dy >= PULL_LIMIT) { pullArmed.current = true; haptic('tick') }
+    else if (pullArmed.current && dy < PULL_LIMIT * 0.6) pullArmed.current = false
     setPull(dy)
   }
 

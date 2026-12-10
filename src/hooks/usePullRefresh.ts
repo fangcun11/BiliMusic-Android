@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { haptic, warmHaptics } from '@/utils/haptics'
 
 /** 下拉超过这个距离才触发刷新（与 Apple Music / B站 的手感一致） */
 const TRIGGER = 64
@@ -27,6 +28,8 @@ export function usePullRefresh(onRefresh: () => Promise<void> | void, active = t
     let startY: number | null = null
     let pull = 0
     let busy = false
+    let armed = false
+    warmHaptics()
 
     const paint = (value: number, animate: boolean) => {
       pull = value
@@ -55,6 +58,9 @@ export function usePullRefresh(onRefresh: () => Promise<void> | void, active = t
         return
       }
       const damped = Math.min((dy * MAX) / (dy + MAX), MAX)
+      // 越过触发阈值的瞬间给一次轻震（MeiloX 的 GestureThresholdActivate）
+      if (!armed && damped >= TRIGGER * 0.92) { armed = true; haptic('tick') }
+      else if (armed && damped < TRIGGER * 0.6) armed = false
       paint(damped, false)
     }
 
@@ -66,6 +72,8 @@ export function usePullRefresh(onRefresh: () => Promise<void> | void, active = t
         return
       }
       busy = true
+      armed = false
+      haptic('light')
       indicator.classList.add('is-busy')
       paint(TRIGGER, true)
       Promise.resolve(handler.current())
