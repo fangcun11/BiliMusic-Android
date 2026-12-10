@@ -1529,3 +1529,29 @@
 /* 歌词滚动区：隐藏滚动条，纯手势滚动（MeiloX 没有可见滚动条） */
 .bl-lyr__scroll { scrollbar-width: none; }
 .bl-lyr__scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+
+/* ---------- 歌词态：双击收起 / 展开播放控件 ---------- */
+.bl-player__seek,
+.bl-player__times {
+  max-height: 48px;
+  overflow: hidden;
+  transition: opacity 0.26s ease, max-height 0.32s cubic-bezier(0.32, 0.72, 0, 1), margin 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.bl-player__transport {
+  transition: height 0.32s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.26s ease, margin 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.bl-player__bottom {
+  max-height: 130px;
+  overflow: hidden;
+  transition: max-height 0.32s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.26s ease, padding 0.32s;
+}
+.bl-player.is-lyrics.is-quiet .bl-player__seek,
+.bl-player.is-lyrics.is-quiet .bl-player__times { max-height: 0; opacity: 0; margin: 0; }
+.bl-player.is-lyrics.is-quiet .bl-player__transport { height: 0; opacity: 0; margin-top: 0; overflow: hidden; }
+.bl-player.is-lyrics.is-quiet .bl-player__bottom {
+  max-height: 0;
+  opacity: 0;
+  padding-top: 0;
+  padding-bottom: calc(6px + var(--bl-safe-b));
+}

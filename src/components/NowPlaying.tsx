@@ -63,6 +63,8 @@ export default function NowPlaying() {
   const [lyricsOpen, setLyricsOpen] = useState(settings.showLyrics)
   const [queuePage, setQueuePage] = useState(false)
   const [qualityOpen, setQualityOpen] = useState(false)
+  // 歌词态双击收起 / 展开播放控件（MeiloX 歌词页控件可隐藏，让歌词占满）
+  const [lyricsQuiet, setLyricsQuiet] = useState(false)
   const qualityRef = useRef<HTMLSpanElement | null>(null)
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -260,6 +262,8 @@ export default function NowPlaying() {
   // 返回键：队列整页先于播放页收起
   useBackHandler(() => { if (queuePage) showLyrics(false) ; setQueuePage(false) }, queuePage)
 
+  useEffect(() => { if (!lyricsOpen || queuePage) setLyricsQuiet(false) }, [lyricsOpen, queuePage])
+
   useEffect(() => {
     if (!qualityOpen) return
     const onDown = (event: PointerEvent) => {
@@ -434,7 +438,7 @@ export default function NowPlaying() {
           role="region"
           aria-label="播放详情"
           key="now-playing"
-          className={`bl-player ${(lyricsOpen || queuePage) ? 'is-lyrics' : ''} ${queuePage ? 'is-queue' : ''}${coverFlipping ? ' is-flipping' : ''}`}
+          className={`bl-player ${(lyricsOpen || queuePage) ? 'is-lyrics' : ''} ${queuePage ? 'is-queue' : ''}${coverFlipping ? ' is-flipping' : ''}${lyricsQuiet && lyricsOpen && !queuePage ? ' is-quiet' : ''}`}
           initial={{ y: '100%' }}
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
@@ -580,6 +584,7 @@ export default function NowPlaying() {
 
           <motion.div
             className="bl-player__lyrics"
+            onDoubleClick={() => { setLyricsQuiet(value => !value); haptic('light') }}
             initial={false}
             animate={lyricsOpen && !lyricClosing ? { opacity: 1, y: 0 } : { opacity: 0, y: 44 }}
             transition={lyricClosing
