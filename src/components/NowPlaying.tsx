@@ -37,7 +37,7 @@ import { canDownload, startDownload } from '@/services/downloads'
 import { getVideoComments, type VideoComment } from '@/services/api'
 import LyricsView from '@/components/LyricsView'
 import QueueList from '@/components/QueueList'
-import { Range, Sheet, Spinner } from '@/components/bili/ui'
+import { CommentSkeleton, Range, Sheet, Spinner } from '@/components/bili/ui'
 import { haptic } from '@/utils/haptics'
 import { formatCount, formatDuration } from '@/utils/format'
 import type { LyricCandidate } from '@/services/lyrics'
@@ -809,7 +809,7 @@ function CommentsPanel({
   onLoadMore: () => void
 }) {
   if (status === 'loading' || status === 'idle') {
-    return <div className="bl-lyr__empty"><Spinner /><span>正在加载评论…</span></div>
+    return <CommentSkeleton rows={4} />
   }
 
   if (status === 'error') {

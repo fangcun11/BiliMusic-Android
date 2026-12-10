@@ -574,6 +574,11 @@
 
 .bl-skel--feed { display: flex; flex-direction: column; gap: 18px; padding-top: 8px; }
 
+/* 评论骨架：头像圆 + 昵称/正文三行，行距按评论行的 12px 节奏 */
+.bl-skel--cmt { display: flex; flex-direction: column; gap: 20px; padding-top: 12px; }
+.bl-skel__cmt { display: flex; gap: 10px; align-items: flex-start; }
+.bl-skel__av { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; }
+
 .bl-skel__feed { display: flex; gap: 12px; align-items: flex-start; }
 
 .bl-skel__cover {

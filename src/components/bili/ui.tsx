@@ -384,6 +384,24 @@ export function FolderSkeleton({ rows = 6 }: { rows?: number }) {
   )
 }
 
+/** 评论区骨架：圆形头像 + 昵称行 + 正文两行，对齐 MeiloX shimmer 列表 */
+export function CommentSkeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <div className="bl-skel bl-skel--cmt" aria-hidden="true">
+      {Array.from({ length: rows }).map((_, index) => (
+        <div className="bl-skel__cmt" key={index}>
+          <div className="skeleton bl-skel__av" />
+          <div className="bl-skel__lines">
+            <div className="skeleton bl-skel__t" style={{ width: index % 2 ? '38%' : '46%' }} />
+            <div className="skeleton bl-skel__t" style={{ width: '96%' }} />
+            <div className="skeleton bl-skel__t" style={{ width: index % 2 ? '58%' : '72%' }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function Empty({
   icon,
   title,

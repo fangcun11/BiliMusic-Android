@@ -7,7 +7,7 @@ import { useRouteActive } from '@/contexts/RouteActiveContext'
 import { cancelDownload, refreshDownloads, startDownload } from '@/services/downloads'
 import ListActions from '@/components/bili/ListActions'
 import { confirmAction } from '@/components/bili/Confirm'
-import { Empty, Page, PageHeader, Spinner } from '@/components/bili/ui'
+import { Empty, Page, PageHeader, RowSkeleton, Spinner } from '@/components/bili/ui'
 import { formatBytes, formatDuration } from '@/utils/format'
 import { loadFavoriteTracks, loadPlaylists } from '@/utils/storage'
 import type { DownloadRecord } from '@/types/downloads'
@@ -33,6 +33,8 @@ export default function Downloads() {
   const [playlistCount, setPlaylistCount] = useState(() => loadPlaylists().length)
   const [tab, setTab] = useState<TabId>('all')
   const [refreshing, setRefreshing] = useState(false)
+  // 首次拿到本地文件清单前先铺骨架，避免空态闪一下再出现列表
+  const [ready, setReady] = useState(false)
 
   // 页面保活后不会重新挂载：回到这个 tab 时重新读一次数量
   useEffect(() => {
@@ -60,7 +62,7 @@ export default function Downloads() {
   }
 
   useEffect(() => {
-    void refreshDownloads().catch(report)
+    void refreshDownloads().catch(report).finally(() => setReady(true))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -141,7 +143,9 @@ export default function Downloads() {
         </div>
       )}
 
-      {!visible.length ? (
+      {!ready && !visible.length ? (
+        <RowSkeleton rows={5} />
+      ) : !visible.length ? (
         <Empty
           icon={tab === 'tasks' ? <Download size={22} /> : <Music size={22} />}
           title={tab === 'tasks' ? '暂无下载任务' : '还没有本地音乐'}
