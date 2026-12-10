@@ -1064,10 +1064,21 @@
 .bl-player__head { display: block; }
 .bl-player__stage { transition: padding 0.5s cubic-bezier(0.22, 0.9, 0.24, 1); }
 .bl-player__coverbtn {
+  transform: scale(1);
   transition:
     width 0.5s cubic-bezier(0.22, 0.9, 0.24, 1),
     height 0.5s cubic-bezier(0.22, 0.9, 0.24, 1),
-    border-radius 0.45s ease;
+    border-radius 0.45s ease,
+    transform 0.48s cubic-bezier(0.25, 1, 0.5, 1);
+}
+/* 暂停回缩到 0.75（MeiloX pausedScale），播放时用带过冲的曲线弹回 */
+.bl-player__coverbtn.is-paused { transform: scale(0.75); }
+/* 共享元素过渡期间：布局瞬变交给 FLIP 的 transform 补间，禁止各自再跑宽度/内边距补间 */
+.bl-player.is-flipping .bl-player__stage,
+.bl-player.is-flipping .bl-player__head,
+.bl-player.is-flipping .bl-player__coverbtn,
+.bl-player.is-flipping .bl-player__cv {
+  transition: none !important;
 }
 /* 歌词态：封面、歌名歌手、收藏/更多排成一行（对齐 MeiloX 的内联头部） */
 .bl-player.is-lyrics .bl-player__head {

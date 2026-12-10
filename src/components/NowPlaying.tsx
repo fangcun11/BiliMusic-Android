@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
   AudioWaveform,
@@ -83,30 +84,79 @@ export default function NowPlaying() {
   const [ttDuration, setTtDuration] = useState('13.5')
   const ttRef = useRef<HTMLHeadingElement>(null)
 
-  // 长按封面 480ms 打开全屏看图（对齐 MeiloX onLongPress → FullScreenImageViewer）
-  const coverPress = useRef({ timer: 0, x: 0, y: 0 })
-  const coverLongPress = useRef(false)
-  const cancelCoverPress = () => {
-    window.clearTimeout(coverPress.current.timer)
-    coverPress.current.timer = 0
+  // 封面共享元素：歌词开合时用 FLIP 让同一张封面在「大图 / 68px 小图」之间连续变形
+  const coverRef = useRef<HTMLButtonElement>(null)
+  const [coverFlipping, setCoverFlipping] = useState(false)
+
+  // 共享元素用一层 fixed 飞行封面实现：布局瞬变后大图原地“飞”到新位置，
+  // 像素始终按终点尺寸渲染，圆角连续，和 Apple Music 的封面收放一致。
+  const flightRect = (rect: DOMRect) => ({
+    left: rect.left, top: rect.top, width: rect.width, height: rect.height,
+    radius: rect.width < 120 ? 10 : 12,
+  })
+  const trackRef = useRef(track)
+  trackRef.current = track
+  const [coverFlight, setCoverFlight] = useState<{ url: string; from: ReturnType<typeof flightRect>; to: ReturnType<typeof flightRect> } | null>(null)
+
+  const flipCover = (mutate: () => void) => {
+    const el = coverRef.current
+    if (!el || coverFlight) { mutate(); return }
+    const url = trackRef.current?.coverUrl
+    const before = el.getBoundingClientRect()
+    flushSync(() => { setCoverFlipping(true); mutate() })
+    const after = el.getBoundingClientRect()
+    if (!url || !before.width || !after.width) { setCoverFlipping(false); return }
+    el.style.opacity = '0'
+    setCoverFlight({ url, from: flightRect(before), to: flightRect(after) })
   }
+
+  const flipCoverRef = useRef(flipCover)
+  flipCoverRef.current = flipCover
+
+  const endCoverFlight = () => {
+    const el = coverRef.current
+    if (el) el.style.opacity = ''
+    setCoverFlight(null)
+    setCoverFlipping(false)
+  }
+
+  // 长按封面 500ms 打开全屏看图（对齐 MeiloX onLongPress → FullScreenImageViewer）
+  // 抬高到 window 层收尾：Android WebView 里 pointerup 有时被滚动手势吞掉，只在按钮上监听会一直等到定时器开看图
+  const coverPress = useRef({ timer: 0, x: 0, y: 0, fired: false })
+  const cancelCoverPress = useCallback(() => {
+    if (coverPress.current.timer) {
+      window.clearTimeout(coverPress.current.timer)
+      coverPress.current.timer = 0
+    }
+    window.removeEventListener('pointerup', cancelCoverPress, true)
+    window.removeEventListener('pointercancel', cancelCoverPress, true)
+    window.removeEventListener('touchend', cancelCoverPress, true)
+  }, [])
   const onCoverPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const { clientX, clientY } = event
-    coverPress.current.x = clientX
-    coverPress.current.y = clientY
+    coverPress.current.x = event.clientX
+    coverPress.current.y = event.clientY
+    coverPress.current.fired = false
     cancelCoverPress()
     if (!track?.coverUrl) return
+    window.addEventListener('pointerup', cancelCoverPress, true)
+    window.addEventListener('pointercancel', cancelCoverPress, true)
+    window.addEventListener('touchend', cancelCoverPress, true)
     coverPress.current.timer = window.setTimeout(() => {
-      coverLongPress.current = true
+      coverPress.current.timer = 0
+      coverPress.current.fired = true
       haptic('medium')
       setCoverZoom(true)
-    }, 480)
+    }, 500)
   }
   const onCoverPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (!coverPress.current.timer) return
     if (Math.abs(event.clientX - coverPress.current.x) > 8 || Math.abs(event.clientY - coverPress.current.y) > 8) cancelCoverPress()
   }
-  const onCoverPointerUp = () => cancelCoverPress()
+  const onCoverClick = () => {
+    if (coverPress.current.fired) { coverPress.current.fired = false; return }
+    cancelCoverPress()
+    showLyrics(!lyricsOpen)
+  }
 
   // 下拉收起：跟手位移，超过阈值或快速下滑即关闭（歌词滚动 / 滑块 / 弹层不参与）
   const dragRef = useRef({ active: false, startY: 0, dy: 0, startTime: 0, moved: false })
@@ -247,22 +297,28 @@ export default function NowPlaying() {
       lyricTimerRef.current = null
     }
     if (next) {
-      setQueuePage(false)
-      setLyricClosing(false)
-      setLyricsOpen(true)
+      flipCoverRef.current(() => {
+        setQueuePage(false)
+        setLyricClosing(false)
+        setLyricsOpen(true)
+      })
       return
     }
     setLyricClosing(true)
     lyricTimerRef.current = window.setTimeout(() => {
-      setLyricClosing(false)
-      setLyricsOpen(false)
+      flipCoverRef.current(() => {
+        setLyricClosing(false)
+        setLyricsOpen(false)
+      })
       lyricTimerRef.current = null
-    }, 240)
+    }, 200)
   }, [])
 
   useEffect(() => () => {
     if (lyricTimerRef.current !== null) window.clearTimeout(lyricTimerRef.current)
   }, [])
+
+  useEffect(() => cancelCoverPress, [cancelCoverPress])
 
   // 打开播放页时按来源决定展示：迷你条信息区 → 歌词（跟随设置），队列/评论按钮 → 对应弹层
   useEffect(() => {
@@ -367,7 +423,7 @@ export default function NowPlaying() {
           role="region"
           aria-label="播放详情"
           key="now-playing"
-          className={`bl-player ${(lyricsOpen || queuePage) ? 'is-lyrics' : ''} ${queuePage ? 'is-queue' : ''}`}
+          className={`bl-player ${(lyricsOpen || queuePage) ? 'is-lyrics' : ''} ${queuePage ? 'is-queue' : ''}${coverFlipping ? ' is-flipping' : ''}`}
           initial={{ y: '100%' }}
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
@@ -403,24 +459,17 @@ export default function NowPlaying() {
               onPointerUp={finishPanelDrag}
               onPointerCancel={finishPanelDrag}
             >
-              <motion.button
+              <button
                 type="button"
-                className="bl-player__coverbtn"
+                ref={coverRef}
+                className={`bl-player__coverbtn${!lyricsOpen && !player.isPlaying ? ' is-paused' : ''}`}
                 onPointerDown={onCoverPointerDown}
                 onPointerMove={onCoverPointerMove}
-                onPointerUp={onCoverPointerUp}
                 onPointerCancel={cancelCoverPress}
                 onContextMenu={(event) => event.preventDefault()}
-                onClick={() => { if (coverLongPress.current) { coverLongPress.current = false; return } showLyrics(!lyricsOpen) }}
+                onClick={onCoverClick}
                 aria-label={lyricsOpen ? '返回封面' : '查看歌词'}
                 title={lyricsOpen ? '返回封面' : '查看歌词'}
-                // 对齐 MeiloX：缩放作用在封面外框上，暂停回缩到 0.75，播放用 spring 弹回
-                animate={{ scale: lyricsOpen ? 1 : (player.isPlaying ? 1 : 0.75) }}
-                transition={lyricsOpen
-                  ? { duration: 0.3, ease: [0.25, 1, 0.5, 1] }
-                  : (player.isPlaying
-                    ? { type: 'spring', stiffness: 150, damping: 14 }
-                    : { duration: 0.48, ease: [0.25, 1, 0.5, 1] })}
               >
                 {track.coverUrl
                   ? (
@@ -440,7 +489,7 @@ export default function NowPlaying() {
                     </AnimatePresence>
                   )
                   : <span className="bl-player__coverbtn-empty"><Music size={44} /></span>}
-              </motion.button>
+              </button>
             </section>
 
             <div
@@ -719,6 +768,31 @@ export default function NowPlaying() {
             />
           </Sheet>
         </motion.div>
+      )}
+      {coverFlight && (
+        <motion.img
+          className="bl-cover-flight"
+          src={coverFlight.url}
+          alt=""
+          aria-hidden
+          draggable={false}
+          initial={{
+            left: coverFlight.from.left,
+            top: coverFlight.from.top,
+            width: coverFlight.from.width,
+            height: coverFlight.from.height,
+            borderRadius: coverFlight.from.radius,
+          }}
+          animate={{
+            left: coverFlight.to.left,
+            top: coverFlight.to.top,
+            width: coverFlight.to.width,
+            height: coverFlight.to.height,
+            borderRadius: coverFlight.to.radius,
+          }}
+          transition={{ duration: 0.42, ease: [0.22, 0.9, 0.24, 1] }}
+          onAnimationComplete={endCoverFlight}
+        />
       )}
       {coverZoom && track?.coverUrl && (
         <ArtworkViewer url={track.coverUrl} title={track.title} onClose={() => setCoverZoom(false)} />
