@@ -680,3 +680,153 @@
   gap: 6px;
 }
 .bl-editbar__count { font-size: 12.5px; }
+
+/* ---------- 播放队列整页（对齐 MeiloX PlayerQueuePage）---------- */
+.bl-player__queue { display: none; }
+
+.bl-player.is-queue .bl-player__lyrics { display: none; }
+
+.bl-player.is-queue .bl-player__queue {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  padding: 2px 0 0;
+}
+
+.bl-qp { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+
+.bl-qp__hd {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 22px 8px;
+}
+.bl-qp__tt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bl-qp__tt b { font-size: 17px; font-weight: 600; color: rgba(255, 255, 255, 0.94); letter-spacing: -0.012em; }
+.bl-qp__tt span { font-size: 13px; color: rgba(255, 255, 255, 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bl-qp__close {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  margin-top: -4px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.85);
+}
+.bl-qp__close:active { background: rgba(255, 255, 255, 0.2); }
+
+.bl-qp__tools {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 16px;
+  padding: 0 22px 6px;
+}
+.bl-qp__tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.62);
+}
+.bl-qp__tools button.is-on { color: var(--bl-pink); }
+
+.bl-qp__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 14px 10px;
+}
+.bl-qp__list::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.bl-qp__track { will-change: transform; }
+
+.bl-player .bl-q-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  padding: 5px;
+  border-radius: 10px;
+  background: transparent;
+  border: 0;
+  color: #fff;
+}
+.bl-player .bl-q-row + .bl-q-row { border-top: 0; }
+.bl-player .bl-q-row:active { background: rgba(255, 255, 255, 0.07); }
+.bl-player .bl-q-row.is-cur { background: rgba(255, 255, 255, 0.06); }
+.bl-player .bl-q-row.is-over { box-shadow: inset 0 2px 0 var(--bl-pink); }
+
+.bl-q-row__hd,
+.bl-q-row__sp { width: 18px; height: 40px; flex: 0 0 18px; display: grid; place-items: center; color: rgba(255, 255, 255, 0.34); }
+.bl-q-row__hd { touch-action: none; cursor: grab; }
+
+.bl-q-row__cv {
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+}
+.bl-q-row__cv img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.bl-q-row__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding-left: 2px; }
+.bl-q-row__tt {
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 19px;
+  color: rgba(255, 255, 255, 0.94);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bl-q-row.is-cur .bl-q-row__tt { color: var(--bl-pink); font-weight: 600; }
+.bl-q-row__mt { font-size: 12px; line-height: 16px; color: rgba(255, 255, 255, 0.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bl-q-row__du { flex: 0 0 auto; font-size: 11.5px; color: rgba(255, 255, 255, 0.38); font-variant-numeric: tabular-nums; }
+.bl-q-row__rm { width: 26px; height: 26px; flex: 0 0 26px; color: rgba(255, 255, 255, 0.5); }
+
+.bl-player .bl-ck { background: transparent; border: 1.5px solid rgba(255, 255, 255, 0.38); }
+.bl-player .bl-ck--disabled { border-color: rgba(255, 255, 255, 0.30); }
+.bl-player .bl-ck--on { background: var(--bl-pink); border-color: var(--bl-pink); }
+.bl-player .bl-ck--disabled { border-color: rgba(255, 255, 255, 0.16); opacity: 0.5; }
+
+.bl-qp__sel {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 22px 8px;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.62);
+}
+.bl-qp__sel span { flex: 1; }
+.bl-qp__sel button {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 12.5px;
+}
+.bl-qp__sel button.is-pri { background: var(--bl-pink); }
+.bl-qp__sel button:disabled { opacity: 0.45; }
+
+/* 浅色封面下队列页顶部文字对比不足：整页状态加强暗罩（Apple Music 同样做法） */
+.bl-player.is-queue .bl-player__veil {
+  background:
+    radial-gradient(78% 34% at 50% 2%, rgba(255, 255, 255, 0.06), transparent 72%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.34) 0%, rgba(0, 0, 0, 0.20) 20%, rgba(0, 0, 0, 0.34) 46%, rgba(0, 0, 0, 0.84) 82%, #000 100%);
+}

@@ -59,7 +59,7 @@ export default function NowPlaying() {
   const mode = usePlaybackMode()
 
   const [lyricsOpen, setLyricsOpen] = useState(settings.showLyrics)
-  const [queueOpen, setQueueOpen] = useState(false)
+  const [queuePage, setQueuePage] = useState(false)
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [sleepOpen, setSleepOpen] = useState(false)
@@ -168,6 +168,9 @@ export default function NowPlaying() {
     setSleepMinutes(left === null ? 30 : Math.min(SLEEP_MAX, Math.max(1, Math.ceil(left / 60))))
   }, [sleepOpen])
 
+  // 返回键：队列整页先于播放页收起
+  useBackHandler(() => { if (queuePage) showLyrics(false) ; setQueuePage(false) }, queuePage)
+
   // 返回键：播放页内的弹层（更多 / 队列 / 评论）后注册先执行，这里兜底收起播放页
   useBackHandler(close, expanded)
 
@@ -207,6 +210,7 @@ export default function NowPlaying() {
       lyricTimerRef.current = null
     }
     if (next) {
+      setQueuePage(false)
       setLyricClosing(false)
       setLyricsOpen(true)
       return
@@ -227,8 +231,8 @@ export default function NowPlaying() {
   useEffect(() => {
     if (!expanded) return
     if (tab === 'queue') {
-      setQueueOpen(true)
       showLyrics(false)
+      setQueuePage(true)
     } else if (tab === 'comments') {
       setCommentsOpen(true)
     } else {
@@ -326,7 +330,7 @@ export default function NowPlaying() {
           role="region"
           aria-label="播放详情"
           key="now-playing"
-          className={`bl-player ${lyricsOpen ? 'is-lyrics' : ''}`}
+          className={`bl-player ${(lyricsOpen || queuePage) ? 'is-lyrics' : ''} ${queuePage ? 'is-queue' : ''}`}
           initial={{ y: '100%' }}
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
@@ -475,6 +479,17 @@ export default function NowPlaying() {
             />
           </motion.div>
 
+          <motion.div
+            className="bl-player__queue"
+            initial={false}
+            animate={queuePage ? { opacity: 1, y: 0 } : { opacity: 0, y: 24 }}
+            transition={queuePage
+              ? { type: 'spring', stiffness: 520, damping: 34, mass: 0.9 }
+              : { duration: 0.2, ease: [0.36, 0, 0.72, 1] }}
+          >
+            <QueueList onClose={() => setQueuePage(false)} />
+          </motion.div>
+
           <div
             className={`bl-player__seek${seeking ? ' is-dragging' : ''}`}
             onPointerDown={() => setSeeking(true)}
@@ -555,7 +570,7 @@ export default function NowPlaying() {
             <button
               type="button"
               className="bl-player__act"
-              onClick={() => setQueueOpen(true)}
+              onClick={() => { showLyrics(false); setQueuePage(value => !value) }}
               aria-label={`播放队列（${mode.label}）`}
               title="播放队列"
             >
@@ -649,14 +664,6 @@ export default function NowPlaying() {
                 </button>
               ))}
             </div>
-          </Sheet>
-
-          <Sheet
-            open={queueOpen}
-            title={`播放队列 · ${player.queue.length} 首`}
-            onClose={() => setQueueOpen(false)}
-          >
-            <QueueList />
           </Sheet>
 
           <Sheet
