@@ -1229,8 +1229,8 @@
 .bl-lyr__bottom { display: none; }
 .bl-lyr__pad { padding: 24% 24px 34%; }
 .bl-ln {
-  padding: 7px 0;
-  font-size: 18px;
+  padding: 9px 0;
+  font-size: 20px;
   line-height: 1.42;
   color: rgba(255, 255, 255, 0.28);
   transition:
@@ -1240,7 +1240,7 @@
     letter-spacing 0.34s cubic-bezier(0.2, 1.14, 0.3, 1);
 }
 .bl-ln.is-near { color: rgba(255, 255, 255, 0.46); }
-.bl-ln.is-on { color: #fff; font-size: 23px; font-weight: 700; letter-spacing: -0.02em; }
+.bl-ln.is-on { color: #fff; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
 .bl-lyr__bottom {
   position: absolute;
   left: 12px;
@@ -1524,3 +1524,8 @@
   background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.10));
   border-radius: 999px;
 }
+
+
+/* 歌词滚动区：隐藏滚动条，纯手势滚动（MeiloX 没有可见滚动条） */
+.bl-lyr__scroll { scrollbar-width: none; }
+.bl-lyr__scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
