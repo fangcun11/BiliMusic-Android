@@ -7,7 +7,6 @@ import {
   Download,
   Ellipsis,
   ExternalLink,
-  Heart,
   ListMusic,
   Loader2,
   Maximize2,
@@ -19,8 +18,7 @@ import {
   Play,
   RefreshCw,
   Search,
-  SkipBack,
-  SkipForward,
+  Star,
   ThumbsUp,
   Timer,
   Gauge,
@@ -44,6 +42,45 @@ import type { LyricCandidate } from '@/services/lyrics'
 import type { Track } from '@/types'
 
 const commentPageSize = 20
+
+// SF pause.fill / play.fill 的比例：两条 6×24 圆角竖条，或 20×24 圆角三角
+function PlayPauseGlyph({ playing }: { playing?: boolean }) {
+  if (playing) {
+    return (
+      <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden style={{ display: 'block' }}>
+        <rect x="13.3" y="10" width="6" height="24" rx="1.8" fill="currentColor" />
+        <rect x="24.7" y="10" width="6" height="24" rx="1.8" fill="currentColor" />
+      </svg>
+    )
+  }
+  return (
+    <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden style={{ display: 'block' }}>
+      <path
+        d="M14.6 10.6 34.6 22 14.6 33.4Z"
+        fill="currentColor"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+// SF backward/forward.fill 观感的实心双三角：外框 44、三角 24.75（对齐 MeiloX AppleMusicSkipIcon）
+function SkipGlyph({ forward }: { forward?: boolean }) {
+  return (
+    <svg
+      width="44"
+      height="44"
+      viewBox="0 0 44 44"
+      aria-hidden
+      style={{ transform: forward ? 'none' : 'scaleX(-1)', display: 'block' }}
+    >
+      <path d="M36.4 22 23.4 34.6 23.4 9.4Z" fill="currentColor" />
+      <path d="M20.6 22 7.6 34.6 7.6 9.4Z" fill="currentColor" />
+    </svg>
+  )
+}
 
 export default function NowPlaying() {
   const navigate = useNavigate()
@@ -375,12 +412,19 @@ export default function NowPlaying() {
               onPointerUp={finishPanelDrag}
               onPointerCancel={finishPanelDrag}
             >
-              <button
+              <motion.button
                 type="button"
                 className="bl-player__coverbtn"
                 onClick={() => showLyrics(!lyricsOpen)}
                 aria-label={lyricsOpen ? '返回封面' : '查看歌词'}
                 title={lyricsOpen ? '返回封面' : '查看歌词'}
+                // 对齐 MeiloX：缩放作用在封面外框上，暂停回缩到 0.75，播放用 spring 弹回
+                animate={{ scale: lyricsOpen ? 1 : (player.isPlaying ? 1 : 0.75) }}
+                transition={lyricsOpen
+                  ? { duration: 0.3, ease: [0.25, 1, 0.5, 1] }
+                  : (player.isPlaying
+                    ? { type: 'spring', stiffness: 150, damping: 14 }
+                    : { duration: 0.48, ease: [0.25, 1, 0.5, 1] })}
               >
                 {track.coverUrl
                   ? (
@@ -392,20 +436,15 @@ export default function NowPlaying() {
                         alt={track.title}
                         draggable={false}
                         initial={{ opacity: 0, scale: 0.92 }}
-                        // 暂停时封面回缩到 75%（对齐 MeiloX 的 pausedScale）；歌词态按 MeiloX 的 lerp 把 scale 收回 1
-                        animate={{ opacity: 1, scale: lyricsOpen ? 1 : (player.isPlaying ? 1.06 : 0.9) }}
+                        // 换曲交叉淡隐（MeiloX artworkTransition：fade 400ms + scaleIn 0.92）
+                        animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.92 }}
-                        transition={{
-                          opacity: { duration: 0.4, ease: [0.2, 0.8, 0.2, 1] },
-                          scale: player.isPlaying && !lyricsOpen
-                            ? { type: 'spring', stiffness: 150, damping: 16 }
-                            : { duration: 0.48, ease: [0.25, 1, 0.5, 1] },
-                        }}
+                        transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
                       />
                     </AnimatePresence>
                   )
                   : <span className="bl-player__coverbtn-empty"><Music size={44} /></span>}
-              </button>
+              </motion.button>
             </section>
 
             <div
@@ -444,7 +483,7 @@ export default function NowPlaying() {
                       animate={track.isLiked ? { scale: [1, 1.34, 0.97, 1] } : { scale: 1 }}
                       transition={{ duration: 0.42, times: [0, 0.32, 0.66, 1] }}
                     >
-                      <Heart size={21} fill={track.isLiked ? 'currentColor' : 'none'} />
+                      <Star size={24} fill={track.isLiked ? 'currentColor' : 'none'} strokeWidth={track.isLiked ? 0 : 1.8} />
                     </motion.span>
                   </button>
                   <button
@@ -454,7 +493,7 @@ export default function NowPlaying() {
                     aria-label="更多"
                     title="更多"
                   >
-                    <Ellipsis size={21} />
+                    <Ellipsis size={22} />
                   </button>
                 </div>
               </div>
@@ -520,7 +559,7 @@ export default function NowPlaying() {
 
           <div className="bl-player__transport">
             <button type="button" className="bl-player__skip" onClick={player.prev} aria-label="上一首" title="上一首">
-              <SkipBack size={25} />
+              <SkipGlyph />
             </button>
             <button
               type="button"
@@ -529,34 +568,18 @@ export default function NowPlaying() {
               disabled={player.loadingAudio}
               aria-label={player.isPlaying ? '暂停' : '播放'}
             >
-              <AnimatePresence mode="wait" initial={false}>
-                {player.isPlaying ? (
-                  <motion.span
-                    key="pause"
-                    className="bl-player__playicon"
-                    initial={{ scale: 0.4, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0.4, opacity: 0 }}
-                    transition={{ duration: 0.18, ease: 'easeOut' }}
-                  >
-                    <Pause size={34} fill="currentColor" />
-                  </motion.span>
-                ) : (
-                  <motion.span
-                    key="play"
-                    className="bl-player__playicon"
-                    initial={{ scale: 0.4, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0.4, opacity: 0 }}
-                    transition={{ duration: 0.18, ease: 'easeOut' }}
-                  >
-                    <Play size={34} fill="currentColor" style={{ marginLeft: 2 }} />
-                  </motion.span>
-                )}
-              </AnimatePresence>
+              <motion.span
+                key={player.isPlaying ? 'pause' : 'play'}
+                className="bl-player__playicon"
+                initial={{ scale: 0.3, opacity: 0.5 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: 0.28, times: [0, 1], ease: [0.25, 0.9, 0.35, 1] }}
+              >
+                <PlayPauseGlyph playing={player.isPlaying} />
+              </motion.span>
             </button>
             <button type="button" className="bl-player__skip" onClick={player.next} aria-label="下一首" title="下一首">
-              <SkipForward size={25} />
+              <SkipGlyph forward />
             </button>
           </div>
 

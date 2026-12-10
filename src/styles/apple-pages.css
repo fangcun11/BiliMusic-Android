@@ -475,11 +475,11 @@
 }
 
 /* 进度条拖拽：轨道加粗发光、拇指收起（iOS 无线头） */
+/* 拖拽态由 apple-theme 的 12px 白轨接管，这里只补一层轻微提亮 */
 .bl-player__seek.is-dragging .bl-range::-webkit-slider-runnable-track {
-  height: 7px;
-  box-shadow:
-    0 0 10px 1px rgba(150, 132, 255, 0.55),
-    0 0 26px rgba(150, 132, 255, 0.26);
+  height: 12px;
+  border-radius: 6px;
+  box-shadow: none;
 }
 .bl-player__seek.is-dragging .bl-range::-webkit-slider-thumb {
   width: 16px;
@@ -491,10 +491,9 @@
   opacity: 0;
 }
 .bl-player__seek.is-dragging .bl-range::-moz-range-track {
-  height: 7px;
-  box-shadow:
-    0 0 10px 1px rgba(150, 132, 255, 0.55),
-    0 0 26px rgba(150, 132, 255, 0.26);
+  height: 12px;
+  border-radius: 6px;
+  box-shadow: none;
 }
 .bl-player__seek.is-dragging .bl-range::-moz-range-thumb {
   transform: scale(0);
