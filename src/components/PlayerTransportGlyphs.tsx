@@ -113,7 +113,7 @@ export function PlayPauseGlyph({ playing }: { playing?: boolean }) {
       <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden style={{ display: 'block', position: 'absolute' }}>
         <motion.g style={{ opacity: playAlpha }}>
           <path
-            d="M14.6 10.6 34.6 22 14.6 33.4Z"
+            d="M14 5.5 37 22 14 38.5Z"
             fill="currentColor"
             stroke="currentColor"
             strokeWidth="3"
@@ -123,8 +123,8 @@ export function PlayPauseGlyph({ playing }: { playing?: boolean }) {
       </svg>
       <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden style={{ display: 'block', position: 'absolute' }}>
         <motion.g style={{ opacity: pauseAlpha }}>
-          <rect x="13.3" y="10" width="6" height="24" rx="1.8" fill="currentColor" />
-          <rect x="24.7" y="10" width="6" height="24" rx="1.8" fill="currentColor" />
+          <rect x="12.2" y="5" width="7" height="34" rx="2.2" fill="currentColor" />
+          <rect x="24.8" y="5" width="7" height="34" rx="2.2" fill="currentColor" />
         </motion.g>
       </svg>
     </motion.div>

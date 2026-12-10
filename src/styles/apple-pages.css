@@ -763,6 +763,11 @@
   padding: 0 14px 10px;
 }
 .bl-qp__list::-webkit-scrollbar { display: none; width: 0; height: 0; }
+/* 列表末端渐隐，行从底部淡出（MeiloX 队列页同样处理） */
+.bl-qp__list {
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 42px), transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 42px), transparent 100%);
+}
 .bl-qp__track { will-change: transform; }
 
 .bl-player .bl-q-row {

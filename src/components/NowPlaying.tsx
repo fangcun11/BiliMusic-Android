@@ -42,7 +42,7 @@ import { CommentSkeleton, Range, Sheet, Spinner } from '@/components/bili/ui'
 import { haptic } from '@/utils/haptics'
 import { formatCount, formatDuration } from '@/utils/format'
 import type { LyricCandidate } from '@/services/lyrics'
-import type { Track } from '@/types'
+import type { AppSettings, Track } from '@/types'
 
 const commentPageSize = 20
 
@@ -51,7 +51,7 @@ export default function NowPlaying() {
   const player = usePlayer()
   const { progress, duration: liveDuration, setProgress } = usePlayerProgress()
   const { expanded, tab, close } = useNowPlaying()
-  const { settings } = useAppSettings()
+  const { settings, setAppSettings } = useAppSettings()
   const track = player.currentTrack
   const panelRef = useRef<HTMLDivElement>(null)
   // 歌词随播放页一起取：封面态也可能立刻切歌词，不能等设置开关
@@ -62,6 +62,8 @@ export default function NowPlaying() {
 
   const [lyricsOpen, setLyricsOpen] = useState(settings.showLyrics)
   const [queuePage, setQueuePage] = useState(false)
+  const [qualityOpen, setQualityOpen] = useState(false)
+  const qualityRef = useRef<HTMLSpanElement | null>(null)
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [sleepOpen, setSleepOpen] = useState(false)
@@ -258,6 +260,15 @@ export default function NowPlaying() {
   // 返回键：队列整页先于播放页收起
   useBackHandler(() => { if (queuePage) showLyrics(false) ; setQueuePage(false) }, queuePage)
 
+  useEffect(() => {
+    if (!qualityOpen) return
+    const onDown = (event: PointerEvent) => {
+      if (!qualityRef.current?.contains(event.target as Node)) setQualityOpen(false)
+    }
+    window.addEventListener('pointerdown', onDown)
+    return () => window.removeEventListener('pointerdown', onDown)
+  }, [qualityOpen])
+
   // 返回键：播放页内的弹层（更多 / 队列 / 评论）后注册先执行，这里兜底收起播放页
   useBackHandler(close, expanded)
 
@@ -431,7 +442,21 @@ export default function NowPlaying() {
           onClickCapture={onPanelClickCapture}
         >
           {track.coverUrl ? (
-            <img className="bl-player__bg" src={track.coverUrl} alt="" aria-hidden draggable={false} />
+            <AnimatePresence initial={false}>
+              {/* 切歌时背景交叉淡入（Apple Music / MeiloX：背景跟封面一起换，但不硬切） */}
+              <motion.img
+                key={track.coverUrl}
+                className="bl-player__bg"
+                src={track.coverUrl}
+                alt=""
+                aria-hidden
+                draggable={false}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.65, ease: 'linear' }}
+              />
+            </AnimatePresence>
           ) : null}
           <div className="bl-player__veil" aria-hidden />
 
@@ -595,9 +620,43 @@ export default function NowPlaying() {
           </div>
           <div className="bl-player__times">
             <span>{formatDuration(progress)}</span>
-            <span className="bl-player__quality">
-              <AudioWaveform size={10} />
-              {settings.playQuality}
+            <span className="bl-player__quality-wrap" ref={qualityRef}>
+              <button
+                type="button"
+                className={`bl-player__quality ${qualityOpen ? 'is-open' : ''}`}
+                onClick={() => { setQualityOpen(value => !value); haptic('light') }}
+                aria-label={`音质：${settings.playQuality}`}
+                aria-expanded={qualityOpen}
+              >
+                <AudioWaveform size={10} />
+                {settings.playQuality}
+              </button>
+              <AnimatePresence>
+                {qualityOpen ? (
+                  <motion.div
+                    className="bl-player__qmenu"
+                    role="menu"
+                    initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                    transition={{ duration: 0.16, ease: [0.32, 0.72, 0, 1] }}
+                  >
+                    {PLAY_QUALITIES.map(option => (
+                      <button
+                        key={option}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={option === settings.playQuality}
+                        className={option === settings.playQuality ? 'is-on' : ''}
+                        onClick={() => { setAppSettings({ playQuality: option }); setQualityOpen(false); haptic('light') }}
+                      >
+                        <span className="bl-player__qcheck">{option === settings.playQuality ? '✓' : ''}</span>
+                        {option}
+                      </button>
+                    ))}
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
             </span>
             <span>-{formatDuration(Math.max(0, duration - progress))}</span>
           </div>
@@ -637,7 +696,7 @@ export default function NowPlaying() {
           <div className="bl-player__bottom">
             <button
               type="button"
-              className="bl-player__act"
+              className={`bl-player__act ${commentsOpen ? 'is-open' : ''}`}
               onClick={() => setCommentsOpen(true)}
               aria-label={`评论${commentsTotal > 0 ? `，${commentsTotal} 条` : ''}`}
             >
@@ -654,7 +713,7 @@ export default function NowPlaying() {
             </button>
             <button
               type="button"
-              className="bl-player__act"
+              className={`bl-player__act ${queuePage ? 'is-open' : ''}`}
               onClick={() => { showLyrics(false); setQueuePage(value => !value) }}
               aria-label={`播放队列（${mode.label}）`}
               title="播放队列"
@@ -801,6 +860,7 @@ export default function NowPlaying() {
   )
 }
 
+const PLAY_QUALITIES: Array<AppSettings['playQuality']> = ['标准', '高品质', '无损']
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90]
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2]
 /** 拖动条上限：2 小时足够睡前使用，步长固定 1 分钟 */

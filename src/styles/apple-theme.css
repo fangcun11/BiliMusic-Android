@@ -760,8 +760,10 @@
   inset: -60px;
   width: calc(100% + 120px);
   height: calc(100% + 120px);
-  filter: blur(72px) saturate(1.72) brightness(1.04);
-  transform: scale(1.12);
+  /* 模糊到看不出封面轮廓、只留色块（MeiloX 的 mesh 观感），并提高饱和度 */
+  filter: blur(104px) saturate(1.9) brightness(1.08);
+  transform: scale(1.22);
+  will-change: opacity;
 }
 .bl-player__veil {
   background:
@@ -975,7 +977,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 44px;
+  /* MeiloX：三键中心距约 20.8% 屏宽，SpaceEvenly 收紧而不是摊到两边 */
+  gap: 11px;
   margin-top: 30px;
   padding: 0;
   height: 64px;
@@ -1469,4 +1472,55 @@
   .bl-app .bl-reco-sec .bl-sec__t { flex: 1 1 auto; white-space: nowrap; }
   .bl-app .bl-reco-sec .bl-sec__acts { flex: 0 0 auto; justify-content: flex-end; gap: 4px; }
   .bl-app .bl-reco-sec .bl-sec__cnt { font-size: 10px; }
+}
+
+
+/* 音质胶囊：点击展开档位（MeiloX PlayerQualityDropdown 的轻量版） */
+.bl-player__quality-wrap { position: relative; display: inline-flex; align-items: center; }
+.bl-player__quality {
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.bl-player__quality.is-open { background: rgba(255, 255, 255, 0.20); color: #fff; }
+.bl-player__qmenu {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  margin-left: -64px;
+  width: 128px;
+  padding: 6px;
+  border-radius: 16px;
+  background: rgba(140, 140, 152, 0.32);
+  backdrop-filter: blur(26px) saturate(1.7);
+  -webkit-backdrop-filter: blur(26px) saturate(1.7);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.46);
+  display: flex;
+  flex-direction: column;
+  z-index: 32;
+}
+.bl-player__qmenu button {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.68);
+  cursor: pointer;
+  text-align: left;
+}
+.bl-player__qmenu button:active { background: rgba(255, 255, 255, 0.10); }
+.bl-player__qmenu button.is-on { color: #fff; font-weight: 650; }
+.bl-player__qcheck { width: 14px; font-size: 12px; text-align: left; }
+
+/* 底栏三图标：所在页打开时给一层圆底（MeiloX 的选中态） */
+.bl-player__act.is-open {
+  background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.10));
+  border-radius: 999px;
 }
