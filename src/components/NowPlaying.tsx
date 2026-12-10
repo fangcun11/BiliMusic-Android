@@ -76,7 +76,8 @@ export default function NowPlaying() {
   const [commentsLoadingMore, setCommentsLoadingMore] = useState(false)
   const [seeking, setSeeking] = useState(false)
   const [ttOver, setTtOver] = useState(0)
-  const [ttDuration, setTtDuration] = useState('16.5')
+  const [ttRest, setTtRest] = useState(true)
+  const [ttDuration, setTtDuration] = useState('13.5')
   const ttRef = useRef<HTMLHeadingElement>(null)
 
   // 下拉收起：跟手位移，超过阈值或快速下滑即关闭（歌词滚动 / 滑块 / 弹层不参与）
@@ -146,18 +147,25 @@ export default function NowPlaying() {
     const el = ttRef.current
     if (!el) return
     const measure = () => {
-      const over = Math.max(0, el.scrollWidth - el.clientWidth)
-      setTtOver(over)
-      if (over > 0 && el.clientWidth > 0) {
+      // 量内层 span：外层 h1 里的块级子元素不会把文字溢出算进 scrollWidth，直接量 h1 会一直得到 0
+      const inner = el.firstElementChild as HTMLElement | null
+      const textWidth = inner ? Math.max(inner.scrollWidth, inner.getBoundingClientRect().width) : 0
+      const over = Math.max(0, Math.round(textWidth - el.clientWidth))
+      setTtOver(over > 1 ? over : 0)
+      if (over > 1 && el.clientWidth > 0) {
         const travel = 13.5 * (over + el.clientWidth + 30) / el.clientWidth
-        setTtDuration((travel + 3).toFixed(2))
+        setTtDuration(travel.toFixed(2))
       }
     }
     measure()
+    // 起步停顿 3s（MeiloX initialDelayMillis）：这 3s 只留右端渐隐，首字保持完整
+    setTtRest(true)
+    const tRest = setTimeout(() => setTtRest(false), 3000)
     const t = setTimeout(measure, 120)
     window.addEventListener('resize', measure)
     return () => {
       clearTimeout(t)
+      clearTimeout(tRest)
       window.removeEventListener('resize', measure)
     }
   }, [track?.title, expanded])
@@ -410,7 +418,7 @@ export default function NowPlaying() {
               <div className="bl-player__titlerow">
                 <h1
                   ref={ttRef}
-                  className={`bl-player__tt${ttOver > 0 ? ' is-scroll' : ''}`}
+                  className={`bl-player__tt${ttOver > 0 ? ' is-scroll' : ''}${ttOver > 0 && ttRest ? ' is-rest' : ''}`}
                   onClick={() => showLyrics(true)}
                 >
                   <span
