@@ -6,6 +6,8 @@ interface LyricsViewProps {
   currentTime: number
   synced: boolean
   onSeek: (time: number) => void
+  /** 歌词底部热区（MeiloX controlsGesture）：单击切换播放控件显隐 */
+  onToggleChrome?: () => void
 }
 
 // 二分：返回最后一个 time <= t 的下标
@@ -25,7 +27,7 @@ function activeIndexFor(lines: LyricLine[], t: number): number {
   return res
 }
 
-export default function LyricsView({ lines, currentTime, synced, onSeek }: LyricsViewProps) {
+export default function LyricsView({ lines, currentTime, synced, onSeek, onToggleChrome }: LyricsViewProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const userScrollingRef = useRef(false)
   const userScrollTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -111,6 +113,14 @@ export default function LyricsView({ lines, currentTime, synced, onSeek }: Lyric
     return () => clearTimeout(timer)
   }, [lines.length, synced])
 
+  // 点击落在歌词视口最底部 56px → 视为“切换控件”，而不是选句
+  const tapIsChromeZone = (clientY: number) => {
+    const vp = viewportRef.current
+    if (!vp) return false
+    const rect = vp.getBoundingClientRect()
+    return clientY > rect.bottom - 56
+  }
+
   const markUserScrolling = () => {
     userScrollingRef.current = true
     if (userScrollTimerRef.current) clearTimeout(userScrollTimerRef.current)
@@ -149,7 +159,10 @@ export default function LyricsView({ lines, currentTime, synced, onSeek }: Lyric
               data-line={index}
               className={`bl-ln ${cls}`}
               style={dist ? { filter: `blur(${(dist * 0.6).toFixed(1)}px)` } : undefined}
-              onClick={() => onSeek(line.time)}
+              onClick={(event) => {
+                if (onToggleChrome && tapIsChromeZone(event.clientY)) { onToggleChrome(); return }
+                onSeek(line.time)
+              }}
               role="button"
               tabIndex={0}
               onKeyDown={(event) => { if (event.key === 'Enter') onSeek(line.time) }}

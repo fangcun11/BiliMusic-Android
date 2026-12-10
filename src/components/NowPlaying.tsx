@@ -600,16 +600,9 @@ export default function NowPlaying() {
               onSeek={setProgress}
               searchSignal={lyricSearchTick}
               onBack={() => showLyrics(false)}
+              onToggleChrome={() => { setLyricsQuiet(value => !value); haptic('light') }}
             />
-            {/* MeiloX：歌词底部（控件上方 56px）单击切换播放控件显隐；无歌词时不出热区 */}
-            {(status === 'ok' || status === 'unsynced') && (
-              <button
-                type="button"
-                className="bl-lyr__chrome-hit"
-                aria-label={lyricsQuiet ? '显示播放控制' : '隐藏播放控制'}
-                onClick={() => { setLyricsQuiet(value => !value); haptic('light') }}
-              />
-            )}
+
           </motion.div>
 
           <motion.div
@@ -1036,6 +1029,7 @@ function LyricsPanel({
   onSeek,
   searchSignal,
   onBack,
+  onToggleChrome,
 }: {
   lyrics: ReturnType<typeof useLyrics>
   track: Track
@@ -1046,6 +1040,7 @@ function LyricsPanel({
   onSeek: (time: number) => void
   searchSignal: number
   onBack: () => void
+  onToggleChrome: () => void
 }) {
   const { status, result, search, choose, retry } = lyrics
   const [searchOpen, setSearchOpen] = useState(false)
@@ -1111,7 +1106,13 @@ function LyricsPanel({
       {(status === 'ok' || status === 'unsynced') && result && (
         <>
           {status === 'unsynced' && <p className="bl-lyr__hint">该版本无逐行时间轴，按普通歌词显示</p>}
-          <LyricsView lines={result.lines} currentTime={currentTime} synced={result.synced} onSeek={onSeek} />
+          <LyricsView
+            lines={result.lines}
+            currentTime={currentTime}
+            synced={result.synced}
+            onSeek={onSeek}
+            onToggleChrome={onToggleChrome}
+          />
         </>
       )}
 
