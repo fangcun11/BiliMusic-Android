@@ -761,14 +761,14 @@
   width: calc(100% + 120px);
   height: calc(100% + 120px);
   /* 模糊到看不出封面轮廓、只留色块（MeiloX 的 mesh 观感），并提高饱和度 */
-  filter: blur(104px) saturate(1.9) brightness(1.08);
+  filter: blur(104px) saturate(1.9) brightness(0.7);
   transform: scale(1.22);
   will-change: opacity;
 }
 .bl-player__veil {
   background:
     radial-gradient(78% 34% at 50% 2%, rgba(255, 255, 255, 0.10), transparent 72%),
-    linear-gradient(180deg, rgba(0, 0, 0, 0.16) 0%, rgba(0, 0, 0, 0.02) 16%, rgba(0, 0, 0, 0.24) 46%, rgba(0, 0, 0, 0.80) 80%, #000 100%);
+    linear-gradient(180deg, rgba(0, 0, 0, 0.34) 0%, rgba(0, 0, 0, 0.18) 16%, rgba(0, 0, 0, 0.34) 46%, rgba(0, 0, 0, 0.84) 80%, #000 100%);
 }
 
 /* 顶部只留一根 4px 手柄，整条区域可点收起 */

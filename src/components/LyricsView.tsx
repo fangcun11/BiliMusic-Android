@@ -78,6 +78,22 @@ export default function LyricsView({ lines, currentTime, synced, onSeek }: Lyric
     return () => window.removeEventListener('resize', recompute)
   }, [posIndex, synced])
 
+  // 歌词视口尺寸变化（收起/展开控件、横竖屏）后重新把焦点行放回中心
+  useEffect(() => {
+    const vp = viewportRef.current
+    if (!vp || !synced) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ro = new ResizeObserver(() => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        userScrollingRef.current = false
+        scrollActiveLineIntoView()
+      }, 60)
+    })
+    ro.observe(vp)
+    return () => { ro.disconnect(); if (timer) clearTimeout(timer) }
+  }, [synced, posIndex])
+
   useEffect(() => () => {
     if (userScrollTimerRef.current) clearTimeout(userScrollTimerRef.current)
     if (rafRef.current) cancelAnimationFrame(rafRef.current)

@@ -601,13 +601,15 @@ export default function NowPlaying() {
               searchSignal={lyricSearchTick}
               onBack={() => showLyrics(false)}
             />
-            {/* MeiloX：歌词底部（控件上方 56px）单击切换播放控件显隐 */}
-            <button
-              type="button"
-              className="bl-lyr__chrome-hit"
-              aria-label={lyricsQuiet ? '显示播放控制' : '隐藏播放控制'}
-              onClick={() => { setLyricsQuiet(value => !value); haptic('light') }}
-            />
+            {/* MeiloX：歌词底部（控件上方 56px）单击切换播放控件显隐；无歌词时不出热区 */}
+            {(status === 'ok' || status === 'unsynced') && (
+              <button
+                type="button"
+                className="bl-lyr__chrome-hit"
+                aria-label={lyricsQuiet ? '显示播放控制' : '隐藏播放控制'}
+                onClick={() => { setLyricsQuiet(value => !value); haptic('light') }}
+              />
+            )}
           </motion.div>
 
           <motion.div
