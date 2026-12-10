@@ -1,20 +1,30 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowLeft,
   ChevronRight,
+  Clock,
+  Disc3,
   FolderPlus,
+  Guitar,
+  Headphones,
   Loader2,
+  Mic2,
   Music,
+  Music2,
+  Radio,
   RefreshCw,
   Search,
+  Sparkles,
+  Star,
   Users,
+  Waves,
   X,
 } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { useAddToPlaylist } from '@/contexts/AddToPlaylistContext'
-import { addSearchHistory, loadSearchHistory } from '@/utils/storage'
+import { addSearchHistory, loadRecentTracks, loadSearchHistory } from '@/utils/storage'
 import { writeStoredItem } from '@/utils/persistentStorage'
 import {
   getUserVideos,
@@ -154,6 +164,7 @@ export default function SearchPage() {
   const [searchType, setSearchType] = useState<SearchType>('video')
   const [resultType, setResultType] = useState<SearchType>('video')
   const [searchHistory, setSearchHistory] = useState(loadSearchHistory)
+  const [recents] = useState<Track[]>(() => loadRecentTracks().slice(0, 10))
   const [hasSearched, setHasSearched] = useState(false)
   const [results, setResults] = useState<SearchItem[]>([])
   const [userResults, setUserResults] = useState<UserResult[]>([])
@@ -447,6 +458,7 @@ export default function SearchPage() {
 
   return (
     <div ref={pageRootRef} className="bl-srch">
+      <i className="bl-srch-scrim" aria-hidden />
       <div className="am-head"><h1>搜索</h1></div>
       <div className="bl-srch-top">
         <div className="bl-srch-in">
@@ -580,12 +592,13 @@ export default function SearchPage() {
           </motion.section>
         ) : (
           <motion.div key="empty" {...viewMotion}>
-            <EmptySearchMode
-              searchType={searchType}
+            <SearchLanding
               history={searchHistory}
+              recents={recents}
               onSearch={(keyword) => { setQuery(keyword); void executeSearch(keyword, searchType) }}
               onRemove={removeHistoryItem}
               onClear={() => void clearHistory()}
+              onPlay={(track) => player.playNow(track)}
             />
           </motion.div>
         )}
@@ -701,73 +714,121 @@ function SkeletonRows() {
   )
 }
 
-function EmptySearchMode({
-  searchType,
+/** 浏览分类：对齐 MeiloX SearchCategoryCard 的渐变磁贴，点击等价于用该词搜索（复用既有搜索玩法） */
+const SEARCH_CATEGORIES: Array<{ label: string; from: string; to: string; icon: ReactNode }> = [
+  { label: '华语', from: '#158CBA', to: '#45D6C6', icon: <Music2 size={56} strokeWidth={2.2} /> },
+  { label: '欧美', from: '#1776D2', to: '#55B4FF', icon: <Waves size={56} strokeWidth={2.2} /> },
+  { label: '日语', from: '#E4568E', to: '#FFA4C5', icon: <Sparkles size={56} strokeWidth={2.2} /> },
+  { label: '韩语', from: '#7E55D9', to: '#C185FF', icon: <Sparkles size={56} strokeWidth={2.2} /> },
+  { label: '粤语', from: '#008B8B', to: '#43D6B2', icon: <Radio size={56} strokeWidth={2.2} /> },
+  { label: 'ACG', from: '#E34B74', to: '#FFA14A', icon: <Star size={56} strokeWidth={2.2} /> },
+  { label: '古风', from: '#8B633B', to: '#D5A86A', icon: <Music size={56} strokeWidth={2.2} /> },
+  { label: '电音', from: '#3155C6', to: '#4AC4FF', icon: <Disc3 size={56} strokeWidth={2.2} /> },
+  { label: '说唱', from: '#46318A', to: '#8F68DC', icon: <Mic2 size={56} strokeWidth={2.2} /> },
+  { label: '摇滚', from: '#B92B27', to: '#EB5757', icon: <Guitar size={56} strokeWidth={2.2} /> },
+  { label: '民谣', from: '#458C4B', to: '#9CCB5B', icon: <Headphones size={56} strokeWidth={2.2} /> },
+  { label: '纯音乐', from: '#40506C', to: '#7D9BC7', icon: <Music2 size={56} strokeWidth={2.2} /> },
+]
+
+function SearchLanding({
   history,
+  recents,
   onSearch,
   onRemove,
   onClear,
+  onPlay,
 }: {
-  searchType: SearchType
   history: string[]
+  recents: Track[]
   onSearch: (keyword: string) => void
   onRemove: (keyword: string) => void
   onClear: () => void
+  onPlay: (track: Track) => void
 }) {
-  const suggestions = searchType === 'video'
-    ? ['周杰伦', '新歌', 'Lo-fi', 'Live']
-    : ['音乐区官方', '钢琴', '翻唱', '电音']
+  const [showAll, setShowAll] = useState(false)
+  const canExpand = history.length > 5 && !showAll
+  const rows = showAll ? history : history.slice(0, 5)
 
   return (
-    <>
-      <div style={{ padding: '28px 0 18px', textAlign: 'center' }}>
-        <div className="bl-empty__ic" style={{ margin: '0 auto 12px' }}>
-          {searchType === 'video' ? <Music size={22} /> : <Users size={22} />}
-        </div>
-        <h2 style={{ margin: 0, fontSize: 17 }}>{searchType === 'video' ? '今天想听什么？' : '发现创作者'}</h2>
-      </div>
-
-      <div className="bl-sug">
-        {suggestions.map(item => (
-          <button key={item} type="button" onClick={() => onSearch(item)}>{item}</button>
-        ))}
-      </div>
-
+    <div className="am-srch-land">
       {history.length > 0 && (
-        <div style={{ marginTop: 8 }}>
-          <div className="bl-sec">
-            <h2 className="bl-sec__t"><span>最近搜索</span></h2>
-            <div className="bl-sec__acts">
-              <button type="button" className="bl-srch-clear" aria-label="清空搜索历史" onClick={onClear}>
-                清空
-              </button>
-            </div>
+        <section className="am-srch-sec">
+          <div className="am-srch-sec__hd">
+            <h2>最近搜索</h2>
+            <button type="button" className="am-srch-sec__act" onClick={onClear}>清空</button>
           </div>
-          <div className="bl-chips">
-            {history.map(keyword => (
-              <span key={keyword} className="bl-chip">
+          <div className="am-glist">
+            {rows.map(keyword => (
+              <div
+                key={keyword}
+                className="am-grow"
+                role="button"
+                tabIndex={0}
+                onClick={() => onSearch(keyword)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSearch(keyword) }
+                }}
+              >
+                <span className="am-grow__ic"><Clock size={15} /></span>
+                <span className="am-grow__t">{keyword}</span>
                 <button
                   type="button"
-                  className="bl-chip__main"
-                  aria-label={`搜索历史：${keyword}`}
-                  onClick={() => onSearch(keyword)}
-                >
-                  {keyword}
-                </button>
-                <button
-                  type="button"
-                  className="bl-chip__x"
+                  className="am-grow__x"
                   aria-label={`删除历史记录：${keyword}`}
-                  onClick={() => onRemove(keyword)}
+                  onClick={(event) => { event.stopPropagation(); onRemove(keyword) }}
                 >
-                  <X size={11} />
+                  <X size={13} />
                 </button>
-              </span>
+              </div>
+            ))}
+            {canExpand && (
+              <button type="button" className="am-grow am-grow--more" onClick={() => setShowAll(true)}>
+                显示全部
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {recents.length > 0 && (
+        <section className="am-srch-sec">
+          <div className="am-srch-sec__hd">
+            <h2>最近播放</h2>
+          </div>
+          <div className="am-hrow">
+            {recents.map(track => (
+              <button key={track.id} type="button" className="am-hcard" onClick={() => onPlay(track)}>
+                <span className="am-hcard__cv">
+                  {track.coverUrl ? <img src={track.coverUrl} alt="" loading="lazy" /> : null}
+                </span>
+                <span className="am-hcard__t">{track.title}</span>
+                <span className="am-hcard__s">{track.artist}</span>
+              </button>
             ))}
           </div>
-        </div>
+        </section>
       )}
-    </>
+
+      <section className="am-srch-sec">
+        <div className="am-srch-sec__hd">
+          <h2>浏览分类</h2>
+        </div>
+        <div className="am-cats">
+          {SEARCH_CATEGORIES.map(item => (
+            <button
+              key={item.label}
+              type="button"
+              className="am-cat"
+              style={{ backgroundImage: `linear-gradient(135deg, ${item.from}, ${item.to})` }}
+              onClick={() => onSearch(item.label)}
+            >
+              <span className="am-cat__gl">{item.icon}</span>
+              <span className="am-cat__t">{item.label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+    </div>
   )
 }
 

@@ -559,14 +559,25 @@
 }
 .bl-srch-top {
   position: sticky;
-  top: 0;
+  /* 吸顶停在状态栏下沿，安全区由 .bl-srch-scrim 盖住，静止时不多吃一段留白 */
+  top: var(--bl-safe-t);
   z-index: 12;
-  /* 满宽吸顶 + 自己吃掉状态栏高度，否则搜索框会被系统时间盖住 */
   margin: 0 -16px;
-  padding: calc(var(--bl-safe-t) + 6px) 16px 10px;
+  padding: 8px 16px 10px;
   background: rgba(245, 245, 247, 0.9);
   border: 0;
   backdrop-filter: blur(18px) saturate(1.4);
+}
+/* 状态栏遮条：始终在最上层，滚动时盖住从下面钻上来的内容 */
+.bl-srch-scrim {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--bl-safe-t);
+  z-index: 11;
+  background: var(--bl-bg);
+  pointer-events: none;
 }
 [data-theme="dark"] .bl-srch-top { background: rgba(15, 15, 16, 0.88); }
 .bl-srch-in {
