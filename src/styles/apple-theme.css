@@ -1229,18 +1229,24 @@
 .bl-lyr__bottom { display: none; }
 .bl-lyr__pad { padding: 24% 24px 34%; }
 .bl-ln {
-  padding: 9px 0;
-  font-size: 20px;
-  line-height: 1.42;
-  color: rgba(255, 255, 255, 0.28);
-  transition:
-    color 0.3s cubic-bezier(0.2, 1.2, 0.3, 1),
-    font-size 0.34s cubic-bezier(0.2, 1.14, 0.3, 1),
-    font-weight 0.34s cubic-bezier(0.2, 1.14, 0.3, 1),
-    letter-spacing 0.34s cubic-bezier(0.2, 1.14, 0.3, 1);
+  padding: 7px 6px;
+  /* MeiloX：主歌词 28sp，所有行同字号，靠亮度拉开层次（WebView 里缩放会把中文糊掉，不用 scale） */
+  font-size: 28px;
+  line-height: 1.26;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-align: center;
+  text-wrap: balance;
+  color: rgba(255, 255, 255, 0.4);
+  transition: color 0.24s cubic-bezier(0.33, 0, 0.2, 0.1), filter 0.24s cubic-bezier(0.33, 0, 0.2, 0.1);
 }
-.bl-ln.is-near { color: rgba(255, 255, 255, 0.46); }
-.bl-ln.is-on { color: #fff; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.bl-ln.is-off { color: rgba(255, 255, 255, 0.4); }
+.bl-ln.is-on { color: #fff; }
+/* 顶部渐隐：MeiloX topFade 100dp，歌词从控制条下方淡出 */
+.bl-player.is-lyrics .bl-lyr__scroll {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 64px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 64px);
+}
 .bl-lyr__bottom {
   position: absolute;
   left: 12px;
@@ -1554,4 +1560,21 @@
   opacity: 0;
   padding-top: 0;
   padding-bottom: calc(6px + var(--bl-safe-b));
+}
+
+
+/* 歌词底部切换带：单击收起 / 展开播放控件（对齐 MeiloX 的 tapArea） */
+.bl-player__lyrics { position: relative; }
+.bl-lyr__chrome-hit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  background: none;
+  z-index: 7;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
 }

@@ -31,15 +31,38 @@ export default function LyricsView({ lines, currentTime, synced, onSeek }: Lyric
   const userScrollTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const active = synced ? activeIndexFor(lines, currentTime) : -1
-  const posIndex = Math.max(active, 0)
+  // 还没唱到第一句时，焦点落在第一句（MeiloX 的 focusIndex 同样兜底到首行）
+  const focusIndex = Math.max(active, 0)
+  const posIndex = focusIndex
 
+  const rafRef = useRef<number | undefined>(undefined)
   const scrollActiveLineIntoView = () => {
     const vp = viewportRef.current
     if (!vp) return
     const el = vp.querySelector<HTMLElement>(`[data-line="${posIndex}"]`)
     if (!el) return
-    const nextTop = el.offsetTop + el.offsetHeight / 2 - vp.clientHeight / 2
-    vp.scrollTo({ top: Math.max(0, nextTop), behavior: 'smooth' })
+    // offsetTop 会相对外层播放页计算，改用相对视口的矩形，避免多滚一个 header
+    const elRect = el.getBoundingClientRect()
+    const vpRect = vp.getBoundingClientRect()
+    const target = Math.max(0, vp.scrollTop + (elRect.top - vpRect.top) + elRect.height / 2 - vp.clientHeight / 2)
+    const from = vp.scrollTop
+    const delta = target - from
+    // MeiloX 行位移用 dampingRatio 0.9 / stiffness 100 的 spring：慢起、略带回弹
+    if (Math.abs(delta) < 1) return
+    if (rafRef.current) cancelAnimationFrame(rafRef.current)
+    const duration = Math.min(760, 340 + Math.abs(delta) * 0.42)
+    const start = performance.now()
+    const ease = (t: number) => {
+      const c = 1.05
+      const u = t - 1
+      return 1 + (c + 1) * u * u * u + c * u * u
+    }
+    const step = (now: number) => {
+      const p = Math.min(1, (now - start) / duration)
+      vp.scrollTop = from + delta * ease(p)
+      if (p < 1) rafRef.current = requestAnimationFrame(step)
+    }
+    rafRef.current = requestAnimationFrame(step)
   }
 
   // 当前行变化 → 自动滚动到视口中间；用户手动滚动时短暂让出控制权。
@@ -57,7 +80,20 @@ export default function LyricsView({ lines, currentTime, synced, onSeek }: Lyric
 
   useEffect(() => () => {
     if (userScrollTimerRef.current) clearTimeout(userScrollTimerRef.current)
+    if (rafRef.current) cancelAnimationFrame(rafRef.current)
   }, [])
+
+  // 歌词加载完成 / 进入歌词页时强制对齐焦点行（WebView 里点击会误触发 touchmove 标记）
+  useEffect(() => {
+    if (!synced || lines.length === 0) return
+    userScrollingRef.current = false
+    scrollActiveLineIntoView()
+    const timer = setTimeout(() => {
+      userScrollingRef.current = false
+      scrollActiveLineIntoView()
+    }, 340)
+    return () => clearTimeout(timer)
+  }, [lines.length, synced])
 
   const markUserScrolling = () => {
     userScrollingRef.current = true
@@ -71,7 +107,7 @@ export default function LyricsView({ lines, currentTime, synced, onSeek }: Lyric
       <div className="bl-lyr__scroll">
         <div className="bl-lyr__pad">
           {lines.map((line, index) => (
-            <p key={index} className="bl-ln is-near" style={{ cursor: 'default' }}>{line.text}</p>
+            <p key={index} className="bl-ln is-off" style={{ cursor: 'default' }}>{line.text}</p>
           ))}
         </div>
       </div>
@@ -87,13 +123,16 @@ export default function LyricsView({ lines, currentTime, synced, onSeek }: Lyric
     >
       <div className="bl-lyr__pad">
         {lines.map((line, index) => {
-          const distance = Math.abs(index - posIndex)
-          const cls = index === active ? 'is-on' : distance === 1 ? 'is-near' : ''
+          const focused = index === focusIndex
+          const cls = focused ? 'is-on' : 'is-off'
+          // 距离当前行的级数决定虚化强度（MeiloX: min(dist,4) 级），当前行始终清晰
+          const dist = focused ? 0 : Math.min(Math.abs(index - focusIndex), 4)
           return (
             <div
               key={index}
               data-line={index}
               className={`bl-ln ${cls}`}
+              style={dist ? { filter: `blur(${(dist * 0.6).toFixed(1)}px)` } : undefined}
               onClick={() => onSeek(line.time)}
               role="button"
               tabIndex={0}

@@ -584,7 +584,6 @@ export default function NowPlaying() {
 
           <motion.div
             className="bl-player__lyrics"
-            onDoubleClick={() => { setLyricsQuiet(value => !value); haptic('light') }}
             initial={false}
             animate={lyricsOpen && !lyricClosing ? { opacity: 1, y: 0 } : { opacity: 0, y: 44 }}
             transition={lyricClosing
@@ -601,6 +600,13 @@ export default function NowPlaying() {
               onSeek={setProgress}
               searchSignal={lyricSearchTick}
               onBack={() => showLyrics(false)}
+            />
+            {/* MeiloX：歌词底部（控件上方 56px）单击切换播放控件显隐 */}
+            <button
+              type="button"
+              className="bl-lyr__chrome-hit"
+              aria-label={lyricsQuiet ? '显示播放控制' : '隐藏播放控制'}
+              onClick={() => { setLyricsQuiet(value => !value); haptic('light') }}
             />
           </motion.div>
 
