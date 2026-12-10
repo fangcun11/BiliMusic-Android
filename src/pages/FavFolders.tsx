@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChevronRight, FolderHeart, Loader2, Lock, LogIn, Music, RotateCw } from 'lucide-react'
 import { usePlayer } from '@/contexts/PlayerContext'
+import { useRouteActive } from '@/contexts/RouteActiveContext'
+import { usePullRefresh } from '@/hooks/usePullRefresh'
 import { getUserInfo } from '@/services/api'
 import { invalidateBiliCookie } from '@/utils/biliRequest'
 import { getFavoriteFolders, getFavVideos, type FavMedia, type FavoriteFolder } from '@/services/bilibiliApi'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
 import ListActions from '@/components/bili/ListActions'
-import { Btn, Empty, Page, PageHeader, TrackRow } from '@/components/bili/ui'
+import { Btn, Empty, FolderSkeleton, Page, PageHeader, RowSkeleton, TrackRow } from '@/components/bili/ui'
 import type { Track } from '@/types'
 
 /** 收藏夹接口返回的稿件转成播放器用的 Track（不额外拉详情） */
@@ -45,6 +47,8 @@ function FavFolderList() {
   const navigate = useNavigate()
   const [folders, setFolders] = useState<FavoriteFolder[]>([])
   const [loading, setLoading] = useState(true)
+  const active = useRouteActive()
+  usePullRefresh(() => load(), active)
   const [error, setError] = useState('')
   const [needLogin, setNeedLogin] = useState(false)
 
@@ -92,7 +96,7 @@ function FavFolderList() {
       />
 
       {loading ? (
-        <div className="bl-fav-loading"><Loader2 size={18} className="bl-spin" />正在读取收藏夹…</div>
+        <FolderSkeleton />
       ) : error ? (
         <Empty
           icon={<FolderHeart size={22} />}
@@ -207,7 +211,7 @@ function FavVideos({ mediaId }: { mediaId: string }) {
       />
 
       {loading ? (
-        <div className="bl-fav-loading"><Loader2 size={18} className="bl-spin" />正在读取…</div>
+        <RowSkeleton rows={7} />
       ) : error ? (
         <Empty
           icon={<FolderHeart size={22} />}

@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { usePlayer } from '@/contexts/PlayerContext'
 import { useTrackMenu } from '@/components/bili/TrackMenu'
 import { useRouteActive } from '@/contexts/RouteActiveContext'
+import { usePullRefresh } from '@/hooks/usePullRefresh'
 import ListActions from '@/components/bili/ListActions'
 import { Empty, FeedSkeleton, Page, Section, Spinner, TrackRow } from '@/components/bili/ui'
 import { fetchSubscriptionPage, loadSubscriptions, type SubFeedItem, type Subscription } from '@/services/subscriptions'
@@ -157,6 +158,14 @@ export default function Recommend() {
       setLoading(false)
     }
   }
+
+  // 下拉刷新：丢掉会话快照，从第一页重新拉
+  usePullRefresh(async () => {
+    const current = loadSubscriptions()
+    setSubs(current)
+    feedSnapshot = null
+    await load(current)
+  }, active)
 
   // 页面保活后不会重新挂载：回到这个 tab 时重新读一次订阅（订阅管理页可能改过）
   useEffect(() => {

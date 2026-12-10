@@ -969,3 +969,36 @@
 
 .bl-route::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .bl-route { scrollbar-width: none; }
+
+/* ---------- 收藏夹骨架屏（对齐 bl-folder 行结构）---------- */
+.bl-skel--folder { padding: 4px 0; }
+.bl-skel__folder {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+}
+.bl-skel__folder + .bl-skel__folder { border-top: 1px solid var(--bl-line); }
+.bl-skel__fic { width: 52px; height: 52px; flex: 0 0 52px; border-radius: 10px; }
+
+/* ---------- 下拉刷新 ---------- */
+.bl-pull {
+  position: absolute;
+  top: calc(var(--bl-safe-t) + 14px);
+  left: 50%;
+  z-index: 20;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) scale(0.7);
+  will-change: transform, opacity;
+}
+.bl-pull__ring {
+  display: block;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid rgba(120, 120, 128, 0.22);
+  border-top-color: var(--bl-pink);
+}
+.bl-pull.is-busy .bl-pull__ring { animation: bl-pull-spin 0.7s linear infinite; }
+@keyframes bl-pull-spin { to { transform: rotate(360deg); } }
