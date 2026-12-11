@@ -1303,15 +1303,22 @@
   letter-spacing: 0;
   text-align: left;
   color: rgba(255, 255, 255, 0.4);
+  /* 失焦回缩 300ms（MeiloX tween(300, EaseInOut)） */
   transition:
     color 0.12s cubic-bezier(0.33, 0, 0.2, 0.1),
-    filter 0.12s cubic-bezier(0.33, 0, 0.2, 0.1);
+    filter 0.12s cubic-bezier(0.33, 0, 0.2, 0.1),
+    font-size 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .bl-ln.is-off { color: rgba(255, 255, 255, 0.4); }
 .bl-ln.is-on {
   color: #fff !important;
   /* !important 防回退：旧 bili.css 的同名规则曾把焦点行压回 34px */
   font-size: 40px !important;
+  /* 入焦放大 600ms（MeiloX tween(600, LinearOutSlowInEasing)），比失焦慢一倍 */
+  transition:
+    color 0.12s cubic-bezier(0.33, 0, 0.2, 0.1),
+    filter 0.12s cubic-bezier(0.33, 0, 0.2, 0.1),
+    font-size 0.6s cubic-bezier(0, 0, 0.2, 1);
 }
 /* 顶部渐隐：MeiloX 歌词页 topFadeHeight 60dp */
 /* 播放模式图标：新旧图标同位置交叉淡入淡出（对齐 MeiloX AnimatedContent 默认 fadeIn + fadeOut） */
