@@ -519,7 +519,7 @@ export default function NowPlaying() {
                         // 换曲交叉淡隐（MeiloX artworkTransition：fade 400ms + scaleIn 0.92）
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.92 }}
-                        transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
+                        transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
                       />
                     </AnimatePresence>
                   )

@@ -921,62 +921,72 @@
   padding: 0 26px;
   gap: 0;
 }
-/* 内层再定位一次，让波形与 range 共用 26px 内边距 */
-.bl-player__seek::before {
-  content: '';
-  position: absolute;
-  left: 26px;
-  right: 26px;
-  top: 50%;
-  height: 14px;
-  transform: translateY(-50%);
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.14);
-}
-/* 正弦波：周期 40px、振幅 6px（MeiloX 播放态 6dp）。虚线周期与图案等宽，位移一格无缝循环 */
+/* MeiloX PlayerProgressSlider：未播放只画一条 2dp 半透明直线，
+   已播放段才是振幅 6dp、频率 0.05rad/px（周期约 126px）的正弦波，波末端一颗 6dp 白点。
+   播放时相位 2s 走一圈；暂停振幅减半；拖拽时拉平。 */
 .bl-player__wave {
   position: absolute;
   left: 26px;
   right: 26px;
   top: 50%;
-  height: 14px;
+  height: 16px;
   transform: translateY(-50%);
-  overflow: hidden;
-  border-radius: 7px;
   pointer-events: none;
 }
 .bl-player__wave-rest,
 .bl-player__wave-fill {
   position: absolute;
-  top: 0;
-  bottom: 0;
   left: 0;
-  width: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 16px;
   background-repeat: repeat-x;
   background-position: 0 center;
-  background-size: 40px 14px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='14'%3E%3Cpath d='M0 7 Q10 1 20 7 T40 7' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-size: 126px 16px;
 }
-.bl-player__wave-rest { opacity: 0.34; }
-.bl-player__wave-fill { opacity: 0.95; transition: width 0.12s linear; }
-.bl-player__wave.is-moving .bl-player__wave-rest,
+.bl-player__wave-rest {
+  width: 100%;
+  background: linear-gradient(rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.3)) center / 100% 2px no-repeat;
+}
+.bl-player__wave-fill {
+  width: 0;
+  overflow: visible;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='126' height='16'%3E%3Cpath d='M0 8 Q31.5 2 63 8 T126 8' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E");
+  transition: width 0.12s linear;
+}
+/* 波末端的白色光标点（MeiloX drawCircle radius 6dp） */
+.bl-player__wave-fill::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  background: #fff;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+.bl-player__wave-fill[style*="width: 0%"]::after { opacity: 0; }
+.bl-player__wave-fill:not([style*="width: 0%"])::after { opacity: 1; }
 .bl-player__wave.is-moving .bl-player__wave-fill {
-  /* MeiloX：相位 2π / 2000ms 匀速，一圈刚好一个图案宽 */
   animation: bl-wave-flow 2s linear infinite;
 }
 @keyframes bl-wave-flow {
   from { background-position-x: 0; }
-  to { background-position-x: 40px; }
+  to { background-position-x: 126px; }
 }
-/* 拖拽时拉平成直线（MeiloX amplitude → 0） */
-.bl-player__wave.is-flat .bl-player__wave-rest,
+/* 暂停：振幅 6px → 3px（MeiloX targetAmplitude 播放 6f / 暂停 3f），相位停住 */
+.bl-player__wave:not(.is-moving) .bl-player__wave-fill {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='126' height='16'%3E%3Cpath d='M0 8 Q31.5 5 63 8 T126 8' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+/* 拖拽：振幅归零，整条变直线（MeiloX targetAmplitude = 0f） */
 .bl-player__wave.is-flat .bl-player__wave-fill {
   animation: none;
-  background-image: none;
-  background-color: rgba(255, 255, 255, 0.85);
-  background-size: 100% 4px;
-  background-repeat: no-repeat;
-  background-position: 0 center;
+  background-image: linear-gradient(#fff, #fff);
+  background-size: 100% 3px;
+  background-position: center;
 }
 .bl-player__seek .bl-range {
   position: absolute;
@@ -1610,24 +1620,41 @@
 .bl-player__times {
   max-height: 48px;
   overflow: hidden;
-  transition: opacity 0.26s ease, max-height 0.32s cubic-bezier(0.32, 0.72, 0, 1), margin 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  /* MeiloX appleMusicControlsFadeSpring：展开 405、收起 105 —— 出现利落、退场带一点迟滞 */
+  transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), max-height 0.22s cubic-bezier(0.22, 1, 0.36, 1), margin 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .bl-player__transport {
-  transition: height 0.32s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.26s ease, margin 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  transition: height 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), margin 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .bl-player__bottom {
   max-height: 130px;
   overflow: hidden;
-  transition: max-height 0.32s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.26s ease, padding 0.32s;
+  transition: max-height 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), padding 0.22s;
 }
+/* 收起时换到 105 档（更慢、带一点尾）：整组往下沉 12px 而不是原地折叠 */
 .bl-player.is-lyrics.is-quiet .bl-player__seek,
-.bl-player.is-lyrics.is-quiet .bl-player__times { max-height: 0; opacity: 0; margin: 0; }
-.bl-player.is-lyrics.is-quiet .bl-player__transport { height: 0; opacity: 0; margin-top: 0; overflow: hidden; }
+.bl-player.is-lyrics.is-quiet .bl-player__times {
+  max-height: 0;
+  opacity: 0;
+  margin: 0;
+  transform: translateY(12px);
+  transition: opacity 0.34s cubic-bezier(0.32, 0.72, 0, 1), max-height 0.4s cubic-bezier(0.32, 0.72, 0, 1), margin 0.4s cubic-bezier(0.32, 0.72, 0, 1), transform 0.4s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.bl-player.is-lyrics.is-quiet .bl-player__transport {
+  height: 0;
+  opacity: 0;
+  margin-top: 0;
+  overflow: hidden;
+  transform: translateY(12px);
+  transition: height 0.4s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.34s cubic-bezier(0.32, 0.72, 0, 1), margin 0.4s cubic-bezier(0.32, 0.72, 0, 1), transform 0.4s cubic-bezier(0.32, 0.72, 0, 1);
+}
 .bl-player.is-lyrics.is-quiet .bl-player__bottom {
   max-height: 0;
   opacity: 0;
   padding-top: 0;
   padding-bottom: calc(6px + var(--bl-safe-b));
+  transform: translateY(12px);
+  transition: max-height 0.4s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.34s cubic-bezier(0.32, 0.72, 0, 1), padding 0.4s, transform 0.4s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 
