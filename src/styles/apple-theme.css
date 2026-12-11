@@ -811,7 +811,8 @@
 /* 封面：左右 26、竖长、底部溶进背景 */
 .bl-player__stage {
   flex: 0 0 auto;
-  padding: 10px 26px 0;
+  /* 封面顶部距安全区 38dp：grab 22 + 16（MeiloX handleTopInset 18 + handleHeight 4 + artworkHandleGap 16） */
+  padding: 16px 26px 0;
   display: block;
   place-items: unset;
 }
@@ -1066,20 +1067,41 @@
   justify-content: space-between;
   margin-top: auto;
   padding: 0 30px calc(26px + var(--bl-safe-b));
+  /* MeiloX PlayerActionToolbar：整排统一 alpha 0.5 */
+  opacity: 0.5;
+  transition: opacity 0.2s ease;
 }
 .bl-player__act {
   width: 46px;
   height: 44px;
   display: grid;
   place-items: center;
+  position: relative;
+  isolation: isolate;
   border: 0;
   background: none;
   color: rgba(255, 255, 255, 0.62);
   cursor: pointer;
 }
-.bl-player__act:active { opacity: 0.6; }
+.bl-player__act:active { opacity: 0.3; }
+/* 当前页标记：36dp 白色实心圆 + 图标 DstOut 镂空（MeiloX PlayerPageActionButton） */
+.bl-player__act.is-open::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 36px;
+  height: 36px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #fff;
+}
+.bl-player__act.is-open svg {
+  position: relative;
+  mix-blend-mode: destination-out;
+}
 .bl-player__act svg { width: 22px; height: 22px; }
-.bl-player__act.is-on { color: #c9beff; }
+.bl-player__act.is-on { color: #fff; }
 
 /* 歌词：同屏展开 —— 封面缩成小方块让位，歌词在下方弹入，控制条始终可操作 */
 .bl-player__lyrics { display: none; }
@@ -1197,7 +1219,8 @@
 /* 歌词态把控制区收一点，把高度让给歌词 */
 .bl-player.is-lyrics .bl-player__seek { margin-top: 12px; }
 .bl-player.is-lyrics .bl-player__transport { margin-top: 8px; }
-.bl-player.is-lyrics .bl-lyr__pad { padding: 42% 8px 52%; }
+/* 歌词文字左缩进对齐 lyricTextInset 28：行内 16 + 容器 12 */
+.bl-player.is-lyrics .bl-lyr__pad { padding: 42% 12px 52%; }
 .bl-player.is-lyrics .bl-lyr__empty { flex: 1 1 auto; }
 
 /* 歌词页顶栏：68 小封面 + 歌名歌手 + 搜索，和播放页同宽节奏 */
@@ -1283,14 +1306,10 @@
 .bl-ln.is-off { color: rgba(255, 255, 255, 0.4); }
 .bl-ln.is-on { color: #fff; font-size: 40px; }
 /* 顶部渐隐：MeiloX 歌词页 topFadeHeight 60dp */
+/* MeiloX AppleMusicDimensions：lyricTopFade 100dp、lyricBottomFade 0 —— 只有顶部渐隐 */
 .bl-player.is-lyrics .bl-lyr__scroll {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 60px);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 60px);
-}
-/* 底部渐隐：MeiloX lyricBottomFade 100dp，仅在控件可见时让歌词向下淡出 */
-.bl-player.is-lyrics:not(.is-quiet) .bl-lyr__scroll {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 60px, #000 calc(100% - 100px), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 60px, #000 calc(100% - 100px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 100px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 100px);
 }
 .bl-lyr__bottom {
   position: absolute;
