@@ -1658,4 +1658,8 @@
   z-index: 7;
   -webkit-tap-highlight-color: transparent;
   cursor: pointer;
+  /* MeiloX 的 tapArea 只在控件隐藏时存在（tapAreaTop = height - controlsHeight - 60dp）；
+     控件可见时这一层必须放行，否则会吃掉底栏三个图标的点击 */
+  pointer-events: none;
 }
+.bl-player.is-quiet .bl-lyr__chrome-hit { pointer-events: auto; }
