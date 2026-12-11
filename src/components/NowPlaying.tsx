@@ -8,11 +8,11 @@ import {
   Download,
   Ellipsis,
   ExternalLink,
-  ListMusic,
+  List,
   Loader2,
   Maximize2,
   MessageCircle,
-  MessageSquare,
+  MessageSquareMore,
   Minimize2,
   Music,
   Pause,
@@ -560,8 +560,8 @@ export default function NowPlaying() {
                   >
                     <motion.span
                       style={{ display: 'inline-flex' }}
-                      animate={track.isLiked ? { scale: [1, 1.34, 0.97, 1] } : { scale: 1 }}
-                      transition={{ duration: 0.42, times: [0, 0.32, 0.66, 1] }}
+                      animate={track.isLiked ? { scale: [1, 1.3, 1] } : { scale: 1 }}
+                      transition={{ duration: 0.5, times: [0, 0.4, 1], ease: ['easeOut', [0.34, 1.56, 0.64, 1]] }}
                     >
                       <SfStar filled={Boolean(track.isLiked)} />
                     </motion.span>
@@ -730,7 +730,7 @@ export default function NowPlaying() {
               onClick={() => setCommentsOpen(true)}
               aria-label={`评论${commentsTotal > 0 ? `，${commentsTotal} 条` : ''}`}
             >
-              <MessageSquare size={22} />
+              <MessageSquareMore size={22} strokeWidth={2.15} />
             </button>
             <button
               type="button"
@@ -749,7 +749,7 @@ export default function NowPlaying() {
                     exit={{ opacity: 0, scale: 0.6 }}
                     transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
                   >
-                    <mode.Icon size={22} />
+                    <mode.Icon size={22} strokeWidth={2.15} />
                   </motion.span>
                 </AnimatePresence>
               </span>
@@ -761,7 +761,7 @@ export default function NowPlaying() {
               aria-label={`播放队列（${mode.label}）`}
               title="播放队列"
             >
-              <ListMusic size={22} />
+              <List size={22} strokeWidth={2.15} />
             </button>
           </div>
 
