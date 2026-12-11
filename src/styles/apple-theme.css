@@ -780,8 +780,8 @@
   position: absolute;
   inset: -80px;
   pointer-events: none;
-  filter: blur(64px) saturate(2.15) brightness(0.96);
-  opacity: 0.82;
+  filter: blur(64px) saturate(2.4) brightness(1.06);
+  opacity: 0.86;
 }
 .bl-player__mesh img {
   position: absolute;
@@ -821,7 +821,7 @@
 .bl-player__veil {
   background:
     radial-gradient(78% 34% at 50% 2%, rgba(255, 255, 255, 0.10), transparent 72%),
-    linear-gradient(180deg, rgba(0, 0, 0, 0.26) 0%, rgba(0, 0, 0, 0.12) 16%, rgba(0, 0, 0, 0.30) 46%, rgba(0, 0, 0, 0.82) 80%, #000 100%);
+    linear-gradient(180deg, rgba(0, 0, 0, 0.20) 0%, rgba(0, 0, 0, 0.08) 16%, rgba(0, 0, 0, 0.28) 46%, rgba(0, 0, 0, 0.82) 80%, #000 100%);
 }
 
 /* 顶部只留一根 4px 手柄，整条区域可点收起 */
@@ -891,22 +891,23 @@
 
 /* 标题行：歌名 + 收藏 / 更多；下面是歌手（UP 主） */
 .bl-player__meta {
-  display: block;
-  margin-top: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  margin-top: 20px;
   padding: 0 28px;
 }
-.bl-player__titlerow {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
+.bl-player__titlerow { display: contents; }
 .bl-player__tt {
   flex: 1;
   min-width: 0;
   display: block;
   margin: 0;
-  font-size: 18px;
-  line-height: 21px;
+  grid-column: 1;
+  grid-row: 1;
+  font-size: 21px;
+  line-height: 25px;
   font-weight: 700;
   letter-spacing: -0.022em;
   white-space: nowrap;
@@ -915,6 +916,9 @@
   cursor: pointer;
 }
 .bl-player__acts {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -936,9 +940,11 @@
 .bl-player__actbtn.is-on { color: var(--bl-pink); }
 .bl-player__actbtn:active { opacity: 0.6; }
 .bl-player__artist {
+  grid-column: 1;
+  grid-row: 2;
   display: block;
   max-width: 100%;
-  margin-top: 5px;
+  margin-top: 3px;
   padding: 0;
   border: 0;
   background: none;
@@ -947,7 +953,7 @@
   line-height: 21px;
   font-weight: 400;
   letter-spacing: -0.008em;
-  color: rgba(255, 255, 255, 0.56);
+  color: rgba(255, 255, 255, 0.68);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -997,8 +1003,8 @@
 }
 .bl-player__seek.is-dragging .bl-player__track-fill { border-radius: 6px 0 0 6px; background: rgba(255, 255, 255, 0.80); }
 /* 时间行常态 45%，按住进度条时提亮到 62% */
-.bl-player__times { opacity: 0.45; transition: opacity 0.2s ease; }
-.bl-player__seek.is-dragging + .bl-player__times { opacity: 0.62; }
+.bl-player__times { opacity: 0.82; transition: opacity 0.2s ease; }
+.bl-player__seek.is-dragging + .bl-player__times { opacity: 1; }
 .bl-player__seek .bl-range {
   position: absolute;
   left: 26px;
@@ -1033,25 +1039,25 @@
   justify-content: space-between;
   margin-top: 9px;
   padding: 0 26px;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0.01em;
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.88);
   font-variant-numeric: tabular-nums;
 }
 .bl-player__quality {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 20px;
-  padding: 0 8px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.10);
-  border: 0.5px solid rgba(255, 255, 255, 0.10);
-  font-size: 9px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  font-size: 10.5px;
   font-weight: 560;
   letter-spacing: 0;
-  color: rgba(255, 255, 255, 0.66);
+  color: rgba(255, 255, 255, 0.92);
 }
 
 /* 控制：上一首 44 / 播放 58 / 下一首 44，间距 34 */
@@ -1212,13 +1218,14 @@
 .bl-player__tt { transition: font-size 0.3s ease, letter-spacing 0.3s ease; }
 .bl-player__artist { transition: font-size 0.3s ease; }
 .bl-player.is-lyrics .bl-player__meta {
+  display: block;
   position: relative;
   flex: 1 1 auto;
   min-width: 0;
   margin-top: 0;
   padding: 0 76px 0 0;
 }
-.bl-player.is-lyrics .bl-player__titlerow { padding: 0; align-items: center; gap: 0; }
+.bl-player.is-lyrics .bl-player__titlerow { display: flex; padding: 0; align-items: center; gap: 0; }
 .bl-player.is-lyrics .bl-player__acts {
   position: absolute;
   right: 0;
