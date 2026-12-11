@@ -468,6 +468,24 @@ export default function NowPlaying() {
               />
             </AnimatePresence>
           ) : null}
+          {/* MeiloX 背景是 shader 级 mesh（多色互相渗透流动）。这里用同一封面的三个色相分身在慢速反向漂移，叠出颜色渗透 */}
+          {track.coverUrl ? (
+            <AnimatePresence initial={false}>
+              <motion.div
+                key={track.coverUrl}
+                className="bl-player__mesh"
+                aria-hidden
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.65, ease: 'linear' }}
+              >
+                <img src={track.coverUrl} alt="" draggable={false} className="bl-player__mesh-a" />
+                <img src={track.coverUrl} alt="" draggable={false} className="bl-player__mesh-b" />
+                <img src={track.coverUrl} alt="" draggable={false} className="bl-player__mesh-c" />
+              </motion.div>
+            </AnimatePresence>
+          ) : null}
           <div className="bl-player__veil" aria-hidden />
 
           <header
