@@ -601,6 +601,7 @@ export default function NowPlaying() {
               searchSignal={lyricSearchTick}
               onBack={() => showLyrics(false)}
               onToggleChrome={() => { setLyricsQuiet(value => !value); haptic('light') }}
+              chromeQuiet={lyricsQuiet}
             />
 
           </motion.div>
@@ -1030,6 +1031,7 @@ function LyricsPanel({
   searchSignal,
   onBack,
   onToggleChrome,
+  chromeQuiet,
 }: {
   lyrics: ReturnType<typeof useLyrics>
   track: Track
@@ -1041,6 +1043,7 @@ function LyricsPanel({
   searchSignal: number
   onBack: () => void
   onToggleChrome: () => void
+  chromeQuiet: boolean
 }) {
   const { status, result, search, choose, retry } = lyrics
   const [searchOpen, setSearchOpen] = useState(false)
@@ -1112,6 +1115,7 @@ function LyricsPanel({
             synced={result.synced}
             onSeek={onSeek}
             onToggleChrome={onToggleChrome}
+            chromeQuiet={chromeQuiet}
           />
         </>
       )}

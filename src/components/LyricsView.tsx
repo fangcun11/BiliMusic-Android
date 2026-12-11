@@ -8,6 +8,8 @@ interface LyricsViewProps {
   onSeek: (time: number) => void
   /** 歌词底部热区（MeiloX controlsGesture）：单击切换播放控件显隐 */
   onToggleChrome?: () => void
+  /** 控件显隐状态：变化后（收起/展开动画结束）需要重新居中焦点行 */
+  chromeQuiet?: boolean
 }
 
 // 二分：返回最后一个 time <= t 的下标
@@ -27,7 +29,7 @@ function activeIndexFor(lines: LyricLine[], t: number): number {
   return res
 }
 
-export default function LyricsView({ lines, currentTime, synced, onSeek, onToggleChrome }: LyricsViewProps) {
+export default function LyricsView({ lines, currentTime, synced, onSeek, onToggleChrome, chromeQuiet }: LyricsViewProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const userScrollingRef = useRef(false)
   const userScrollTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -44,9 +46,11 @@ export default function LyricsView({ lines, currentTime, synced, onSeek, onToggl
     const el = vp.querySelector<HTMLElement>(`[data-line="${posIndex}"]`)
     if (!el) return
     // offsetTop 会相对外层播放页计算，改用相对视口的矩形，避免多滚一个 header
+    // 焦点行锚定在屏幕固定高度（MeiloX 的 lyricOffset 思路），控件展开/收起都不会让焦点上下漂
     const elRect = el.getBoundingClientRect()
     const vpRect = vp.getBoundingClientRect()
-    const target = Math.max(0, vp.scrollTop + (elRect.top - vpRect.top) + elRect.height / 2 - vp.clientHeight / 2)
+    const anchorY = window.innerHeight * 0.47
+    const target = Math.max(0, vp.scrollTop + (elRect.top - vpRect.top) + elRect.height / 2 - (anchorY - vpRect.top))
     const from = vp.scrollTop
     const delta = target - from
     // MeiloX 行位移用 dampingRatio 0.9 / stiffness 100 的 spring：慢起、略带回弹
@@ -79,6 +83,16 @@ export default function LyricsView({ lines, currentTime, synced, onSeek, onToggl
     window.addEventListener('resize', recompute)
     return () => window.removeEventListener('resize', recompute)
   }, [posIndex, synced])
+
+  // 收起/展开控件是 0.32s 的高度过渡，动画结束后再对一次中心，避免停在过渡中途的位置
+  useEffect(() => {
+    if (!synced) return
+    const timer = setTimeout(() => {
+      userScrollingRef.current = false
+      scrollActiveLineIntoView()
+    }, 420)
+    return () => clearTimeout(timer)
+  }, [chromeQuiet, synced])
 
   // 歌词视口尺寸变化（收起/展开控件、横竖屏）后重新把焦点行放回中心
   useEffect(() => {

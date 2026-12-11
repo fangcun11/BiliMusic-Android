@@ -1157,7 +1157,7 @@
 /* 歌词态把控制区收一点，把高度让给歌词 */
 .bl-player.is-lyrics .bl-player__seek { margin-top: 12px; }
 .bl-player.is-lyrics .bl-player__transport { margin-top: 8px; }
-.bl-player.is-lyrics .bl-lyr__pad { padding: 10% 24px 30%; }
+.bl-player.is-lyrics .bl-lyr__pad { padding: 46% 24px 52%; }
 .bl-player.is-lyrics .bl-lyr__empty { flex: 1 1 auto; }
 
 /* 歌词页顶栏：68 小封面 + 歌名歌手 + 搜索，和播放页同宽节奏 */
@@ -1244,8 +1244,8 @@
 .bl-ln.is-on { color: #fff; }
 /* 顶部渐隐：MeiloX topFade 100dp，歌词从控制条下方淡出 */
 .bl-player.is-lyrics .bl-lyr__scroll {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 64px);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 64px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 76px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 76px);
 }
 .bl-lyr__bottom {
   position: absolute;
