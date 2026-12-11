@@ -921,73 +921,40 @@
   padding: 0 26px;
   gap: 0;
 }
-/* MeiloX PlayerProgressSlider：未播放只画一条 2dp 半透明直线，
-   已播放段才是振幅 6dp、频率 0.05rad/px（周期约 126px）的正弦波，波末端一颗 6dp 白点。
-   播放时相位 2s 走一圈；暂停振幅减半；拖拽时拉平。 */
-.bl-player__wave {
+/* MeiloX AppleMusicProgressSlider（默认 LINEAR 样式）
+   轨道 7dp → 按下 12dp（spring 0.6/200），整体 scale 1 → 1.05；
+   未播 = 白 50% × 轨道 60%，已播 = 纯白 × 60%（按下 80%）；
+   已播段靠容器圆角裁剪，右端是平的；没有圆形 thumb。 */
+.bl-player__track {
   position: absolute;
   left: 26px;
   right: 26px;
   top: 50%;
-  height: 16px;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-.bl-player__wave-rest,
-.bl-player__wave-fill {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  height: 16px;
-  background-repeat: repeat-x;
-  background-position: 0 center;
-  background-size: 126px 16px;
-}
-.bl-player__wave-rest {
-  width: 100%;
-  background: linear-gradient(rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.3)) center / 100% 2px no-repeat;
-}
-.bl-player__wave-fill {
-  width: 0;
-  overflow: visible;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='126' height='16'%3E%3Cpath d='M0 8 Q31.5 2 63 8 T126 8' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E");
-  transition: width 0.12s linear;
-}
-/* 波末端的白色光标点（MeiloX drawCircle radius 6dp） */
-.bl-player__wave-fill::after {
-  content: '';
-  position: absolute;
-  right: -3px;
-  top: 50%;
-  width: 7px;
   height: 7px;
-  margin-top: -3.5px;
-  border-radius: 50%;
-  background: #fff;
-  opacity: 0;
-  transition: opacity 0.18s ease;
+  transform: translateY(-50%);
+  border-radius: 3.5px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.30);
+  pointer-events: none;
+  transition: height 0.28s cubic-bezier(0.34, 1.3, 0.64, 1), background-color 0.2s ease, transform 0.28s cubic-bezier(0.34, 1.3, 0.64, 1);
 }
-.bl-player__wave-fill[style*="width: 0%"]::after { opacity: 0; }
-.bl-player__wave-fill:not([style*="width: 0%"])::after { opacity: 1; }
-.bl-player__wave.is-moving .bl-player__wave-fill {
-  animation: bl-wave-flow 2s linear infinite;
+.bl-player__track-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3.5px 0 0 3.5px;
+  background: rgba(255, 255, 255, 0.60);
+  transition: width 0.12s linear, background-color 0.2s ease;
 }
-@keyframes bl-wave-flow {
-  from { background-position-x: 0; }
-  to { background-position-x: 126px; }
+.bl-player__seek.is-dragging .bl-player__track {
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.40);
+  transform: translateY(-50%) scale(1.05);
 }
-/* 暂停：振幅 6px → 3px（MeiloX targetAmplitude 播放 6f / 暂停 3f），相位停住 */
-.bl-player__wave:not(.is-moving) .bl-player__wave-fill {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='126' height='16'%3E%3Cpath d='M0 8 Q31.5 5 63 8 T126 8' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E");
-}
-/* 拖拽：振幅归零，整条变直线（MeiloX targetAmplitude = 0f） */
-.bl-player__wave.is-flat .bl-player__wave-fill {
-  animation: none;
-  background-image: linear-gradient(#fff, #fff);
-  background-size: 100% 3px;
-  background-position: center;
-}
+.bl-player__seek.is-dragging .bl-player__track-fill { border-radius: 6px 0 0 6px; background: rgba(255, 255, 255, 0.80); }
+/* 时间行常态 45%，按住进度条时提亮到 62% */
+.bl-player__times { opacity: 0.45; transition: opacity 0.2s ease; }
+.bl-player__seek.is-dragging + .bl-player__times { opacity: 0.62; }
 .bl-player__seek .bl-range {
   position: absolute;
   left: 26px;
@@ -1011,9 +978,9 @@
   background: transparent;
   box-shadow: none;
 }
-.bl-player__seek .bl-range::-moz-range-track { height: 7px; border-radius: 3.5px; background: rgba(255, 255, 255, 0.3); }
-.bl-player__seek .bl-range::-moz-range-progress { height: 7px; border-radius: 3.5px; background: rgba(255, 255, 255, 0.6); }
-.bl-player__seek .bl-range::-moz-range-thumb { width: 18px; height: 18px; background: transparent; border: 0; }
+.bl-player__seek .bl-range::-moz-range-track { height: 20px; background: transparent; }
+.bl-player__seek .bl-range::-moz-range-progress { height: 20px; background: transparent; }
+.bl-player__seek .bl-range::-moz-range-thumb { width: 24px; height: 24px; background: transparent; border: 0; }
 
 .bl-player__times {
   flex: 0 0 auto;
