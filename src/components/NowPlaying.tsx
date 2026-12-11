@@ -637,6 +637,18 @@ export default function NowPlaying() {
             onPointerUp={() => { setSeeking(false); haptic('light') }}
             onPointerCancel={() => setSeeking(false)}
           >
+            {/* MeiloX PlayerProgressSlider：轨道本身是一条流动的正弦波（振幅 6dp、相位 2s 一圈），
+                播放时流动、暂停时静止、拖拽时拉平；原生 range 只留交互，视觉全部交给这层 */}
+            <div
+              className={`bl-player__wave${player.isPlaying ? ' is-moving' : ''}${seeking ? ' is-flat' : ''}`}
+              aria-hidden
+            >
+              <span className="bl-player__wave-rest" />
+              <span
+                className="bl-player__wave-fill"
+                style={{ width: `${duration > 0 ? Math.min(100, (progress / duration) * 100) : 0}%` }}
+              />
+            </div>
             <Range label="播放进度" value={progress} max={duration} onChange={setProgress} />
           </div>
           <div className="bl-player__times">
