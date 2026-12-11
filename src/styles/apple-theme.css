@@ -1096,9 +1096,10 @@
   border-radius: 50%;
   background: #fff;
 }
+/* destination-out 在 Android WebView 会把图标整块吃掉（只剩白圆），改用深色图标等效呈现 */
 .bl-player__act.is-open svg {
   position: relative;
-  mix-blend-mode: destination-out;
+  color: #17131a;
 }
 .bl-player__act svg { width: 22px; height: 22px; }
 .bl-player__act.is-on { color: #fff; }
