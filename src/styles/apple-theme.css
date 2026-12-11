@@ -763,8 +763,18 @@
   /* 模糊到看不出封面轮廓、只留色块（MeiloX 的 mesh 观感），并提高饱和度 */
   filter: blur(104px) saturate(1.9) brightness(0.7);
   transform: scale(1.22);
-  will-change: opacity;
+  will-change: transform;
+  /* MeiloX 的 mesh 背景是持续流动的：三组反向循环 15s / 23s / 18s，合成一条不重复的缓慢漂移 */
+  animation: bl-bg-flow 23s ease-in-out infinite alternate;
 }
+@keyframes bl-bg-flow {
+  0%   { transform: scale(1.22) translate3d(0, 0, 0); }
+  35%  { transform: scale(1.28) translate3d(-1.6%, 1.2%, 0); }
+  70%  { transform: scale(1.24) translate3d(1.8%, -1.4%, 0); }
+  100% { transform: scale(1.30) translate3d(-1.0%, -0.8%, 0); }
+}
+/* 暂停时背景也停住（MeiloX 用播放时钟驱动 mesh） */
+.bl-player.is-paused .bl-player__bg { animation-play-state: paused; }
 .bl-player__veil {
   background:
     radial-gradient(78% 34% at 50% 2%, rgba(255, 255, 255, 0.10), transparent 72%),
@@ -1072,7 +1082,7 @@
     width 0.5s cubic-bezier(0.22, 0.9, 0.24, 1),
     height 0.5s cubic-bezier(0.22, 0.9, 0.24, 1),
     border-radius 0.45s ease,
-    transform 0.48s cubic-bezier(0.25, 1, 0.5, 1);
+    transform 0.5s cubic-bezier(0.34, 1.32, 0.64, 1);
 }
 /* 暂停回缩到 0.75（MeiloX pausedScale），播放时用带过冲的曲线弹回 */
 .bl-player__coverbtn.is-paused { transform: scale(0.75); }

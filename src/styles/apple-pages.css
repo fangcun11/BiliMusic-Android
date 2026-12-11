@@ -449,8 +449,14 @@
 
 /* 长标题跑马灯：对齐 MeiloX basicMarquee —— 起点停 3s、13.5s 滚过一个视口、30dp 间隔、两端渐隐
    渐隐宽度：封面态 28dp（albumInfoInset），歌词态 12dp（headerMarqueeEdgeWidth） */
-.bl-player__tt { --tt-edge: 28px; }
-.bl-player__tt > span { display: block; }
+.bl-player__tt {
+  --tt-edge: 28px;
+  /* 标题是 flex 子项，min-width:auto 会被长文本撑宽，导致 mask / 溢出都不裁切，
+     跑马灯的第二份文字就会和第一份并排露出来 —— 必须显式收窄 + 裁切 */
+  min-width: 0;
+  overflow: hidden;
+}
+.bl-player__tt > span { display: inline-block; width: max-content; }
 .bl-player__tt.is-scroll {
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--tt-edge), #000 calc(100% - var(--tt-edge)), transparent 100%);
   mask-image: linear-gradient(90deg, transparent 0, #000 var(--tt-edge), #000 calc(100% - var(--tt-edge)), transparent 100%);
@@ -466,7 +472,7 @@
   animation: tt-marquee var(--tt-dur, 13.5s) linear 3s infinite;
 }
 /* 复本与前文留 30px 间隔：滚完 -50%-15px 正好让第二份落回起点，接缝不可见 */
-.bl-player__tt-dup { display: inline-block; margin-left: 30px; }
+.bl-player__tt-dup { display: inline-block; margin-left: 44px; }
 
 /* 起步停顿交给 animation-delay，百分比不再吃时长，长标题也不会一停十几秒 */
 @keyframes tt-marquee {

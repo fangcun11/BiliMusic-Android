@@ -241,7 +241,7 @@ export default function NowPlaying() {
       const over = Math.max(0, Math.round(textWidth - el.clientWidth))
       setTtOver(over > 1 ? over : 0)
       if (over > 1 && el.clientWidth > 0) {
-        const travel = 13.5 * (over + el.clientWidth + 30) / el.clientWidth
+        const travel = 13.5 * (over + el.clientWidth + 44) / el.clientWidth
         setTtDuration(travel.toFixed(2))
       }
     }
@@ -444,7 +444,7 @@ export default function NowPlaying() {
           role="region"
           aria-label="播放详情"
           key="now-playing"
-          className={`bl-player ${(lyricsOpen || queuePage) ? 'is-lyrics' : ''} ${queuePage ? 'is-queue' : ''}${coverFlipping ? ' is-flipping' : ''}${lyricsQuiet && lyricsOpen && !queuePage ? ' is-quiet' : ''}`}
+          className={`bl-player ${(lyricsOpen || queuePage) ? 'is-lyrics' : ''} ${queuePage ? 'is-queue' : ''}${coverFlipping ? ' is-flipping' : ''}${lyricsQuiet && lyricsOpen && !queuePage ? ' is-quiet' : ''}${!player.isPlaying ? ' is-paused' : ''}`}
           initial={{ y: '100%' }}
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
@@ -593,8 +593,9 @@ export default function NowPlaying() {
             initial={false}
             animate={lyricsOpen && !lyricClosing ? { opacity: 1, y: 0 } : { opacity: 0, y: 44 }}
             transition={lyricClosing
-              ? { duration: 0.22, ease: [0.36, 0, 0.72, 1] }
-              : { type: 'spring', stiffness: 520, damping: 32, mass: 0.9 }}
+              ? { duration: 0.18, ease: [0.36, 0, 0.72, 1] }
+              // MeiloX appleMusicLyricSpring：spring(dampingRatio 1.2, stiffness 800)，收得极快不拖尾
+              : { type: 'spring', stiffness: 800, damping: 68, mass: 1 }}
           >
             <LyricsPanel
               lyrics={lyrics}
