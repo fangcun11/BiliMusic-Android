@@ -751,12 +751,12 @@
 /* ---------- 播放页：MeiloX / Apple Music 26 版式 ---------- */
 /* 背景：封面调色的亮渐变，不压黑 */
 /* 顶部三段可下拉收起：接管触摸以拿到跟手位移，其它区域保持正常滚动 */
-.bl-player__nav,
-.bl-player__stage,
-.bl-player__meta { touch-action: none; }
+.bl-player .bl-player__nav,
+.bl-player .bl-player__stage,
+.bl-player .bl-player__meta { touch-action: none; }
 
 .bl-player { background: #06040c; }
-.bl-player__bg {
+.bl-player .bl-player__bg {
   inset: -60px;
   width: calc(100% + 120px);
   height: calc(100% + 120px);
@@ -818,22 +818,23 @@
   to   { transform: scale(1.36) translate3d(-3.0%, -1.4%, 0); }
 }
 .bl-player.is-paused .bl-player__mesh img { animation-play-state: paused; }
-.bl-player__veil {
+.bl-player .bl-player__veil {
   background:
     radial-gradient(78% 34% at 50% 2%, rgba(255, 255, 255, 0.10), transparent 72%),
     linear-gradient(180deg, rgba(0, 0, 0, 0.20) 0%, rgba(0, 0, 0, 0.08) 16%, rgba(0, 0, 0, 0.28) 46%, rgba(0, 0, 0, 0.82) 80%, #000 100%);
 }
 
 /* 顶部只留一根 4px 手柄，整条区域可点收起 */
-.bl-player__nav {
+.bl-player .bl-player__nav {
   flex: 0 0 auto;
-  height: calc(46px + var(--bl-safe-t));
+  /* grab 22 高贴底 → 4px 条正好落在安全区 +18～22（MeiloX handleTopInset 18 + handleHeight 4） */
+  height: calc(31px + var(--bl-safe-t));
   padding: var(--bl-safe-t) 0 0;
   display: flex;
   align-items: flex-end;
   justify-content: center;
 }
-.bl-player__grab {
+.bl-player .bl-player__grab {
   width: 130px;
   height: 22px;
   display: grid;
@@ -852,14 +853,14 @@
 }
 
 /* 封面：左右 26、竖长、底部溶进背景 */
-.bl-player__stage {
+.bl-player .bl-player__stage {
   flex: 0 0 auto;
-  /* 封面顶部距安全区 38dp：grab 22 + 16（MeiloX handleTopInset 18 + handleHeight 4 + artworkHandleGap 16） */
-  padding: 16px 26px 0;
+  /* 封面顶部距安全区 38dp：nav 31 + 7（handle 底 22 + artworkHandleGap 16） */
+  padding: 7px 26px 0;
   display: block;
   place-items: unset;
 }
-.bl-player__coverbtn {
+.bl-player .bl-player__coverbtn {
   position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
@@ -890,7 +891,7 @@
 }
 
 /* 标题行：歌名 + 收藏 / 更多；下面是歌手（UP 主） */
-.bl-player__meta {
+.bl-player .bl-player__meta {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -898,8 +899,8 @@
   margin-top: 20px;
   padding: 0 28px;
 }
-.bl-player__titlerow { display: contents; }
-.bl-player__tt {
+.bl-player .bl-player__titlerow { display: contents; }
+.bl-player .bl-player__tt {
   flex: 1;
   min-width: 0;
   display: block;
@@ -915,7 +916,7 @@
   text-overflow: ellipsis;
   cursor: pointer;
 }
-.bl-player__acts {
+.bl-player .bl-player__acts {
   grid-column: 2;
   grid-row: 1 / span 2;
   align-self: center;
@@ -925,7 +926,7 @@
   gap: 12px;
   padding-top: 0;
 }
-.bl-player__actbtn {
+.bl-player .bl-player__actbtn {
   width: 34px;
   height: 34px;
   transition: width 0.4s cubic-bezier(0.22, 0.9, 0.24, 1), height 0.4s cubic-bezier(0.22, 0.9, 0.24, 1);
@@ -939,7 +940,7 @@
 }
 .bl-player__actbtn.is-on { color: var(--bl-pink); }
 .bl-player__actbtn:active { opacity: 0.6; }
-.bl-player__artist {
+.bl-player .bl-player__artist {
   grid-column: 1;
   grid-row: 2;
   display: block;
@@ -962,7 +963,7 @@
 .bl-spec { display: none; }
 
 /* 进度：4px 无圆点 + 一行「已播 / 音质 / 剩余」 */
-.bl-player__seek {
+.bl-player .bl-player__seek {
   flex: 0 0 auto;
   position: relative;
   display: block;
@@ -975,7 +976,7 @@
    轨道 7dp → 按下 12dp（spring 0.6/200），整体 scale 1 → 1.05；
    未播 = 白 50% × 轨道 60%，已播 = 纯白 × 60%（按下 80%）；
    已播段靠容器圆角裁剪，右端是平的；没有圆形 thumb。 */
-.bl-player__track {
+.bl-player .bl-player__track {
   position: absolute;
   left: 26px;
   right: 26px;
@@ -988,7 +989,7 @@
   pointer-events: none;
   transition: height 0.28s cubic-bezier(0.34, 1.3, 0.64, 1), background-color 0.2s ease, transform 0.28s cubic-bezier(0.34, 1.3, 0.64, 1);
 }
-.bl-player__track-fill {
+.bl-player .bl-player__track-fill {
   display: block;
   height: 100%;
   border-radius: 3.5px 0 0 3.5px;
@@ -1003,9 +1004,9 @@
 }
 .bl-player__seek.is-dragging .bl-player__track-fill { border-radius: 6px 0 0 6px; background: rgba(255, 255, 255, 0.80); }
 /* 时间行常态 45%，按住进度条时提亮到 62% */
-.bl-player__times { opacity: 0.82; transition: opacity 0.2s ease; }
+.bl-player .bl-player__times { opacity: 0.82; transition: opacity 0.2s ease; }
 .bl-player__seek.is-dragging + .bl-player__times { opacity: 1; }
-.bl-player__seek .bl-range {
+.bl-player .bl-player__seek .bl-range {
   position: absolute;
   left: 26px;
   right: 26px;
@@ -1015,24 +1016,24 @@
   background: transparent;
   z-index: 2;
 }
-.bl-player__seek .bl-range::-webkit-slider-runnable-track {
+.bl-player .bl-player__seek .bl-range::-webkit-slider-runnable-track {
   height: 20px;
   border-radius: 10px;
   background: transparent;
 }
 .bl-player__seek.is-dragging .bl-range::-webkit-slider-runnable-track { background: transparent; }
-.bl-player__seek .bl-range::-webkit-slider-thumb {
+.bl-player .bl-player__seek .bl-range::-webkit-slider-thumb {
   width: 24px;
   height: 24px;
   margin-top: 0;
   background: transparent;
   box-shadow: none;
 }
-.bl-player__seek .bl-range::-moz-range-track { height: 20px; background: transparent; }
-.bl-player__seek .bl-range::-moz-range-progress { height: 20px; background: transparent; }
-.bl-player__seek .bl-range::-moz-range-thumb { width: 24px; height: 24px; background: transparent; border: 0; }
+.bl-player .bl-player__seek .bl-range::-moz-range-track { height: 20px; background: transparent; }
+.bl-player .bl-player__seek .bl-range::-moz-range-progress { height: 20px; background: transparent; }
+.bl-player .bl-player__seek .bl-range::-moz-range-thumb { width: 24px; height: 24px; background: transparent; border: 0; }
 
-.bl-player__times {
+.bl-player .bl-player__times {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -1045,7 +1046,7 @@
   color: rgba(255, 255, 255, 0.88);
   font-variant-numeric: tabular-nums;
 }
-.bl-player__quality {
+.bl-player .bl-player__quality {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -1062,7 +1063,7 @@
 
 /* 控制：上一首 44 / 播放 58 / 下一首 44，间距 34 */
 /* MeiloX：三个 64dp 命中框 + 44dp 间隔，左右各留 0.4f 权重，图标中心离中线 108dp */
-.bl-player__transport {
+.bl-player .bl-player__transport {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -1177,8 +1178,8 @@
 
 /* 封面：43vh → 68px 小方块 */
 .bl-player__head { display: block; }
-.bl-player__stage { transition: padding 0.5s cubic-bezier(0.22, 0.9, 0.24, 1); }
-.bl-player__coverbtn {
+.bl-player .bl-player__stage { transition: padding 0.5s cubic-bezier(0.22, 0.9, 0.24, 1); }
+.bl-player .bl-player__coverbtn {
   transform: scale(1);
   transition:
     width 0.5s cubic-bezier(0.22, 0.9, 0.24, 1),
@@ -1215,8 +1216,8 @@
 .bl-player.is-lyrics .bl-player__cv { border-radius: 10px; }
 
 /* 歌名 / 歌手：歌词态靠左成列，收藏与更多垂直居中贴右边 */
-.bl-player__tt { transition: font-size 0.3s ease, letter-spacing 0.3s ease; }
-.bl-player__artist { transition: font-size 0.3s ease; }
+.bl-player .bl-player__tt { transition: font-size 0.3s ease, letter-spacing 0.3s ease; }
+.bl-player .bl-player__artist { transition: font-size 0.3s ease; }
 .bl-player.is-lyrics .bl-player__meta {
   display: block;
   position: relative;
@@ -1265,7 +1266,7 @@
 }
 .bl-player.is-lyrics .bl-player__actbtn { width: 34px; height: 34px; }
 .bl-player.is-lyrics .bl-player__actbtn svg { width: 22px; height: 22px; }
-.bl-player__actbtn svg { transition: width 0.4s cubic-bezier(0.22, 0.9, 0.24, 1), height 0.4s cubic-bezier(0.22, 0.9, 0.24, 1); }
+.bl-player .bl-player__actbtn svg { transition: width 0.4s cubic-bezier(0.22, 0.9, 0.24, 1), height 0.4s cubic-bezier(0.22, 0.9, 0.24, 1); }
 
 /* 歌词态把控制区收一点，把高度让给歌词 */
 .bl-player.is-lyrics .bl-player__seek { margin-top: 12px; }
@@ -1657,7 +1658,7 @@
 
 /* 音质胶囊：点击展开档位（MeiloX PlayerQualityDropdown 的轻量版） */
 .bl-player__quality-wrap { position: relative; display: inline-flex; align-items: center; }
-.bl-player__quality {
+.bl-player .bl-player__quality {
   font-family: inherit;
   cursor: pointer;
   transition: background 0.18s ease, color 0.18s ease;
@@ -1712,14 +1713,14 @@
 
 
 /* ---------- 歌词态：双击收起 / 展开播放控件 ---------- */
-.bl-player__seek,
-.bl-player__times {
+.bl-player .bl-player__seek,
+.bl-player .bl-player__times {
   max-height: 48px;
   overflow: hidden;
   /* MeiloX appleMusicControlsFadeSpring：展开 405、收起 105 —— 出现利落、退场带一点迟滞 */
   transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), max-height 0.22s cubic-bezier(0.22, 1, 0.36, 1), margin 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.bl-player__transport {
+.bl-player .bl-player__transport {
   transition: height 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), margin 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .bl-player__bottom {
