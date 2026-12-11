@@ -385,8 +385,10 @@ async function biliSubtitleResult(track: Track): Promise<LyricResult | null> {
     if (!best?.subtitle_url) return null
 
     const body = await fetchSubtitleBody(best.subtitle_url)
+    // Apple Music 的歌词只留文字，把 ASR 带的 ♪ 音符装饰剥掉（成对出现在句首句尾）
+    const stripNotes = (raw: string) => raw.replace(/^[\s♪♫♬♩]+/, '').replace(/[\s♪♫♬♩]+$/, '').trim()
     const lines = body
-      .map(item => ({ time: Number(item?.from) || 0, text: String(item?.content ?? '').trim() }))
+      .map(item => ({ time: Number(item?.from) || 0, text: stripNotes(String(item?.content ?? '')) }))
       // 识别结果里的 [音乐]、（掌声）等纯标记行不是歌词
       .filter(line => line.text && !/^\[.*\]$/.test(line.text) && !/^[（(].*[)）]$/.test(line.text))
       .sort((a, b) => a.time - b.time)

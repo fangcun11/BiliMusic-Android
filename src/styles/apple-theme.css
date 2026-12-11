@@ -1157,7 +1157,7 @@
 /* 歌词态把控制区收一点，把高度让给歌词 */
 .bl-player.is-lyrics .bl-player__seek { margin-top: 12px; }
 .bl-player.is-lyrics .bl-player__transport { margin-top: 8px; }
-.bl-player.is-lyrics .bl-lyr__pad { padding: 46% 24px 52%; }
+.bl-player.is-lyrics .bl-lyr__pad { padding: 42% 8px 52%; }
 .bl-player.is-lyrics .bl-lyr__empty { flex: 1 1 auto; }
 
 /* 歌词页顶栏：68 小封面 + 歌名歌手 + 搜索，和播放页同宽节奏 */
@@ -1229,23 +1229,28 @@
 .bl-lyr__bottom { display: none; }
 .bl-lyr__pad { padding: 24% 24px 34%; }
 .bl-ln {
-  padding: 7px 6px;
-  /* MeiloX：主歌词 28sp，所有行同字号，靠亮度拉开层次（WebView 里缩放会把中文糊掉，不用 scale） */
-  font-size: 28px;
-  line-height: 1.26;
+  /* MeiloX PlayerLyricsView：主歌词 34sp Bold / lineHeight 1.2 / padding 8dp 16dp / 行隔离 1dp / TextAlign.Start */
+  padding: 8px 16px;
+  margin-bottom: 1px;
+  font-size: 34px;
+  line-height: 1.2;
   font-weight: 700;
-  letter-spacing: -0.01em;
-  text-align: center;
-  text-wrap: balance;
+  letter-spacing: 0;
+  text-align: left;
   color: rgba(255, 255, 255, 0.4);
-  transition: color 0.24s cubic-bezier(0.33, 0, 0.2, 0.1), filter 0.24s cubic-bezier(0.33, 0, 0.2, 0.1);
+  transition: color 0.12s cubic-bezier(0.33, 0, 0.2, 0.1), filter 0.12s cubic-bezier(0.33, 0, 0.2, 0.1);
 }
 .bl-ln.is-off { color: rgba(255, 255, 255, 0.4); }
 .bl-ln.is-on { color: #fff; }
-/* 顶部渐隐：MeiloX topFade 100dp，歌词从控制条下方淡出 */
+/* 顶部渐隐：MeiloX 歌词页 topFadeHeight 60dp */
 .bl-player.is-lyrics .bl-lyr__scroll {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 76px);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 76px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 60px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 60px);
+}
+/* 底部渐隐：MeiloX lyricBottomFade 100dp，仅在控件可见时让歌词向下淡出 */
+.bl-player.is-lyrics:not(.is-quiet) .bl-lyr__scroll {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 60px, #000 calc(100% - 100px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 60px, #000 calc(100% - 100px), transparent 100%);
 }
 .bl-lyr__bottom {
   position: absolute;

@@ -66,6 +66,12 @@ export default function NowPlaying() {
   // 歌词态双击收起 / 展开播放控件（MeiloX 歌词页控件可隐藏，让歌词占满）
   const [lyricsQuiet, setLyricsQuiet] = useState(false)
   const qualityRef = useRef<HTMLSpanElement | null>(null)
+  // MeiloX PlayerLyricsControlsAutoHide：歌词态播放中 5 秒无操作自动收起控件（音质浮层打开时不收）
+  useEffect(() => {
+    if (!lyricsOpen || queuePage || lyricsQuiet || !player.isPlaying || qualityOpen) return
+    const timer = setTimeout(() => setLyricsQuiet(true), 5000)
+    return () => clearTimeout(timer)
+  }, [lyricsOpen, queuePage, lyricsQuiet, player.isPlaying, qualityOpen])
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [sleepOpen, setSleepOpen] = useState(false)
@@ -601,6 +607,13 @@ export default function NowPlaying() {
               searchSignal={lyricSearchTick}
               onBack={() => showLyrics(false)}
               onToggleChrome={() => { setLyricsQuiet(value => !value); haptic('light') }}
+              onChromeGesture={(hide) => {
+                setLyricsQuiet((current) => {
+                  if (current === hide) return current
+                  haptic('light')
+                  return hide
+                })
+              }}
               chromeQuiet={lyricsQuiet}
             />
 
@@ -1031,6 +1044,7 @@ function LyricsPanel({
   searchSignal,
   onBack,
   onToggleChrome,
+  onChromeGesture,
   chromeQuiet,
 }: {
   lyrics: ReturnType<typeof useLyrics>
@@ -1043,6 +1057,7 @@ function LyricsPanel({
   searchSignal: number
   onBack: () => void
   onToggleChrome: () => void
+  onChromeGesture: (hide: boolean) => void
   chromeQuiet: boolean
 }) {
   const { status, result, search, choose, retry } = lyrics
@@ -1115,6 +1130,7 @@ function LyricsPanel({
             synced={result.synced}
             onSeek={onSeek}
             onToggleChrome={onToggleChrome}
+            onChromeGesture={onChromeGesture}
             chromeQuiet={chromeQuiet}
           />
         </>

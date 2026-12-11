@@ -10,6 +10,8 @@ interface LyricsViewProps {
   onToggleChrome?: () => void
   /** 控件显隐状态：变化后（收起/展开动画结束）需要重新居中焦点行 */
   chromeQuiet?: boolean
+  /** MeiloX nestedScroll：歌词上滑收起控件、下滑展开控件 */
+  onChromeGesture?: (hide: boolean) => void
 }
 
 // 二分：返回最后一个 time <= t 的下标
@@ -29,7 +31,7 @@ function activeIndexFor(lines: LyricLine[], t: number): number {
   return res
 }
 
-export default function LyricsView({ lines, currentTime, synced, onSeek, onToggleChrome, chromeQuiet }: LyricsViewProps) {
+export default function LyricsView({ lines, currentTime, synced, onSeek, onToggleChrome, chromeQuiet, onChromeGesture }: LyricsViewProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const userScrollingRef = useRef(false)
   const userScrollTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -141,6 +143,21 @@ export default function LyricsView({ lines, currentTime, synced, onSeek, onToggl
     userScrollTimerRef.current = setTimeout(() => { userScrollingRef.current = false }, 2600)
   }
 
+  // MeiloX nestedScrollConnection：位移 < -10 收起控件，> 10 展开（按一次手势只判一次）
+  const gestureRef = useRef<{ y: number; done: boolean } | null>(null)
+  const onTouchStart = (event: React.TouchEvent) => {
+    gestureRef.current = { y: event.touches[0].clientY, done: false }
+  }
+  const onTouchMoveGesture = (event: React.TouchEvent) => {
+    markUserScrolling()
+    const start = gestureRef.current
+    if (!start || start.done || !onChromeGesture) return
+    const delta = event.touches[0].clientY - start.y
+    if (Math.abs(delta) < 12) return
+    start.done = true
+    onChromeGesture(delta < 0)
+  }
+
   // 无时间戳：静态可滚动列表
   if (!synced) {
     return (
@@ -159,7 +176,8 @@ export default function LyricsView({ lines, currentTime, synced, onSeek, onToggl
       ref={viewportRef}
       className="bl-lyr__scroll"
       onWheel={markUserScrolling}
-      onTouchMove={markUserScrolling}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMoveGesture}
     >
       <div className="bl-lyr__pad">
         {lines.map((line, index) => {
