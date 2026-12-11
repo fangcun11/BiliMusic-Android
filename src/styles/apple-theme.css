@@ -1307,6 +1307,30 @@
 .bl-ln.is-off { color: rgba(255, 255, 255, 0.4); }
 .bl-ln.is-on { color: #fff; font-size: 40px; }
 /* 顶部渐隐：MeiloX 歌词页 topFadeHeight 60dp */
+/* 播放模式图标：新旧图标同位置交叉淡入淡出（对齐 MeiloX AnimatedContent 默认 fadeIn + fadeOut） */
+.bl-mode-swap {
+  position: relative;
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+}
+.bl-mode-swap > span {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* MeiloX appleMusicLyricsTranslationY：歌词随展开进度从 (albumInfoBottom - viewportTop) 处滑入，
+   progress 1 时归零 */
+.bl-player.is-lyrics .bl-lyr__scroll {
+  animation: bl-lyr-enter 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes bl-lyr-enter {
+  from { transform: translate3d(0, 130px, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
 /* MeiloX AppleMusicDimensions：lyricTopFade 100dp、lyricBottomFade 0 —— 只有顶部渐隐 */
 .bl-player.is-lyrics .bl-lyr__scroll {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 100px);

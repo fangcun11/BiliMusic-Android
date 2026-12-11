@@ -739,7 +739,20 @@ export default function NowPlaying() {
               aria-label={mode.label}
               title={mode.label}
             >
-              <mode.Icon size={22} />
+              {/* MeiloX 用 AnimatedContent 切播放模式图标：淡入淡出 + 轻微缩放 */}
+              <span className="bl-mode-swap">
+                <AnimatePresence initial={false}>
+                  <motion.span
+                    key={mode.key}
+                    initial={{ opacity: 0, scale: 0.6 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.6 }}
+                    transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
+                  >
+                    <mode.Icon size={22} />
+                  </motion.span>
+                </AnimatePresence>
+              </span>
             </button>
             <button
               type="button"

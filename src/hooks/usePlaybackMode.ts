@@ -13,6 +13,7 @@ export function usePlaybackMode() {
   const index = player.isShuffled ? 1 : modes.findIndex(mode => mode.repeat === player.repeatMode)
   const mode = modes[index] ?? modes[0]
   return {
+    key: mode.label,
     Icon: mode.icon,
     label: `播放模式：${mode.label}`,
     active: mode !== modes[0],
