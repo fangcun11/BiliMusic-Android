@@ -1231,7 +1231,7 @@
 .bl-ln {
   /* MeiloX PlayerLyricsView：主歌词 34sp Bold / lineHeight 1.2 / padding 8dp 16dp / 行隔离 1dp / TextAlign.Start */
   padding: 8px 16px;
-  margin-bottom: 1px;
+  margin-bottom: 4px;
   font-size: 34px;
   line-height: 1.2;
   font-weight: 700;
@@ -1241,7 +1241,7 @@
   transition: color 0.12s cubic-bezier(0.33, 0, 0.2, 0.1), filter 0.12s cubic-bezier(0.33, 0, 0.2, 0.1);
 }
 .bl-ln.is-off { color: rgba(255, 255, 255, 0.4); }
-.bl-ln.is-on { color: #fff; }
+.bl-ln.is-on { color: #fff; font-size: 40px; }
 /* 顶部渐隐：MeiloX 歌词页 topFadeHeight 60dp */
 .bl-player.is-lyrics .bl-lyr__scroll {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 60px);

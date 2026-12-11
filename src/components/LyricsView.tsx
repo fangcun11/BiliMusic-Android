@@ -42,46 +42,13 @@ export default function LyricsView({ lines, currentTime, synced, onSeek, onToggl
   const posIndex = focusIndex
 
   const rafRef = useRef<number | undefined>(undefined)
-  const rowAnimRef = useRef<Array<{ el: HTMLElement; x: number; v: number; delay: number }>>([])
+  const rowAnimRef = useRef<Array<{ el: HTMLElement; x: number; v: number }>>([])
 
-  // MeiloX LyricRowMotion：列表瞬移到目标，各行按 50ms/行 错峰用 spring(0.9, 100) 归位
-  const staggerRowsIntoPlace = (rows: HTMLElement[], focus: number, distToTarget: number[]) => {
-    const now = performance.now()
-    const items = rows.map((el, i) => ({ el, x: distToTarget[i], v: 0, delay: 0 }))
-    // rank：距焦点越近越早，backward 时步长减半（MeiloX LyricRowStaggerStepMillis）
-    const order = items
-      .map((_it, i) => ({ i, d: Math.abs(i - focus) }))
-      .sort((a, b) => a.d - b.d)
-    order.forEach(({ i }, rank) => { items[i].delay = Math.max(0, rank - 1) * 50 })
-    rowAnimRef.current = items.filter(it => Math.abs(it.x) > 0.5)
-    rowAnimRef.current.forEach(it => { it.el.style.willChange = 'transform' })
-    const k = 100
-    const c = 18
-    let last = now
-    const step = (t: number) => {
-      const dt = Math.min(0.032, (t - last) / 1000)
-      last = t
-      let alive = false
-      for (const it of rowAnimRef.current) {
-        if (t - now < it.delay) { alive = true; continue }
-        // 半隐式欧拉：a = -k*x - c*v
-        const a = -k * it.x - c * it.v
-        it.v += a * dt
-        it.x += it.v * dt
-        if (Math.abs(it.x) < 0.4 && Math.abs(it.v) < 4) {
-          it.el.style.transform = ''
-          it.el.style.willChange = ''
-          it.x = 0
-          it.v = 0
-        } else {
-          it.el.style.transform = `translate3d(0, ${it.x.toFixed(2)}px, 0)`
-          alive = true
-        }
-      }
-      if (alive) rafRef.current = requestAnimationFrame(step)
-      else rowAnimRef.current = []
-    }
-    rafRef.current = requestAnimationFrame(step)
+  // 焦点行切换时从下方 10px 浮入（MeiloX rowMotion.offset 的观感），spring 归位
+  const floatInFocusRow = (el: HTMLElement) => {
+    const item = { el, x: 10, v: 0 }
+    rowAnimRef.current.push(item)
+    el.style.willChange = 'transform'
   }
 
   const clearRowTransforms = () => {
@@ -95,29 +62,50 @@ export default function LyricsView({ lines, currentTime, synced, onSeek, onToggl
     const el = vp.querySelector<HTMLElement>(`[data-line="${posIndex}"]`)
     if (!el) return
     // offsetTop 会相对外层播放页计算，改用相对视口的矩形，避免多滚一个 header
-    // 焦点行锚定在屏幕固定高度（MeiloX 的 lyricOffset 思路），控件展开/收起都不会让焦点上下漂
+    // 焦点行锚定在屏幕固定高度（MeiloX lyricOffset），控件展开/收起都不会让焦点上下漂
     const elRect = el.getBoundingClientRect()
     const vpRect = vp.getBoundingClientRect()
     const anchorY = window.innerHeight * 0.47
     const target = Math.max(0, vp.scrollTop + (elRect.top - vpRect.top) + elRect.height / 2 - (anchorY - vpRect.top))
-    if (Math.abs(target - vp.scrollTop) < 1) return
-    if (rafRef.current) cancelAnimationFrame(rafRef.current)
-    clearRowTransforms()
+    const delta = target - vp.scrollTop
+    if (Math.abs(delta) < 0.5) return
 
-    const rows = Array.from(vp.querySelectorAll<HTMLElement>('[data-line]'))
-    const before = rows.map(row => row.getBoundingClientRect().top)
-    vp.scrollTop = target
-    const after = rows.map(row => row.getBoundingClientRect().top)
-    const viewportH = vp.clientHeight
-    const shifts = before.map((top, i) => {
-      const d = top - after[i]
-      // 跨屏跳转（换歌/长跳）直接到位，只让视口内的行做错峰
-      return Math.abs(d) > viewportH ? 0 : d
-    })
-    const focusIndex = rows.findIndex(row => row.dataset.line === String(posIndex))
-    if (rows.length && shifts.some(v => Math.abs(v) > 0.5)) {
-      staggerRowsIntoPlace(rows, Math.max(focusIndex, 0), shifts)
+    if (rafRef.current) cancelAnimationFrame(rafRef.current)
+    floatInFocusRow(el)
+
+    // MeiloX LyricRowSpring：spring(dampingRatio 0.9, stiffness 100) —— 半隐式欧拉积分
+    const k = 100
+    const c = 18
+    const from = vp.scrollTop
+    let x = delta
+    let v = 0
+    let last = performance.now()
+    const step = (now: number) => {
+      const dt = Math.min(0.032, (now - last) / 1000)
+      last = now
+      const a = -k * x - c * v
+      v += a * dt
+      x += v * dt
+      vp.scrollTop = from + delta - x
+      let alive = false
+      if (Math.abs(x) > 0.4 || Math.abs(v) > 4) alive = true
+      // 行浮入补偿
+      for (const it of rowAnimRef.current) {
+        const ra = -k * it.x - c * it.v
+        it.v += ra * dt
+        it.x += it.v * dt
+        if (Math.abs(it.x) < 0.3 && Math.abs(it.v) < 3) {
+          it.el.style.transform = ''
+          it.el.style.willChange = ''
+        } else {
+          it.el.style.transform = `translate3d(0, ${it.x.toFixed(2)}px, 0)`
+          alive = true
+        }
+      }
+      rowAnimRef.current = rowAnimRef.current.filter(it => it.el.style.transform !== '')
+      if (alive) rafRef.current = requestAnimationFrame(step)
     }
+    rafRef.current = requestAnimationFrame(step)
   }
 
   // 当前行变化 → 自动滚动到视口中间；用户手动滚动时短暂让出控制权。
