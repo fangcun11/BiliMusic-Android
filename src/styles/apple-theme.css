@@ -1293,7 +1293,9 @@
 .bl-lyr__bottom { display: none; }
 .bl-lyr__pad { padding: 24% 24px 34%; }
 .bl-ln {
-  /* MeiloX PlayerLyricsView：主歌词 34sp Bold / lineHeight 1.2 / padding 8dp 16dp / 行隔离 1dp / TextAlign.Start */
+  /* MeiloX PlayerLyricsView：主歌词 34sp Bold / lineHeight 1.2 / padding 8dp 16dp / 行隔离 1dp / TextAlign.Start
+     焦点行不用字号跳变（会引发行高重排、滚动抖动），改用 graphicsLayer scale：
+     MeiloX 非焦点 0.98 ↔ 焦点 1.0，这里等效放大到 40px（34 × 1.18），行高恒定。 */
   padding: 8px 16px;
   margin-bottom: 4px;
   font-size: 34px;
@@ -1302,10 +1304,26 @@
   letter-spacing: 0;
   text-align: left;
   color: rgba(255, 255, 255, 0.4);
-  transition: color 0.12s cubic-bezier(0.33, 0, 0.2, 0.1), filter 0.12s cubic-bezier(0.33, 0, 0.2, 0.1);
+  transform: scale(1);
+  transform-origin: 0% 100%;
+  /* 失焦：MeiloX tween(300, EaseInOut) */
+  transition:
+    color 0.12s cubic-bezier(0.33, 0, 0.2, 0.1),
+    filter 0.12s cubic-bezier(0.33, 0, 0.2, 0.1),
+    opacity 0.12s cubic-bezier(0.33, 0, 0.2, 0.1),
+    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .bl-ln.is-off { color: rgba(255, 255, 255, 0.4); }
-.bl-ln.is-on { color: #fff; font-size: 40px; }
+.bl-ln.is-on {
+  color: #fff;
+  transform: scale(1.18);
+  /* 入焦：MeiloX tween(600, LinearOutSlowInEasing)，刻意比失焦慢一倍 */
+  transition:
+    color 0.12s cubic-bezier(0.33, 0, 0.2, 0.1),
+    filter 0.12s cubic-bezier(0.33, 0, 0.2, 0.1),
+    opacity 0.12s cubic-bezier(0.33, 0, 0.2, 0.1),
+    transform 0.6s cubic-bezier(0, 0, 0.2, 1);
+}
 /* 顶部渐隐：MeiloX 歌词页 topFadeHeight 60dp */
 /* 播放模式图标：新旧图标同位置交叉淡入淡出（对齐 MeiloX AnimatedContent 默认 fadeIn + fadeOut） */
 .bl-mode-swap {
