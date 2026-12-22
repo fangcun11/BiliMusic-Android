@@ -448,8 +448,10 @@ async function fetchLyrics(bvid, cid, track = null) {
   } catch (_) { /* 字幕接口异常时继续尝试歌词库 */ }
 
   const qq = await qqPromise;
-  const picked = chooseLyricResult({ subtitleLines, qq });
-  return picked.lines ? { lines: picked.lines, source: picked.source } : { lines: null };
+  const picked = chooseLyricResult({ subtitleLines, qq, track });
+  return picked.lines
+    ? { lines: picked.lines, source: picked.source, reason: picked.reason || '' }
+    : { lines: null };
 }
 
 async function fetchNavInfo() {

@@ -8,6 +8,8 @@ import {
   pickBestCandidate,
   resolveQqLyric,
   chooseLyricResult,
+  titleHitCount,
+  lyricCoverage,
 } from '../src/bili/lyrics.js';
 
 describe('歌词解析与歌词库匹配', () => {
@@ -82,7 +84,55 @@ describe('歌词解析与歌词库匹配', () => {
     ];
     const qq = { strong: true, lines: [{ t: 25740, s: '不同版本歌词' }] };
     expect(chooseLyricResult({ subtitleLines, qq })).toMatchObject({ source: 'bili', lines: subtitleLines });
-    expect(chooseLyricResult({ subtitleLines: [], qq }).source).toBe('qq');
-    expect(chooseLyricResult({ subtitleLines: [], qq: null })).toEqual({ lines: null, source: 'none' });
+    expect(chooseLyricResult({ subtitleLines: [], qq })).toMatchObject({ source: 'qq', reason: 'qq_no_subtitle' });
+    expect(chooseLyricResult({ subtitleLines: [], qq: null })).toEqual({ lines: null, source: 'none', reason: 'none' });
+  });
+
+  it('B 站字幕整轨串到别的视频时，回退到命中歌名的强匹配歌词', () => {
+    const subtitleLines = [
+      { t: 1000, s: '生气的时候' },
+      { t: 20000, s: '踢石头疼的是自己的脚' },
+      { t: 32000, s: '有些人有些事只要你不在乎', e: 36000 },
+    ];
+    const qq = {
+      strong: true,
+      lines: [
+        { t: 25740, s: '红尘的世界没有岸' },
+        { t: 173000, s: '何不择日再飞仙' },
+      ],
+    };
+    const track = { title: '择日飞仙 完整版', duration: 202 };
+    const res = chooseLyricResult({ subtitleLines, qq, track });
+    expect(res.source).toBe('qq');
+    expect(res.reason).toBe('bili_title_mismatch');
+    expect(res.lines).toBe(qq.lines);
+  });
+
+  it('字幕只覆盖音频开头一小段而歌词库覆盖完整时长时，判定串轨并回退', () => {
+    const subtitleLines = [
+      { t: 1000, s: '无关文案' }, { t: 20000, s: '另一段无关文案', e: 30000 },
+    ];
+    const qq = {
+      strong: true,
+      lines: [{ t: 10000, s: '第一句' }, { t: 180000, s: '最后一句' }],
+    };
+    const res = chooseLyricResult({
+      subtitleLines, qq, track: { title: '无标题关键词的歌', duration: 202 },
+    });
+    expect(res.source).toBe('qq');
+    expect(res.reason).toBe('bili_coverage_mismatch');
+  });
+
+  it('字幕与歌名匹配且覆盖完整时继续优先 B 站字幕', () => {
+    const subtitleLines = [
+      { t: 25000, s: '♪ 红尘的世界没有岸 ♪', e: 28000 },
+      { t: 59000, s: '♪ 何不择日再飞仙 ♪', e: 61000 },
+      { t: 190000, s: '♪ 择日成仙 ♪', e: 195000 },
+    ];
+    const qq = { strong: true, lines: [{ t: 25740, s: '红尘的世界没有岸' }, { t: 190000, s: '择日成仙' }] };
+    const track = { title: '择日飞仙 完整版', duration: 202 };
+    expect(titleHitCount(subtitleLines, track.title)).toBeGreaterThan(0);
+    expect(lyricCoverage(subtitleLines, 202000)).toBeGreaterThan(0.9);
+    expect(chooseLyricResult({ subtitleLines, qq, track })).toMatchObject({ source: 'bili', reason: 'bili' });
   });
 });

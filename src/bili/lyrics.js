@@ -105,7 +105,7 @@ export function queryCandidates(raw) {
 
 /* ================= B 站字幕 ================= */
 
-export function pickChineseSubtitle(subtitles) {
+export function rankChineseSubtitles(subtitles) {
   const list = (subtitles || []).filter((s) => s && !s.is_lock && (s.subtitle_url || s.subtitle_url_v2));
   // 沿用旧版优先级：AI 中文字幕 > 人工中文 > 其它中文变体 > 首个可用轨道。
   const score = (s) => {
@@ -115,8 +115,11 @@ export function pickChineseSubtitle(subtitles) {
     if (lan.startsWith('zh')) return 2;
     return 3;
   };
-  list.sort((a, b) => score(a) - score(b));
-  return list[0] || null;
+  return list.sort((a, b) => score(a) - score(b));
+}
+
+export function pickChineseSubtitle(subtitles) {
+  return rankChineseSubtitles(subtitles)[0] || null;
 }
 
 export function isAiSubtitle(lan) {
@@ -142,10 +145,15 @@ export function isSubtitleMarker(text) {
 export function subtitleToLines(subJson) {
   const body = Array.isArray(subJson?.body) ? subJson.body : [];
   return body
-    .map((row) => ({
-      t: Math.round(Number(row?.from || 0) * 1000),
-      s: cleanLyricText(cleanSubtitleLine(row?.content)),
-    }))
+    .map((row) => {
+      const line = {
+        t: Math.round(Number(row?.from || 0) * 1000),
+        s: cleanLyricText(cleanSubtitleLine(row?.content)),
+      };
+      const end = Number(row?.to);
+      if (Number.isFinite(end) && end > 0) line.e = Math.round(end * 1000);
+      return line;
+    })
     .filter((row) => row.s && !isSubtitleMarker(row.s))
     .sort((a, b) => a.t - b.t);
 }
@@ -324,13 +332,64 @@ export async function resolveQqLyric(track, { search, getLyric } = {}) {
   }
 }
 
-/** 歌词来源选择：同视频 B 站字幕（含 AI 字幕）优先；仅在视频没有字幕时回退 QQ 歌词库。 */
-export function chooseLyricResult({ subtitleLines = [], qq = null } = {}) {
+function titleShingles(title) {
+  const t = norm(cleanTitle(title));
+  if (!t) return [];
+  if (t.length <= 2) return [t];
+  const out = new Set();
+  for (let i = 0; i < t.length - 1; i++) out.add(t.slice(i, i + 2));
+  return [...out];
+}
+
+/** 歌词文本命中歌名关键词的数量：用于发现“整轨字幕串到别的视频”的异常。 */
+export function titleHitCount(lines, title) {
+  const shingles = titleShingles(title);
+  if (!shingles.length) return 0;
+  const text = norm((Array.isArray(lines) ? lines : []).map((l) => l?.s || '').join(''));
+  if (!text) return 0;
+  return shingles.filter((g) => text.includes(g)).length;
+}
+
+/** 字幕/歌词覆盖到的最晚时间（有 end 优先用 end），用来识别只覆盖几十秒的错轨。 */
+export function lyricCoverage(lines, durationMs) {
+  const dur = Number(durationMs) || 0;
+  if (!(dur > 0)) return 0;
+  let last = 0;
+  for (const line of Array.isArray(lines) ? lines : []) {
+    if (!line) continue;
+    const end = Number(line.e) > 0 ? Number(line.e) : Number(line.t) || 0;
+    if (end > last) last = end;
+  }
+  return Math.max(0, Math.min(1, last / dur));
+}
+
+/** 歌词来源选择：同视频 B 站字幕（含 AI 字幕）优先；字幕明显串轨时改用强匹配歌词库。 */
+export function chooseLyricResult({ subtitleLines = [], qq = null, track = null } = {}) {
   const sub = (Array.isArray(subtitleLines) ? subtitleLines : []).filter((l) => l && l.s);
-  // 同视频字幕和音频天然共用一条时间轴：只要 B 站有字幕（含 AI 字幕）就优先使用，
-  // QQ 歌词库只在视频没有字幕时兜底，避免不同版本歌曲的时间轴错位。
-  if (sub.length > 0) return { lines: sub, source: 'bili' };
   const qqLines = qq && Array.isArray(qq.lines) && qq.lines.length ? qq.lines : null;
-  if (qqLines) return { lines: qqLines, source: 'qq' };
-  return { lines: null, source: 'none' };
+  // 同视频字幕和音频天然共用一条时间轴：只要 B 站有字幕（含 AI 字幕）就优先使用。
+  // 但实测有账号拿到过整轨属于其他视频的字幕：字幕文本完全不含歌名关键词，而歌词库强匹配
+  // 同时命中歌名；或字幕只覆盖音频开头一小段而歌词库覆盖完整时长。这两种情况判定为串轨，
+  // 自动回退歌词库，避免整屏显示另一条视频的文案。
+  if (sub.length > 0) {
+    if (qqLines && qq?.strong) {
+      const title = String(track?.title || '');
+      if (title) {
+        const subHits = titleHitCount(sub, title);
+        const qqHits = titleHitCount(qqLines, title);
+        if (qqHits > 0 && subHits === 0) {
+          return { lines: qqLines, source: 'qq', reason: 'bili_title_mismatch' };
+        }
+      }
+      const durationMs = (Number(track?.duration) || 0) * 1000;
+      if (durationMs > 0
+        && lyricCoverage(sub, durationMs) < 0.45
+        && lyricCoverage(qqLines, durationMs) > 0.55) {
+        return { lines: qqLines, source: 'qq', reason: 'bili_coverage_mismatch' };
+      }
+    }
+    return { lines: sub, source: 'bili', reason: 'bili' };
+  }
+  if (qqLines) return { lines: qqLines, source: 'qq', reason: 'qq_no_subtitle' };
+  return { lines: null, source: 'none', reason: 'none' };
 }

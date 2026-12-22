@@ -121,6 +121,9 @@ export function createInitialState() {
     liked: new Set(),
     lyricFloat: 0,
     lyrics: null,
+    lyricSource: '',
+    lyricReason: '',
+    lyricMeta: null,
     query: '',
     searchFocused: false,
     searching: false,
@@ -816,11 +819,17 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       if (token !== loadToken || destroyed) return;
       const lines = Array.isArray(res?.lines) ? res.lines : null;
       S.lyrics = lines;
+      S.lyricSource = res?.source || (lines ? '' : 'none');
+      S.lyricReason = res?.reason || '';
+      S.lyricMeta = res?.meta || null;
       S.lyricFloat = lineAt(S.pos, lines);
       pixelUi.invalidate();
     } catch (_) {
       if (token !== loadToken || destroyed) return;
       S.lyrics = null;
+      S.lyricSource = '';
+      S.lyricReason = '';
+      S.lyricMeta = null;
       S.lyricFloat = 0;
       pixelUi.invalidate();
     }
@@ -835,6 +844,9 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     S.pos = Math.max(0, Number(keepPosMs) || 0);
     S.lyricFloat = 0;
     S.lyrics = null;
+    S.lyricSource = '';
+    S.lyricReason = '';
+    S.lyricMeta = null;
     S.streams = [];
     S.qualityLabel = '';
     S.audioError = '';
@@ -1636,6 +1648,29 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     pixelUi.invalidate();
   }
 
+  function lyricDiagNode() {
+    const tr = currentTrack();
+    const meta = S.lyricMeta || {};
+    let sourceText = '歌词：暂无';
+    if (S.lyricSource === 'bili') {
+      const lang = meta.lang ? ` ${meta.lang}` : '';
+      sourceText = `歌词：B站字幕${lang}·${meta.subCount || 0}行`;
+    } else if (S.lyricSource === 'qq') {
+      const fallback = S.lyricReason === 'bili_title_mismatch' || S.lyricReason === 'bili_coverage_mismatch';
+      sourceText = fallback ? '歌词：歌词库（B站字幕异常）' : '歌词：歌词库';
+    }
+    const idText = tr ? `${tr.bvid} / ${meta.cid || tr.cid || '-'}` : '';
+    if (!tr && !S.lyricSource) return Box({ w: 'fill', h: 1, fill: '#0c2a7e' });
+    return Column({
+      w: 'fill', padding: { l: 6, r: 6, t: 4, b: 5 }, gap: 1,
+      children: [
+        Box({ w: 'fill', h: 1, fill: '#0c2a7e' }),
+        Text({ text: fitText(sourceText, 10, Math.max(60, ((pixelUi && pixelUi.width) || 256) - 36)), size: 10, color: CYAN }),
+        Text({ text: fitText(idText, 10, Math.max(60, ((pixelUi && pixelUi.width) || 256) - 36)), size: 10, color: TXT2 }),
+      ],
+    });
+  }
+
   function settingsView(ui) {
     const rows = settingsRows();
     const rowNodes = [];
@@ -1685,6 +1720,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
                   w: 'fill', padding: { l: 6, r: 6, t: 2, b: 6 }, gap: 0,
                   children: rowNodes,
                 }),
+                lyricDiagNode(),
               ],
             }),
           ],

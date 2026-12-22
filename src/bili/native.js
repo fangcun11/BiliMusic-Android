@@ -12,6 +12,7 @@ import {
   OIAPI_QQ_LYRIC,
   subtitleToLines,
   pickChineseSubtitle,
+  rankChineseSubtitles,
   resolveQqLyric,
   chooseLyricResult,
   extractOiRows,
@@ -473,14 +474,13 @@ export async function getLyrics(bvid, cid = null, track = null) {
     ? resolveQqLyric(track, { search: oiSearch, getLyric: oiGetLyric })
     : Promise.resolve(null);
 
-  let subtitleLines = [];
   let subtitles = [];
   try {
     const json = await requestJson(`${BILI_API}/x/player/v2?bvid=${encodeURIComponent(safeBvid)}&cid=${useCid}`);
     subtitles = json?.data?.subtitle?.subtitles || [];
   } catch (_) { /* ignore */ }
-  let chosen = pickChineseSubtitle(subtitles);
-  if (!chosen) {
+  let candidates = rankChineseSubtitles(subtitles);
+  if (!candidates.length) {
     try {
       const wbi = await getWbiKeys();
       const signed = signedQuery({
@@ -490,24 +490,45 @@ export async function getLyrics(bvid, cid = null, track = null) {
       }, mixinKey(wbi.img, wbi.sub));
       const json = await requestJson(`${BILI_API}/x/player/wbi/v2?${signed}`);
       subtitles = json?.data?.subtitle?.subtitles || [];
-      chosen = pickChineseSubtitle(subtitles);
+      candidates = rankChineseSubtitles(subtitles);
     } catch (_) { /* ignore */ }
   }
-  if (chosen) {
-    const subUrl = absoluteUrl(chosen.subtitle_url || chosen.subtitle_url_v2);
-    if (subUrl) {
-      try {
-        const res = await nativeGet(subUrl, `https://www.bilibili.com/video/${safeBvid}`);
-        if (res && Number(res.status) >= 200 && Number(res.status) < 300) {
-          const subJson = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
-          subtitleLines = subtitleToLines(subJson);
-        }
-      } catch (_) { /* ignore */ }
-    }
-  }
   const qq = await qqPromise;
-  const picked = chooseLyricResult({ subtitleLines, qq });
-  return picked.lines ? { lines: picked.lines, source: picked.source } : { lines: null };
+  let chosen = null;
+  let subtitleLines = [];
+  let picked = null;
+  for (const candidate of candidates) {
+    const subUrl = absoluteUrl(candidate.subtitle_url || candidate.subtitle_url_v2);
+    if (!subUrl) continue;
+    let lines = [];
+    try {
+      const res = await nativeGet(subUrl, `https://www.bilibili.com/video/${safeBvid}`);
+      if (res && Number(res.status) >= 200 && Number(res.status) < 300) {
+        const subJson = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+        lines = subtitleToLines(subJson);
+      }
+    } catch (_) { /* ignore */ }
+    if (!lines.length) continue;
+    if (!chosen) { chosen = candidate; subtitleLines = lines; }
+    const trial = chooseLyricResult({ subtitleLines: lines, qq, track });
+    if (trial.source === 'bili') {
+      chosen = candidate;
+      subtitleLines = lines;
+      picked = trial;
+      break;
+    }
+    if (!picked) picked = { ...trial, metaCandidate: candidate };
+  }
+  if (!picked) picked = chooseLyricResult({ subtitleLines, qq, track });
+  const meta = {
+    bvid: safeBvid,
+    cid: useCid,
+    lang: chosen?.lan || '',
+    subCount: subtitleLines.length,
+    subLastMs: subtitleLines.reduce((m, l) => Math.max(m, Number(l.e) > 0 ? Number(l.e) : Number(l.t) || 0), 0),
+    reason: picked.reason || '',
+  };
+  return picked.lines ? { lines: picked.lines, source: picked.source, reason: picked.reason || '', meta } : { lines: null };
 }
 
 /* ================= 账号 / 扫码登录 / 收藏夹 ================= */

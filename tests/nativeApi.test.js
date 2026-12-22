@@ -153,6 +153,81 @@ describe('Android 原生直连请求链路（mock CapacitorHttp）', () => {
     expect(res.lines.map((l) => l.s)).toEqual(['识别错的歌词一', '识别错的歌词二', '识别错的歌词三']);
   });
 
+  it('原生歌词：B 站字幕整轨是别的视频文案时，自动回退到强匹配歌词库', async () => {
+    httpState.responder = (opts) => {
+      const u = opts.url;
+      if (u.includes('/x/player/v2')) {
+        return jsonResponse({ code: 0, data: { subtitle: { subtitles: [
+          { lan: 'ai-zh', subtitle_url: '//aisubtitle.hdslb.com/bfs/subtitle/wrong.json' },
+        ] } } });
+      }
+      if (u.includes('wrong.json')) {
+        return { status: 200, data: JSON.stringify({ body: [
+          { from: 1, to: 8, content: '生气的时候' },
+          { from: 20, to: 26, content: '踢石头疼的是自己的脚' },
+          { from: 30, to: 36, content: '有些人有些事只要你不在乎' },
+        ] }) };
+      }
+      if (u.includes('QQMusicLyric') && u.includes('keyword=')) {
+        return jsonResponse({ code: 1, data: { items: [
+          { id: 415251127, name: '择日飞仙', singer: ['王朝1982'], duration: 200 },
+        ] } });
+      }
+      if (u.includes('QQMusicLyric') && u.includes('id=415251127')) {
+        return jsonResponse({ code: 1, data: { content: [
+          '[00:25.74]红尘的世界没有岸',
+          '[03:12.00]何不择日再飞仙',
+        ].join('\n') } });
+      }
+      throw new Error('unexpected ' + u);
+    };
+    const res = await native.getLyrics('BV1ic411u79d', 1156107948, {
+      title: '择日飞仙 完整版', artist: '', duration: 202,
+    });
+    expect(res.source).toBe('qq');
+    expect(res.reason).toBe('bili_title_mismatch');
+    expect(res.lines.map((l) => l.s)).toEqual(['红尘的世界没有岸', '何不择日再飞仙']);
+  });
+
+  it('原生歌词：多条字幕轨时跳过串轨字幕，继续尝试下一条正确中文字幕', async () => {
+    httpState.responder = (opts) => {
+      const u = opts.url;
+      if (u.includes('/x/player/v2')) {
+        return jsonResponse({ code: 0, data: { subtitle: { subtitles: [
+          { lan: 'ai-zh', subtitle_url: '//aisubtitle.hdslb.com/bfs/subtitle/wrong2.json' },
+          { lan: 'zh-CN', subtitle_url: '//aisubtitle.hdslb.com/bfs/subtitle/right.json' },
+        ] } } });
+      }
+      if (u.includes('wrong2.json')) {
+        return { status: 200, data: JSON.stringify({ body: [
+          { from: 1, to: 30, content: '完全无关的语录字幕' },
+        ] }) };
+      }
+      if (u.includes('right.json')) {
+        return { status: 200, data: JSON.stringify({ body: [
+          { from: 25, to: 28, content: '红尘的世界没有岸' },
+          { from: 190, to: 195, content: '何不择日再飞仙' },
+        ] }) };
+      }
+      if (u.includes('QQMusicLyric') && u.includes('keyword=')) {
+        return jsonResponse({ code: 1, data: { items: [
+          { id: 415251127, name: '择日飞仙', singer: ['王朝1982'], duration: 200 },
+        ] } });
+      }
+      if (u.includes('QQMusicLyric') && u.includes('id=415251127')) {
+        return jsonResponse({ code: 1, data: { content: '[00:25.74]红尘的世界没有岸\n[03:12.00]何不择日再飞仙' } });
+      }
+      throw new Error('unexpected ' + u);
+    };
+    const res = await native.getLyrics('BV1ic411u79d', 1156107948, {
+      title: '择日飞仙 完整版', artist: '', duration: 202,
+    });
+    expect(res.source).toBe('bili');
+    expect(res.reason).toBe('bili');
+    expect(res.meta.lang).toBe('zh-CN');
+    expect(res.lines.map((l) => l.s)).toEqual(['红尘的世界没有岸', '何不择日再飞仙']);
+  });
+
   it('读取 B 站中文字幕并转成歌词行', async () => {
     httpState.responder = (opts) => {
       if (opts.url.includes('/x/player/v2')) {
