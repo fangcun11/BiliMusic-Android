@@ -105,7 +105,7 @@ function wrapLines(str, maxChars = 12, maxLines = 3) {
 
 export function createInitialState() {
   return {
-    screen: 'player',
+    screen: 'home',
     tracks: [],
     cur: 0,
     playing: false,

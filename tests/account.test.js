@@ -88,6 +88,17 @@ afterEach(() => {
 });
 
 describe('首页账号 / 收藏夹布局', () => {
+  it('默认启动页为首页而不是播放页', () => {
+    const vc = makeFakeVc();
+    const api = makeApi();
+    const app = createMp3App({ vc, api, autoStart: false, prefs: {} });
+    expect(app.state.screen).toBe('home');
+    const tree = app.view(app.ui, 1000);
+    expect(byId(tree, 'account')).toBeTruthy();
+    expect(byId(tree, 'now-playing')).toBeTruthy();
+    app.destroy();
+  });
+
   it('首页包含账号块、搜索块、收藏块，以及合并后的底部音乐块', () => {
     const { app } = makeApp();
     app.state.screen = 'home';
