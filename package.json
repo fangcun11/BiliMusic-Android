@@ -1,7 +1,7 @@
 {
   "name": "bilimusic-android",
   "private": true,
-  "version": "2.2.1",
+  "version": "2.3.0",
   "description": "BiliMusic Android · 古早点阵 LED MP3 播放器（Capacitor 内嵌 HTML）",
   "type": "module",
   "scripts": {
@@ -18,7 +18,8 @@
     "@capacitor/android": "^8.6.0",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.0",
-    "led-physical-screen": "file:vendor/led-physical-screen-1.0.1.tgz"
+    "led-physical-screen": "file:vendor/led-physical-screen-1.0.1.tgz",
+    "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.0",

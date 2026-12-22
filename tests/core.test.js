@@ -61,8 +61,8 @@ describe('哔哩哔哩服务端适配纯函数', () => {
 });
 
 describe('点阵绘制基础', () => {
-  it('全部 18 个图标都能生成有效 run', () => {
-    expect(ICON_NAMES.length).toBe(18);
+  it('全部内置图标都能生成有效 run', () => {
+    expect(ICON_NAMES.length).toBe(23);
     for (const name of ICON_NAMES) {
       const icon = getIconRuns(name, 16);
       expect(icon.w).toBe(16);

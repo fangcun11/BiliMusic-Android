@@ -16,10 +16,34 @@ const WBI_TTL = 6 * 3600 * 1000;
 const STREAM_HOSTS = ['bilivideo.com', 'bilivideo.cn', 'szbdyd.com', 'nexitech.cn', 'akamaized.net', 'hdslb.com'];
 
 const cache = new Map();
+const sessionCookies = new Map();
+
+function mergedCookie() {
+  const parts = [];
+  const envCookie = (process.env.BILI_COOKIE || '').trim();
+  if (envCookie) parts.push(envCookie.replace(/;+$/, ''));
+  if (sessionCookies.size) {
+    parts.push([...sessionCookies.entries()].map(([k, v]) => `${k}=${v}`).join('; '));
+  }
+  return parts.join('; ');
+}
 
 function cookieHeader() {
-  const c = (process.env.BILI_COOKIE || '').trim();
+  const c = mergedCookie();
   return c ? { Cookie: c } : {};
+}
+
+function captureSetCookies(res) {
+  let list = [];
+  try {
+    list = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+  } catch (_) { list = []; }
+  for (const line of list || []) {
+    const pair = String(line || '').split(';')[0].trim();
+    const eq = pair.indexOf('=');
+    if (eq <= 0) continue;
+    sessionCookies.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
+  }
 }
 
 function apiHeaders(extra = {}) {
@@ -389,6 +413,110 @@ async function fetchLyrics(bvid, cid) {
   return { lines: lines.length ? lines : null };
 }
 
+async function fetchNavInfo() {
+  const res = await fetchUpstream('https://api.bilibili.com/x/web-interface/nav');
+  captureSetCookies(res);
+  let json = null;
+  try { json = await res.json(); } catch (_) { /* ignore */ }
+  const d = json?.data;
+  if (json?.code === 0 && d?.isLogin) {
+    return {
+      isLogin: true,
+      mid: Number(d.mid) || 0,
+      uname: cleanText(d.uname),
+      face: absoluteUrl(d.face),
+    };
+  }
+  return { isLogin: false, mid: 0, uname: '', face: '' };
+}
+
+async function fetchFavoriteFolders(mid) {
+  const json = await fetchJson(`https://api.bilibili.com/x/v3/fav/folder/created/list-all?up_mid=${encodeURIComponent(mid)}`);
+  const list = (json?.data?.list || []).map((f) => ({
+    id: Number(f.id) || 0,
+    title: cleanText(f.title) || '未命名收藏夹',
+    mediaCount: Number(f.media_count) || 0,
+    attr: Number(f.attr) || 0,
+    private: Boolean((Number(f.attr) || 0) & 1),
+  }));
+  return { count: Number(json?.data?.count) || list.length, list };
+}
+
+async function fetchFavVideos(mediaId, pn, ps) {
+  const json = await fetchJson(
+    `https://api.bilibili.com/x/v3/fav/resource/list?media_id=${encodeURIComponent(mediaId)}`
+    + `&pn=${encodeURIComponent(pn)}&ps=${encodeURIComponent(ps)}&order=mtime&type=0&platform=web`,
+  );
+  const rows = json?.data?.medias || [];
+  const items = rows.filter((m) => m && m.bvid).map((m) => ({
+    bvid: String(m.bvid),
+    title: cleanText(m.title) || String(m.bvid),
+    artist: cleanText(m?.upper?.name) || 'B站',
+    duration: Number(m.duration) || 0,
+    cover: absoluteUrl(m.cover),
+  }));
+  return {
+    items,
+    hasMore: Boolean(json?.data?.has_more),
+    total: Number(json?.data?.info?.media_count) || items.length,
+  };
+}
+
+async function qrGenerate() {
+  let res;
+  try {
+    res = await fetchUpstream('https://passport.bilibili.com/x/passport-login/web/qrcode/generate', {
+      headers: { Referer: 'https://passport.bilibili.com/login', Origin: 'https://passport.bilibili.com' },
+    });
+  } catch (_) {
+    throw new Error('无法连接 B站登录服务，请检查网络后重试');
+  }
+  captureSetCookies(res);
+  let json = null;
+  try { json = await res.json(); } catch (_) { /* ignore */ }
+  if (json?.code !== 0 || !json?.data) {
+    throw new Error(json?.message && json.message !== '0' ? json.message : '生成登录二维码失败');
+  }
+  return { url: json.data.url, qrcodeKey: json.data.qrcode_key };
+}
+
+async function qrPoll(qrcodeKey) {
+  const res = await fetchUpstream(
+    `https://passport.bilibili.com/x/passport-login/web/qrcode/poll?qrcode_key=${encodeURIComponent(qrcodeKey)}`,
+    { headers: { Referer: 'https://passport.bilibili.com/login', Origin: 'https://passport.bilibili.com' } },
+  );
+  captureSetCookies(res);
+  const json = await res.json();
+  const d = json?.data || {};
+  const status = Number(d.code ?? json?.code ?? 0);
+  return { status, code: status, message: d.message || json?.message || '', url: d.url || '' };
+}
+
+async function proxyAvatar(req, res, url) {
+  const raw = url.searchParams.get('url') || '';
+  let parsed;
+  try { parsed = new URL(raw); } catch (_) { parsed = null; }
+  const hostOk = parsed && (parsed.hostname.endsWith('.hdslb.com') || parsed.hostname.endsWith('.bilibili.com'));
+  if (!parsed || !hostOk || parsed.protocol !== 'https:') {
+    sendJson(res, 400, { error: '无效头像地址' });
+    return;
+  }
+  const upstream = await fetch(parsed.href, {
+    headers: { 'User-Agent': UA, Referer: REFERER, Accept: 'image/*,*/*' },
+  });
+  if (!upstream.ok) {
+    sendJson(res, 502, { error: `头像加载失败（HTTP ${upstream.status}）` });
+    return;
+  }
+  res.writeHead(200, {
+    'Content-Type': upstream.headers.get('content-type') || 'image/jpeg',
+    'Cache-Control': 'public, max-age=3600',
+    'Access-Control-Allow-Origin': '*',
+  });
+  if (!upstream.body) { res.end(); return; }
+  Readable.fromWeb(upstream.body).on('error', () => res.destroy()).pipe(res);
+}
+
 function sendJson(res, status, payload) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -402,7 +530,42 @@ export async function handleBiliApi(req, res, url) {
   const path = url.pathname.replace(/^\/api\/bili\//, '');
   try {
     if (path === 'health') {
-      sendJson(res, 200, { ok: true, cookie: Boolean((process.env.BILI_COOKIE || '').trim()) });
+      sendJson(res, 200, { ok: true, cookie: Boolean(mergedCookie()) });
+      return;
+    }
+    if (path === 'nav') {
+      sendJson(res, 200, await fetchNavInfo());
+      return;
+    }
+    if (path === 'qr/generate') {
+      sendJson(res, 200, await qrGenerate());
+      return;
+    }
+    if (path === 'qr/poll') {
+      sendJson(res, 200, await qrPoll(url.searchParams.get('key') || ''));
+      return;
+    }
+    if (path === 'logout') {
+      sessionCookies.clear();
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+    if (path === 'avatar') {
+      await proxyAvatar(req, res, url);
+      return;
+    }
+    if (path === 'fav/folders') {
+      const mid = Number(url.searchParams.get('mid') || 0);
+      if (!mid) { sendJson(res, 400, { error: '缺少账号 mid' }); return; }
+      sendJson(res, 200, await fetchFavoriteFolders(mid));
+      return;
+    }
+    if (path === 'fav/list') {
+      const mediaId = url.searchParams.get('media_id') || '';
+      if (!mediaId) { sendJson(res, 400, { error: '缺少收藏夹 id' }); return; }
+      const pn = Math.max(1, Number(url.searchParams.get('pn') || 1));
+      const ps = Math.max(1, Math.min(50, Number(url.searchParams.get('ps') || 20)));
+      sendJson(res, 200, await fetchFavVideos(mediaId, pn, ps));
       return;
     }
     if (path === 'ranking') {

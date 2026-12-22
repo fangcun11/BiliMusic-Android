@@ -28,6 +28,10 @@ const WBI_TAB = [
 const cache = new Map();
 let cookieCache = { value: '', at: 0 };
 
+export function invalidateCookieCache() {
+  cookieCache = { value: '', at: 0 };
+}
+
 export function isAndroidNative() {
   try {
     return Boolean(Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android');
@@ -471,6 +475,119 @@ export async function getLyrics(bvid, cid = null) {
   } catch (_) {
     return { lines: null };
   }
+}
+
+/* ================= 账号 / 扫码登录 / 收藏夹 ================= */
+
+function mapFolder(f) {
+  return {
+    id: Number(f?.id) || 0,
+    title: cleanText(f?.title) || '未命名收藏夹',
+    mediaCount: Number(f?.media_count) || 0,
+    attr: Number(f?.attr) || 0,
+    private: Boolean((Number(f?.attr) || 0) & 1),
+  };
+}
+
+function mapFavMedia(m) {
+  return {
+    bvid: String(m?.bvid || ''),
+    title: cleanText(m?.title) || String(m?.bvid || ''),
+    artist: cleanText(m?.upper?.name) || 'B站',
+    duration: Number(m?.duration) || 0,
+    cover: absoluteUrl(m?.cover),
+  };
+}
+
+export async function getNavInfo() {
+  const json = await requestJson(`${BILI_API}/x/web-interface/nav`, { allowCodes: [-101] });
+  const d = json?.data || {};
+  if (json?.code !== 0 || !d.isLogin) {
+    return { isLogin: false, mid: 0, uname: '', face: '' };
+  }
+  return {
+    isLogin: true,
+    mid: Number(d.mid) || 0,
+    uname: cleanText(d.uname),
+    face: absoluteUrl(d.face),
+  };
+}
+
+export async function getFavoriteFolders(mid) {
+  const id = Number(mid) || 0;
+  if (!id) throw new Error('缺少账号 mid');
+  const json = await requestJson(`${BILI_API}/x/v3/fav/folder/created/list-all?up_mid=${encodeURIComponent(id)}`);
+  const list = (json?.data?.list || []).map(mapFolder).filter((f) => f.id);
+  return { count: Number(json?.data?.count) || list.length, list };
+}
+
+export async function getFavVideos(mediaId, pn = 1, ps = 20) {
+  if (!mediaId) throw new Error('缺少收藏夹 id');
+  const page = Math.max(1, Number(pn) || 1);
+  const size = Math.max(1, Math.min(50, Number(ps) || 20));
+  const json = await requestJson(
+    `${BILI_API}/x/v3/fav/resource/list?media_id=${encodeURIComponent(mediaId)}`
+    + `&pn=${page}&ps=${size}&order=mtime&type=0&platform=web`,
+  );
+  const items = (json?.data?.medias || []).map(mapFavMedia).filter((m) => m.bvid);
+  return {
+    items,
+    hasMore: Boolean(json?.data?.has_more),
+    total: Number(json?.data?.info?.media_count) || items.length,
+  };
+}
+
+/** 扫码登录请求直接走 WebView 网络栈，MainActivity 会把 Set-Cookie 写入 CookieManager / BiliCookieStore。 */
+export async function generateQrCode() {
+  const res = await fetch('https://passport.bilibili.com/x/passport-login/web/qrcode/generate', {
+    credentials: 'include',
+    headers: { Referer: 'https://passport.bilibili.com/login', Accept: 'application/json' },
+  });
+  const json = await res.json();
+  if (json?.code !== 0 || !json?.data) throw new Error(json?.message || '生成登录二维码失败');
+  return { url: json.data.url, qrcodeKey: json.data.qrcode_key };
+}
+
+export async function pollQrCode(qrcodeKey) {
+  const res = await fetch(
+    `https://passport.bilibili.com/x/passport-login/web/qrcode/poll?qrcode_key=${encodeURIComponent(qrcodeKey)}`,
+    {
+      credentials: 'include',
+      headers: { Referer: 'https://passport.bilibili.com/login', Accept: 'application/json' },
+    },
+  );
+  const json = await res.json();
+  const d = json?.data || {};
+  const status = Number(d.code ?? json?.code ?? 0);
+  if (status === 0) {
+    invalidateCookieCache();
+    cache.clear();
+  }
+  return { status, code: status, message: d.message || json?.message || '', url: d.url || '' };
+}
+
+export async function logout() {
+  try {
+    const bridge = globalThis?.Capacitor?.Plugins?.MediaBridge;
+    await bridge?.clearBiliCookie?.();
+  } catch (_) { /* ignore */ }
+  invalidateCookieCache();
+  cache.clear();
+}
+
+/** 头像经 WebView 代理同源化后转 dataURL，避免 Canvas 被跨域图片污染导致 LED 纹理上传失败。 */
+export async function fetchAvatarDataUrl(face) {
+  const url = absoluteUrl(face);
+  if (!url) return '';
+  const res = await fetch(url, { credentials: 'include' });
+  if (!res.ok) throw new Error('头像加载失败');
+  const blob = await res.blob();
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('头像读取失败'));
+    reader.readAsDataURL(blob);
+  });
 }
 
 export function buildAudioUrl(stream) {

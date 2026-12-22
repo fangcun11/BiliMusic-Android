@@ -153,6 +153,45 @@ const ICON_BUILDERS = {
     R(3, 8, 4, 2); R(8, 8, 3, 2);
     return p;
   },
+  user(s) {
+    const p = new Pix(s, s), u = s / 18;
+    p.fillCircle(9 * u, 6.2 * u, 3.1 * u);
+    p.fillEllipse(9 * u, 15.2 * u, 6 * u, 3.8 * u);
+    return p;
+  },
+  star(s) {
+    const p = new Pix(s, s), c = (s - 1) / 2;
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const r = (i % 2 === 0 ? 0.46 : 0.2) * s;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      pts.push([c + Math.cos(a) * r, c + Math.sin(a) * r]);
+    }
+    p.poly(pts);
+    return p;
+  },
+  chevron(s) {
+    const p = new Pix(s, s), u = s / 18;
+    p.ink(6.5 * u, 4 * u, 12.5 * u, 9 * u, Math.max(2, Math.round(s * 0.11)));
+    p.ink(12.5 * u, 9 * u, 6.5 * u, 14 * u, Math.max(2, Math.round(s * 0.11)));
+    return p;
+  },
+  refresh(s) {
+    const p = new Pix(s, s), u = s / 18;
+    p.arc(9 * u, 9 * u, 5.6 * u, Math.max(2, Math.round(s * 0.11)), -Math.PI * 0.35, Math.PI * 1.35);
+    p.poly([[12.2 * u, 1.8 * u], [13.4 * u, 6.2 * u], [9.2 * u, 5.2 * u]]);
+    return p;
+  },
+  logout(s) {
+    const p = new Pix(s, s), u = s / 18, t = Math.max(2, Math.round(s * 0.11));
+    p.ink(4 * u, 3 * u, 4 * u, 15 * u, t);
+    p.ink(4 * u, 3 * u, 9 * u, 3 * u, t);
+    p.ink(4 * u, 15 * u, 9 * u, 15 * u, t);
+    p.ink(8 * u, 9 * u, 15 * u, 9 * u, t);
+    p.ink(12 * u, 6 * u, 15 * u, 9 * u, t);
+    p.ink(12 * u, 12 * u, 15 * u, 9 * u, t);
+    return p;
+  },
   heart(s) { return heartPix(s, false); },
   heart_fill(s) { return heartPix(s, true); },
   shuffle(s) {

@@ -22,7 +22,9 @@ async function requestJson(path, params = {}) {
   let json = null;
   try { json = await res.json(); } catch (_) { /* ignore */ }
   if (!res.ok) {
-    throw new Error(json?.error || `接口请求失败（HTTP ${res.status}）`);
+    const err = new Error(json?.error || `接口请求失败（HTTP ${res.status}）`);
+    if (json && json.code !== null && json.code !== undefined) err.code = json.code;
+    throw err;
   }
   return json;
 }
@@ -50,6 +52,59 @@ export function getLyrics(bvid, cid = null) {
 export function getHealth() {
   if (native.isAndroidNative()) return Promise.resolve({ ok: true, native: true });
   return requestJson('health');
+}
+
+export function getNavInfo() {
+  if (native.isAndroidNative()) return native.getNavInfo();
+  return requestJson('nav');
+}
+
+export function getFavoriteFolders(mid) {
+  if (native.isAndroidNative()) return native.getFavoriteFolders(mid);
+  return requestJson('fav/folders', { mid });
+}
+
+export function getFavVideos(mediaId, page = 1, pageSize = 20) {
+  if (native.isAndroidNative()) return native.getFavVideos(mediaId, page, pageSize);
+  return requestJson('fav/list', { media_id: mediaId, pn: page, ps: pageSize });
+}
+
+export function generateQrCode() {
+  if (native.isAndroidNative()) return native.generateQrCode();
+  return requestJson('qr/generate');
+}
+
+export function pollQrCode(qrcodeKey) {
+  if (native.isAndroidNative()) return native.pollQrCode(qrcodeKey);
+  return requestJson('qr/poll', { key: qrcodeKey });
+}
+
+export function logout() {
+  if (native.isAndroidNative()) return native.logout();
+  return requestJson('logout');
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('头像读取失败'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** 获取可安全绘入 Canvas 的头像 dataURL（Web 走同源代理，Android 走 WebView 代理）。 */
+export async function loadAvatarDataUrl(face) {
+  const url = String(face || '').trim();
+  if (!url) return '';
+  if (native.isAndroidNative()) return native.fetchAvatarDataUrl(url);
+  try {
+    const res = await fetch(`/api/bili/avatar?url=${encodeURIComponent(url)}`);
+    if (!res.ok) return '';
+    return await blobToDataUrl(await res.blob());
+  } catch (_) {
+    return '';
+  }
 }
 
 export function buildAudioUrl(bvid, cid, streamIndex, stream = null) {

@@ -7,12 +7,14 @@ BiliMusic 的 Android 版已整体切换为**古早点阵 LED MP3** 界面（2D 
 
 - 虚拟屏：复用 `led-physical-screen` 1.0.1 的 2D 盖板模式（`coverMode: '2d'`），按手机屏幕比例自动选择 256×512 / 256×544 / 256×576（也可在显示设置里手动切换，或 `?res=` 强制指定），带点阵字体、泛光、玻璃、余辉与亮度设置。
 - 声明式点阵 UI：`RootCanvas` 直接铺满当前虚拟屏分辨率，`Column / Row / Stack / Center / Grid / ScrollView / Pressable / Text / Icon / Custom` 等纯函数组件返回普通对象树 → 整数像素布局引擎 → 2D Canvas 绘制；响应式布局随分辨率伸缩，不做整体缩放。
-- 五个页面：播放页 / 首页 / 播放列表 / 搜索 / 显示设置浮层；触摸、拖拽进度、列表惯性滚动、输入法搜索。
+- 页面：播放页 / 首页 / 播放列表 / 搜索 / 扫码登录 / 我的账号 / B站收藏夹（文件夹与歌曲）/ 显示设置浮层；触摸、拖拽进度、列表惯性滚动、输入法搜索。
 - 音乐源：B 站音乐区榜单（30 首）、WBI 签名搜索、playurl 音质选择（64K / 132K / 192K，自动回退 MP4）、B 站 CC / AI 中文字幕歌词。
-- 本地持久化：收藏、播放模式、音质偏好、刷新帧率、虚拟屏比例、LED 硬件设置、上次曲目与进度（`localStorage`）。
+- 账号与收藏夹：首页账号块显示 B 站头像与用户名（未登录点击进入扫码登录页）；收藏夹块未登录引导登录，已登录后按「收藏夹文件夹 → 收藏夹歌曲」逐级浏览并播放；账号页支持退出登录。
+- 本地持久化：收藏、播放模式、音质偏好、刷新帧率、虚拟屏比例、LED 硬件设置、上次曲目与进度（`localStorage`）；B 站登录 Cookie 在 Android 原生层持久化。
 - Android 原生：
   - `CapacitorHttp` 直连 B 站 JSON 接口（带 Cookie / Referer / Origin），无需 Node 服务；
-  - `MainActivity.WebResourceResponse` 代理 B 站音频流与字幕，支持 Range 206 seek；
+  - `MainActivity.WebResourceResponse` 代理 B 站音频流、字幕、头像与扫码登录请求，支持 Range 206 seek 并同步登录 Cookie；
+  - `BiliCookieStore` 持久化 `SESSDATA / bili_jct` 等登录 Cookie，退出登录时清空 CookieManager；
   - `MediaPlaybackService` 前台播放通知 / 锁屏媒体控制与通知栏命令回传；
   - edge-to-edge 安全区、系统栏浅色图标、Android 返回键（关浮层 → 回首页 → 退后台）、系统媒体通知权限。
 
@@ -26,12 +28,13 @@ src/ui/components.js       声明式组件：RootCanvas / Column / Row / Stack /
 src/ui/layout.js           整数像素布局引擎（flex、层叠、网格、滚动裁剪）
 src/ui/paint.js            布局树 → 2D Canvas 绘制，同时收集命中区与 IME 矩形
 src/ui/PixelUI.js          根画布运行时：节流重绘、Bayer 转场、触摸/拖拽/滚轮、隐藏输入框
+src/ui/hooks.js            轻量 hooks：useRef / useState / useMemo / useCallback / withHookScope
 src/ui/draw.js / font.js / icons.js  点阵字体、图标与低层绘制原语
 src/bili/client.js         Web(Node 中间件) / Android 原生双通道 API 客户端
 src/bili/native.js         Android 直连实现（WBI 签名、榜单、搜索、playurl、字幕）
 src/native/mediaBridge.js  Android 通知栏 / 锁屏媒体控制桥
 src/state/persist.js       本地偏好与播放进度持久化
-server/biliApi.mjs         开发/预览环境的 Vite 中间件（WBI、音频 Range 代理）
+server/biliApi.mjs         开发/预览环境的 Vite 中间件（WBI、音频 Range 代理、扫码登录/收藏夹/头像代理）
 vendor/                    led-physical-screen 1.0.1 打包产物
 android/                   Capacitor Android 工程（com.hanversion.bilimusic）
 ```
@@ -116,7 +119,16 @@ cd android && ./gradlew assembleDebug
 ```
 
 > 出网有 TLS 中间代理时，Gradle 需加 `-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStorePassword=changeit`。
-> 当前仓库不包含登录/下载/歌单等旧页面；Android 原生层的 Downloads / AutoCache / Webdav 插件暂未在新界面暴露入口。
+## 首页账号块与收藏夹
+
+- 首页左上改为 **B站账号块**：未登录显示默认像素头像与「点击登录 B 站」，已登录显示头像/用户名并进入我的账号页；右侧竖向拆成 **搜索歌曲** 与 **收藏夹** 两块（未登录收藏夹点击先去登录，登录后自动打开收藏夹）。
+- 原来的粉色音乐卡与底部橙色「正在播放」卡合并为底部 **音乐卡**：上半显示正在播放信息、喜欢按钮，下半保留上一首 / 播放暂停 / 下一首，整卡点击进入播放页。
+- 登录沿用旧版 B 站 App 扫码登录：二维码展示在虚拟屏上，手机扫码确认后自动轮询成功并刷新账号/收藏夹。
+- 只用原系统已有玩法：账号信息、收藏夹文件夹与歌曲播放、退出登录；下载 / AutoCache / Webdav 插件仍未在界面暴露入口。
+
+| 扫码登录 | 我的账号 | B站收藏夹 |
+| --- | --- | --- |
+| ![扫码登录](docs/led-login.png) | ![我的账号](docs/led-account.png) | ![B站收藏夹](docs/led-favorites.png) |
 
 ## 许可证说明
 

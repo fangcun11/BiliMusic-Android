@@ -85,11 +85,7 @@ function setupBackButton(app) {
   let handle = null;
   Promise.resolve(CapApp.addListener('backButton', () => {
     const S = app.state;
-    if (S.settingsOpen) {
-      S.settingsOpen = false;
-      app.ui.invalidate();
-      return;
-    }
+    if (typeof app.actions.handleBack === 'function' && app.actions.handleBack()) return;
     if (S.screen === 'home') {
       if (typeof CapApp.minimizeApp === 'function') {
         const p = CapApp.minimizeApp();
