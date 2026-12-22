@@ -11,6 +11,7 @@
 import { TouchPanel } from 'led-physical-screen';
 import { layoutTree } from './layout.js';
 import { paintTree } from './paint.js';
+import { withHookRender } from './hooks.js';
 
 function nowMs() {
   return typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -70,6 +71,7 @@ export class PixelUI {
     this._imeFocused = false;
     this._imeComposing = false;
     this._transition = null;
+    this._hookScopes = new Map();
 
     this.touch = options.touch || new TouchPanel(vc.displayCanvas, {
       width: this.width,
@@ -134,6 +136,7 @@ export class PixelUI {
   mount({ update = null, view = null } = {}) {
     this._updateFn = update;
     this._viewFn = view;
+    this._hookScopes = new Map();
     this.invalidate();
     return this;
   }
@@ -220,7 +223,7 @@ export class PixelUI {
     let imeRect = null;
     if (this._viewFn) {
       const env = { ui: this, now };
-      const root = this._viewFn(this, now);
+      const root = withHookRender(this, () => this._viewFn(this, now));
       if (root) {
         const laid = layoutTree(root, this.width, this.height, env);
         const painted = paintTree(ctx, laid, env);
@@ -505,5 +508,7 @@ export class PixelUI {
     }
     if (this._ime && this._ime.parentNode) this._ime.parentNode.removeChild(this._ime);
     this._ime = null;
+    if (this._hookScopes) this._hookScopes.clear();
+    this._hookScopes = null;
   }
 }

@@ -64,6 +64,34 @@ pixelUi.mount({ update, view });
 - `Pressable` 的 `onDown / onDrag / onUp / onTap / onWheel` 拿到组件局部 `x/y` 与 `rootX/rootY`；`children: ({ pressed }) => ...` 可声明按压态；`ime: true` 的节点会自动把隐藏输入框定位到该矩形。
 - `ScrollView` 负责裁剪、偏移与滚动条；列表行点击用视口局部 y + 偏移换算行号。
 - 运行时仍是 15fps 节流 + 脏标记 + 160ms Bayer 溶解转场；音频播放时持续刷新。
+- 轻量 hooks（`src/ui/hooks.js`）：`useRef / useState / useMemo / useCallback / withHookScope`。状态按调用顺序缓存在 `PixelUI` 的槽位里；`useState` 的 setter 修改值后自动 `invalidate()`，`useRef().current` 修改不触发重绘。
+
+```js
+import { Column, Pressable, Text, useRef, useState, withHookScope } from './ui/index.js';
+
+function SearchPage() {
+  const lastQuery = useRef('');         // 跨渲染持久的可变引用
+  const [focused, setFocused] = useState(false);
+  return Column({
+    w: 'fill', h: 'fill',
+    children: [
+      Pressable({
+        id: 'search-input', w: 'fill', h: 28, ime: true,
+        onTap: () => setFocused(true),  // setter 触发 invalidate，下一帧看到 focused === true
+        children: () => Text({
+          text: focused ? (lastQuery.current || '输入歌名') : '搜索歌曲',
+          size: 12, color: '#ffffff',
+        }),
+      }),
+    ],
+  });
+}
+
+// 条件渲染的页面已用作用域隔离槽位，切页不会串位
+page = withHookScope('page:search', () => SearchPage());
+```
+
+> hooks 只能在 `view()` 执行期间、按固定顺序调用；不要放进条件分支、循环或 `Pressable` / `Custom` 回调里。`PixelUI.mount()` 会重置槽位，切换分辨率不会重置。
 
 同一套首页布局在三档虚拟屏分辨率下的效果（行高按剩余空间弹性分配）：
 

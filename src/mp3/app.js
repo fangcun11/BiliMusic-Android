@@ -16,6 +16,7 @@ import {
   Levels,
   Custom,
   Pressable,
+  withHookScope,
   measureText,
   fitText,
   getIconRuns,
@@ -1397,12 +1398,12 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   function buildView(ui, now = 0) {
     const palette = S.screen === 'home' ? PAL.home : PAL.blue;
     let page;
-    if (S.screen === 'home') page = homeView(ui, now);
-    else if (S.screen === 'player') page = playerView(ui, now);
-    else if (S.screen === 'list') page = listView(ui, now);
-    else page = searchView(ui, now);
+    if (S.screen === 'home') page = withHookScope('page:home', () => homeView(ui, now));
+    else if (S.screen === 'player') page = withHookScope('page:player', () => playerView(ui, now));
+    else if (S.screen === 'list') page = withHookScope('page:list', () => listView(ui, now));
+    else page = withHookScope('page:search', () => searchView(ui, now));
     const children = [page];
-    if (S.settingsOpen) children.push(settingsView(ui));
+    if (S.settingsOpen) children.push(withHookScope('overlay:settings', () => settingsView(ui)));
     return RootCanvas({ background: palette, children });
   }
 

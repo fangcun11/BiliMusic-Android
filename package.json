@@ -1,7 +1,7 @@
 {
   "name": "bilimusic-android",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "BiliMusic Android · 古早点阵 LED MP3 播放器（Capacitor 内嵌 HTML）",
   "type": "module",
   "scripts": {

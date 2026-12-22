@@ -18,6 +18,7 @@ export {
 } from './components.js';
 export { layoutTree, layoutNode, measureNode } from './layout.js';
 export { paintTree } from './paint.js';
+export { useRef, useState, useMemo, useCallback, withHookScope, isHooking } from './hooks.js';
 export {
   drawScene,
   fillRoundRect,
