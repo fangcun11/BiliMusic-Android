@@ -38,6 +38,13 @@ async function loadPixelFonts() {
   }
 }
 
+function hideNativeSystemBars() {
+  try {
+    const ret = SystemBars.hide();
+    if (ret && typeof ret.catch === 'function') ret.catch(() => {});
+  } catch (_) { /* 浏览器/老壳没有 SystemBars 时静默降级 */ }
+}
+
 function setupNativeChrome() {
   if (!isAndroidNative()) return;
   document.documentElement.classList.add('native-android');
@@ -45,6 +52,29 @@ function setupNativeChrome() {
     const ret = SystemBars.setStyle({ style: SystemBarsStyle.Dark });
     if (ret && typeof ret.catch === 'function') ret.catch(() => {});
   } catch (_) { /* 老版本壳或插件缺失时静默降级 */ }
+  // 沉浸式全屏：隐藏顶部状态栏与底部手势导航条
+  hideNativeSystemBars();
+  try {
+    const p = CapApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) hideNativeSystemBars();
+    });
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch (_) { /* ignore */ }
+  // 退出软键盘 / 旋转屏幕 / 回到页面时，系统栏可能短暂重新出现，再收一次
+  window.addEventListener('focusout', () => setTimeout(hideNativeSystemBars, 180));
+  window.addEventListener('orientationchange', () => setTimeout(hideNativeSystemBars, 180));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') hideNativeSystemBars();
+  });
+  // 部分机型软键盘收起后会残留导航条，等动画结束再隐藏
+  if (window.visualViewport) {
+    let lastH = window.visualViewport.height;
+    window.visualViewport.addEventListener('resize', () => {
+      const h = window.visualViewport.height;
+      if (h > lastH + 40) setTimeout(hideNativeSystemBars, 160);
+      lastH = h;
+    });
+  }
 }
 
 function setupBackButton(app) {

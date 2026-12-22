@@ -1,5 +1,6 @@
 package com.hanversion.bilimusic;
 
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,6 +17,8 @@ import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.InputStream;
@@ -37,9 +40,47 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DownloadsPlugin.class);
         registerPlugin(AutoCachePlugin.class);
         super.onCreate(savedInstanceState);
+        // 从创建阶段就隐藏状态栏与底部导航条，避免首帧闪一下系统栏
+        hideSystemBars();
         // 冷启动时 CookieManager 还没从磁盘恢复，先用持久层同步回灌，
         // 保证启动后的第一次 nav 检查就带上登录态
         BiliCookieStore.injectInto(CookieManager.getInstance());
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        hideSystemBars();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            // 切回前台/退出软键盘后系统栏可能重新出现，稍等焦点稳定再隐藏一次
+            getWindow().getDecorView().postDelayed(this::hideSystemBars, 120);
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        hideSystemBars();
+    }
+
+    /**
+     * 沉浸式全屏：隐藏顶部状态栏与底部手势导航条（含白色手势横条）。
+     * 使用 BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE：从边缘滑动时系统栏临时浮出，
+     * 随后自动隐藏，不会把界面永久挤回非全屏。
+     */
+    private void hideSystemBars() {
+        Window window = getWindow();
+        WindowCompat.setDecorFitsSystemWindows(window, false);
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+        if (controller != null) {
+            controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(WindowInsetsCompat.Type.systemBars());
+        }
     }
 
     @Override

@@ -505,7 +505,22 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
 
   function applyLedSettings(patch, { persist = true } = {}) {
     Object.assign(S.led, patch);
+    // led-physical-screen 默认把制造公差 / 驱动 IC / Mura / IR 压降 / 玻璃脏污等都设为 1，
+    // 整屏会出现肉眼可见的色块和明暗不均；本项目按「干净的好面板」显示，只保留
+    // 灯珠、泛光、余辉和盖板玻璃这些主观效果开关。
     const hardware = {
+      tolerance: 0,
+      seam: 0,
+      viewAngle: 0,
+      driverIC: 0,
+      lowDrive: 0,
+      thermal: 0,
+      irDrop: 0,
+      ripple: 0,
+      driverDelay: 0,
+      assembly: 0,
+      mura: 0,
+      glassDirt: 0,
       bloom: S.led.bloom ? 1 : 0,
       glass: S.led.glass ? 1 : 0,
       brightness: S.led.brightness,
