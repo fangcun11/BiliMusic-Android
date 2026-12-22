@@ -803,10 +803,14 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     });
   }
 
-  async function loadLyrics(bvid, cid, token) {
+  async function loadLyrics(bvid, cid, token, track = null) {
     if (bvid == null || cid == null) return;
     try {
-      const res = await client.getLyrics(bvid, cid);
+      const res = await client.getLyrics(bvid, cid, track ? {
+        title: track.title || '',
+        artist: track.artist || '',
+        duration: Number(track.duration) || 0,
+      } : null);
       if (token !== loadToken || destroyed) return;
       const lines = Array.isArray(res?.lines) ? res.lines : null;
       S.lyrics = lines;
@@ -873,7 +877,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
         if (token !== loadToken || destroyed) return;
       }
       persistNow();
-      loadLyrics(track.bvid, resolved.cid, token);
+      loadLyrics(track.bvid, resolved.cid, token, track);
     } catch (err) {
       if (token !== loadToken || destroyed) return;
       delete track.__resolved;

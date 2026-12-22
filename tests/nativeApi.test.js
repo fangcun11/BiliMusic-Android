@@ -115,6 +115,44 @@ describe('Android 原生直连请求链路（mock CapacitorHttp）', () => {
     expect(candidates[2]).toMatchObject({ streamIndex: 0, urlIndex: 0 });
   });
 
+  it('原生歌词：AI 字幕与演唱不符时自动替换为强匹配 QQ 音乐歌词', async () => {
+    httpState.responder = (opts) => {
+      const u = opts.url;
+      if (u.includes('/x/player/v2')) {
+        return jsonResponse({ code: 0, data: { subtitle: { subtitles: [
+          { lan: 'ai-zh', subtitle_url: '//aisubtitle.hdslb.com/bfs/subtitle/ai.json' },
+        ] } } });
+      }
+      if (u.includes('aisubtitle.hdslb.com')) {
+        return { status: 200, data: JSON.stringify({ body: [
+          { from: 0.2, content: '[音乐]' },
+          { from: 1.0, content: '识别错的歌词一' },
+          { from: 2.0, content: '识别错的歌词二' },
+          { from: 3.0, content: '识别错的歌词三' },
+        ] }) };
+      }
+      if (u.includes('QQMusicLyric') && u.includes('keyword=')) {
+        return jsonResponse({ code: 1, data: { items: [
+          { id: 415251127, name: '择日飞仙', singer: ['王朝1982'], duration: 200 },
+        ] } });
+      }
+      if (u.includes('QQMusicLyric') && u.includes('id=415251127')) {
+        return jsonResponse({ code: 1, data: { content: [
+          '[00:00.00]择日飞仙-王朝1982',
+          '[00:01.00]作词：王朝1982',
+          '[00:25.74]红尘的世界没有岸',
+          '[00:27.78]秋天的月色无边',
+        ].join('\n') } });
+      }
+      throw new Error('unexpected ' + u);
+    };
+    const res = await native.getLyrics('BV1ic411u79d', 1156107948, {
+      title: '择日飞仙 完整版', artist: '', duration: 202,
+    });
+    expect(res.source).toBe('qq');
+    expect(res.lines.map((l) => l.s)).toEqual(['红尘的世界没有岸', '秋天的月色无边']);
+  });
+
   it('读取 B 站中文字幕并转成歌词行', async () => {
     httpState.responder = (opts) => {
       if (opts.url.includes('/x/player/v2')) {

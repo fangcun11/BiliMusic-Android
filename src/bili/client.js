@@ -44,9 +44,15 @@ export function resolveTrack(bvid, cid = null, page = 1) {
   return requestJson('resolve', { bvid, cid, p: page });
 }
 
-export function getLyrics(bvid, cid = null) {
-  if (native.isAndroidNative()) return native.getLyrics(bvid, cid);
-  return requestJson('lyrics', { bvid, cid });
+export function getLyrics(bvid, cid = null, track = null) {
+  if (native.isAndroidNative()) return native.getLyrics(bvid, cid, track);
+  return requestJson('lyrics', {
+    bvid,
+    cid,
+    title: track?.title || '',
+    artist: track?.artist || '',
+    duration: track?.duration || '',
+  });
 }
 
 export function getHealth() {
