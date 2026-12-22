@@ -1,6 +1,24 @@
 export { PixelUI } from './PixelUI.js';
 export { h } from './nodes.js';
 export {
+  RootCanvas,
+  Column,
+  Row,
+  Stack,
+  Center,
+  Grid,
+  ScrollView,
+  Spacer,
+  Box,
+  Text,
+  Icon,
+  Levels,
+  Custom,
+  Pressable,
+} from './components.js';
+export { layoutTree, layoutNode, measureNode } from './layout.js';
+export { paintTree } from './paint.js';
+export {
   drawScene,
   fillRoundRect,
   strokeRoundRect,

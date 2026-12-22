@@ -1,16 +1,16 @@
 /**
- * PixelUI — 运行在 LED VirtualCanvas 上的轻量像素 UI 框架。
+ * PixelUI — 运行在 LED VirtualCanvas 上的声明式点阵 UI 运行时。
  *
+ * 根坐标 = 当前虚拟屏逻辑分辨率（256×512 / 256×544 / 256×576...）。
  * 负责：
- * - 声明式场景树 → 2D 像素绘制到 VirtualCanvas
+ * - 调用 view(ui, now) 获取声明式组件树 → layoutTree → paintTree
  * - 脏标记 + 可配置 fps 的节流调度（默认 15fps，贴近古早 MP3 的低刷新感）
- * - 接收 TouchPanel 的 raw touch 事件 → 命中测试 / 按压态 / 点击 / 拖拽
- * - 隐藏输入框（IME）覆盖层管理
- *
- * 框架不包含任何 LED 物理渲染或 3D 逻辑；VirtualCanvas 负责把逻辑画面送去 LED 管线。
+ * - Pressable / ScrollView 命中测试、按压态、点击 / 拖拽 / 滚轮
+ * - 隐藏输入框（IME）桥接与按布局矩形定位
  */
 import { TouchPanel } from 'led-physical-screen';
-import { drawScene } from './draw.js';
+import { layoutTree } from './layout.js';
+import { paintTree } from './paint.js';
 
 function nowMs() {
   return typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -51,10 +51,6 @@ export class PixelUI {
     this.ctx = options.ctx || vc.getContext('2d');
     this.width = vc.width;
     this.height = vc.height;
-    this.designWidth = options.designWidth ?? 240;
-    this.designHeight = options.designHeight ?? 480;
-    this.ox = Math.floor((this.width - this.designWidth) / 2);
-    this.oy = Math.floor((this.height - this.designHeight) / 2);
     this.fps = options.fps ?? 15;
 
     this.pressedId = null;
@@ -66,7 +62,7 @@ export class PixelUI {
     this._lastNow = nowMs();
     this._lastDraw = -Infinity;
     this._updateFn = null;
-    this._drawFn = null;
+    this._viewFn = null;
     this._disposed = false;
 
     this._ime = null;
@@ -90,17 +86,16 @@ export class PixelUI {
 
     this._boundWheel = (e) => {
       if (this._disposed) return;
-      // 用真实画布 rect 把鼠标坐标映射到设计坐标
       const canvas = this.vc.displayCanvas;
       if (!canvas || typeof canvas.getBoundingClientRect !== 'function') return;
       const r = canvas.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) return;
-      const dx = ((e.clientX - r.left) / r.width) * this.width - this.ox;
-      const dy = ((e.clientY - r.top) / r.height) * this.height - this.oy;
-      const hit = this._hitAt(dx, dy);
+      const x = ((e.clientX - r.left) / r.width) * this.width;
+      const y = ((e.clientY - r.top) / r.height) * this.height;
+      const hit = this._hitAt(x, y);
       if (hit && typeof hit.onWheel === 'function') {
         if (typeof e.preventDefault === 'function') e.preventDefault();
-        hit.onWheel({ x: dx, y: dy, deltaX: e.deltaX || 0, deltaY: e.deltaY || 0, hit, ui: this });
+        hit.onWheel({ x, y, deltaX: e.deltaX, deltaY: e.deltaY, hit, ui: this });
         this.invalidate();
       }
     };
@@ -111,31 +106,34 @@ export class PixelUI {
   }
 
   get design() {
-    return { width: this.designWidth, height: this.designHeight, ox: this.ox, oy: this.oy };
+    return { width: this.width, height: this.height, ox: 0, oy: 0 };
   }
 
-  /** 虚拟屏逻辑分辨率变化后，重新计算居中偏移、触摸尺寸和 IME 定位。 */
+  getResolution() {
+    return { width: this.width, height: this.height };
+  }
+
+  /** 虚拟屏逻辑分辨率变化后：同步根坐标、触摸尺寸并重绘。 */
   setResolution(width, height) {
     const w = Math.max(1, Math.round(Number(width) || this.width));
     const h = Math.max(1, Math.round(Number(height) || this.height));
-    if (w === this.width && h === this.height) return this.design;
+    if (w === this.width && h === this.height) return this.getResolution();
     this.width = w;
     this.height = h;
-    this.ox = Math.floor((w - this.designWidth) / 2);
-    this.oy = Math.floor((h - this.designHeight) / 2);
     if (this.touch && typeof this.touch.setResolution === 'function') this.touch.setResolution(w, h);
     this.hits = [];
     this._pointer = null;
     this.pressedId = null;
     this._transition = null;
+    this._imeRect = null;
     this.invalidate();
-    this._syncImePosition();
-    return this.design;
+    return this.getResolution();
   }
 
-  mount({ update = null, draw = null } = {}) {
+  /** 挂载声明式页面：view(ui, now) 返回 RootCanvas 组件树。 */
+  mount({ update = null, view = null } = {}) {
     this._updateFn = update;
-    this._drawFn = draw;
+    this._viewFn = view;
     this.invalidate();
     return this;
   }
@@ -168,10 +166,11 @@ export class PixelUI {
   }
 
   stop() {
-    if (!this._running) return this;
     this._running = false;
-    cancelRaf(this._rafId);
-    this._rafId = 0;
+    if (this._rafId) {
+      cancelRaf(this._rafId);
+      this._rafId = 0;
+    }
     return this;
   }
 
@@ -204,7 +203,7 @@ export class PixelUI {
     return true;
   }
 
-  /** 立即绘制一帧（测试或首帧可直接调用）。 */
+  /** 立即绘制一帧。 */
   render(now = nowMs()) {
     if (this._disposed) return;
     const ctx = this.ctx;
@@ -217,11 +216,20 @@ export class PixelUI {
     ctx.clearRect(0, 0, this.width, this.height);
     ctx.restore();
 
-    ctx.save();
-    ctx.translate(this.ox, this.oy);
-    const scene = this._drawFn ? this._drawFn(this, now) : [];
-    this.hits = drawScene(ctx, scene, this, this.width, this.height);
-    ctx.restore();
+    let hits = [];
+    let imeRect = null;
+    if (this._viewFn) {
+      const env = { ui: this, now };
+      const root = this._viewFn(this, now);
+      if (root) {
+        const laid = layoutTree(root, this.width, this.height, env);
+        const painted = paintTree(ctx, laid, env);
+        hits = painted.hits || [];
+        imeRect = painted.imeRect || null;
+      }
+    }
+    this.hits = hits;
+    this._imeRect = imeRect;
     this._compositeTransition(now);
     this._syncImePosition();
   }
@@ -265,24 +273,26 @@ export class PixelUI {
 
   /* ---------------- 触摸 / 鼠标事件 ---------------- */
 
-  _toDesign(payload) {
-    let devX = Number(payload.x) || 0;
-    let devY = Number(payload.y) || 0;
+  _toRoot(payload) {
     const canvas = this.vc.displayCanvas;
     if (payload.pointerType !== 'synthetic' && canvas && typeof canvas.getBoundingClientRect === 'function' && Number.isFinite(Number(payload.clientX))) {
       const rect = canvas.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        devX = ((Number(payload.clientX) - rect.left) / rect.width) * this.width;
-        devY = ((Number(payload.clientY) - rect.top) / rect.height) * this.height;
+        return {
+          x: ((Number(payload.clientX) - rect.left) / rect.width) * this.width,
+          y: ((Number(payload.clientY) - rect.top) / rect.height) * this.height,
+        };
       }
     }
-    return { x: devX - this.ox, y: devY - this.oy };
+    return { x: Number(payload.x) || 0, y: Number(payload.y) || 0 };
   }
 
   _hitAt(x, y) {
     for (let i = this.hits.length - 1; i >= 0; i--) {
       const h = this.hits[i];
-      if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) return h;
+      if (!h || x < h.x || x >= h.x + h.w || y < h.y || y >= h.y + h.h) continue;
+      if (h.clip && (x < h.clip.x || x >= h.clip.x + h.clip.w || y < h.clip.y || y >= h.clip.y + h.clip.h)) continue;
+      return h;
     }
     return null;
   }
@@ -292,12 +302,15 @@ export class PixelUI {
     const type = payload.type;
     const id = payload.id ?? 1;
     const now = Number.isFinite(payload.time) ? payload.time : nowMs();
-    const p = this._toDesign(payload);
+    const p = this._toRoot(payload);
 
     if (type === 'down') {
       if (this._pointer) return;
-      if (this._imeFocused && this._ime && payload.pointerType !== 'synthetic') this._ime.blur();
       const hit = this._hitAt(p.x, p.y);
+      // 点到新的可输入区域时不要先 blur 再 focus；点其它区域照旧收起键盘
+      if (this._imeFocused && this._ime && payload.pointerType !== 'synthetic' && !(hit && hit.ime)) {
+        this._ime.blur();
+      }
       this._pointer = {
         id, sx: p.x, sy: p.y, x: p.x, y: p.y,
         t0: now, hit, moved: false,
@@ -349,7 +362,6 @@ export class PixelUI {
       const cancelled = type === 'cancel';
       const duration = Math.max(0, now - ptr.t0);
       const hit = ptr.hit;
-      let tapAllowed = false;
       if (hit) {
         if (typeof hit.onDrag === 'function') {
           hit.onDrag({
@@ -358,6 +370,7 @@ export class PixelUI {
             startX: ptr.sx, startY: ptr.sy,
             moved: ptr.moved,
             duration,
+            time: now,
             hit,
             ui: this,
           });
@@ -365,11 +378,10 @@ export class PixelUI {
         if (typeof hit.onUp === 'function') {
           hit.onUp({ x: p.x, y: p.y, moved: ptr.moved, duration, cancelled, time: now, hit, ui: this });
         }
-        tapAllowed = !cancelled && !ptr.moved && duration < 650;
+        const tapAllowed = !cancelled && !ptr.moved && duration < 650;
         if (tapAllowed && typeof hit.onTap === 'function') {
           hit.onTap({ x: p.x, y: p.y, duration, time: now, hit, ui: this });
         }
-        if (tapAllowed || ptr.moved || cancelled) this.pressedId = null;
       }
       this.pressedId = null;
       this._pointer = null;
@@ -445,9 +457,13 @@ export class PixelUI {
     if (this._ime && document.activeElement === this._ime) this._ime.blur();
   }
 
-  /** rect 使用 UI 设计坐标 { x, y, w, h }；visible=false 隐藏。 */
+  /** 手动指定 IME 浮层矩形（根坐标）；声明式页面通常由 Pressable({ ime: true }) 自动提供。 */
   setImeRect(rect) {
-    this._imeRect = rect || null;
+    if (rect && rect.visible !== false) {
+      this._imeRect = { x: rect.x || 0, y: rect.y || 0, w: rect.w || 1, h: rect.h || 1, visible: true };
+    } else {
+      this._imeRect = null;
+    }
     this._syncImePosition();
   }
 
@@ -465,8 +481,8 @@ export class PixelUI {
     const sx = cr.width / this.width;
     const sy = cr.height / this.height;
     input.style.display = 'block';
-    input.style.left = (cr.left + (this.ox + rect.x) * sx) + 'px';
-    input.style.top = (cr.top + (this.oy + rect.y) * sy) + 'px';
+    input.style.left = (cr.left + rect.x * sx) + 'px';
+    input.style.top = (cr.top + rect.y * sy) + 'px';
     input.style.width = Math.max(1, rect.w * sx) + 'px';
     input.style.height = Math.max(1, rect.h * sy) + 'px';
   }

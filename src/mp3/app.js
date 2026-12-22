@@ -2,13 +2,30 @@
  * 古早 MP3 仿真界面（哔哩哔哩音乐源，2D 盖板，无 3D）。
  * 界面层只依赖 PixelUI + VirtualCanvas，音频播放走同源 /api/bili 服务端代理。
  */
-import { PixelUI, h, measureText } from '../ui/index.js';
+import {
+  PixelUI,
+  RootCanvas,
+  Column,
+  Row,
+  Stack,
+  ScrollView,
+  Spacer,
+  Box,
+  Text,
+  Icon,
+  Levels,
+  Custom,
+  Pressable,
+  measureText,
+  fitText,
+  getIconRuns,
+  fillRoundRect,
+} from '../ui/index.js';
 import * as defaultApi from '../bili/client.js';
 import { syncNativeMedia, stopNativeMedia, onNativeMediaCommand, onNativeMediaSeek } from '../native/mediaBridge.js';
 import { FRAME_RATES, BRIGHTNESS_STEPS, loadPrefs, savePrefs, normalizePrefs, restorePlayback } from '../state/persist.js';
 import { RESOLUTION_MODES, pickAppResolution, resolutionDisplay } from '../state/resolution.js';
 
-const W = 240, H = 480;
 const WHITE = '#ffffff';
 const PINK = '#ff4fd8';
 const CYAN = '#3fe7ff';
@@ -20,8 +37,14 @@ const TRACK_OFF = '#cfe6ff';
 const SB_COLOR = '#8ec2ff';
 
 const MODE_LABELS = ['顺序', '单曲', '随机'];
-const LIST_TOP = 40, LIST_VIEW = 432, LIST_ROW = 40;
-const SRCH_TOP = 78, SRCH_VIEW = 392, SRCH_ROW = 40;
+/* 声明式布局常量：各页统一使用 8px 页边距与 6px 区块间距。 */
+const PAGE_PAD = 8;
+const HEADER_H = 28;
+const PAGE_GAP = 6;
+const SEARCH_BAR_H = 28;
+const ROW_H = 38;
+const ROW_GAP = 2;
+const ROW_PITCH = ROW_H + ROW_GAP;
 const LEVEL_PATTERN = [
   [4, 9, 6], [7, 4, 10], [5, 10, 5], [9, 5, 8], [6, 8, 4], [8, 6, 9],
 ];
@@ -59,35 +82,6 @@ export function lineAt(pos, lines) {
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
-}
-
-function rr(x, y, w, hh, r, top, bot, alpha) {
-  return h.box({ x, y, w, h: hh, r, fill: top, fill2: bot || null, alpha: alpha ?? 1 });
-}
-
-function ring(x, y, w, hh, r, thick, color, alpha) {
-  return h.box({ x, y, w, h: hh, r, stroke: color, strokeWidth: thick, alpha: alpha ?? 1 });
-}
-
-function circle(cx, cy, r, color, alpha) {
-  return rr(Math.round(cx - r), Math.round(cy - r), Math.round(2 * r), Math.round(2 * r), r, color, null, alpha);
-}
-
-function iconBtn(ui, isP, name, cx, cy, size, color, pr, invColor) {
-  if (isP) {
-    return [
-      circle(cx, cy, pr, WHITE),
-      h.icon(name, cx, cy, size, invColor),
-    ];
-  }
-  return [h.icon(name, cx, cy, size, color)];
-}
-
-function textShadow(str, x, baseline, opts, shadowColor) {
-  return [
-    h.text(str, x + 1, baseline + 1, { ...opts, color: shadowColor }),
-    h.text(str, x, baseline, opts),
-  ];
 }
 
 function wrapLines(str, maxChars = 12, maxLines = 3) {
@@ -149,7 +143,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   Object.assign(S.led, saved.led);
   let pendingRestore = saved.last;
   const ownsUi = !ui;
-  const pixelUi = ui || new PixelUI(vc, { designWidth: W, designHeight: H, fps: S.frameRate });
+  const pixelUi = ui || new PixelUI(vc, { fps: S.frameRate });
   const client = api;
 
   let audioEl = audio || null;
@@ -277,9 +271,30 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     } catch (_) { /* ignore */ }
   }
 
+  /** 列表 / 搜索滚动视口高度由根画布高度和页面固定区块推导，不随分辨率硬编码。 */
+  function listViewportH() {
+    const h = (pixelUi && pixelUi.height) || vc.height;
+    return Math.max(0, h - PAGE_PAD * 2 - HEADER_H - PAGE_GAP);
+  }
+
+  function searchViewportH() {
+    const h = (pixelUi && pixelUi.height) || vc.height;
+    return Math.max(0, h - PAGE_PAD * 2 - HEADER_H - SEARCH_BAR_H - PAGE_GAP * 2);
+  }
+
+  function listContentH() {
+    const n = S.tracks.length;
+    return n > 0 ? n * ROW_H + (n - 1) * ROW_GAP : 0;
+  }
+
+  function searchContentH() {
+    const n = S.searchResults.length;
+    return n > 0 ? n * ROW_H + (n - 1) * ROW_GAP : 0;
+  }
+
   function scrollMax(key) {
-    if (key === 'list') return Math.max(0, S.tracks.length * LIST_ROW - LIST_VIEW);
-    return Math.max(0, S.searchResults.length * SRCH_ROW - SRCH_VIEW);
+    if (key === 'list') return Math.max(0, listContentH() - listViewportH());
+    return Math.max(0, searchContentH() - searchViewportH());
   }
 
   function clampScroll(key) {
@@ -469,12 +484,20 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     pixelUi.invalidate();
   }
 
-  function setProgressFromX(x) {
+  function setProgressFraction(frac) {
     const dur = S.durationMs || 0;
-    const frac = clamp((x - 66) / (182 - 66), 0, 1);
-    S.pos = Math.round(frac * dur);
+    S.pos = Math.round(clamp(frac, 0, 1) * dur);
     if (S.lyrics) S.lyricFloat = lineAt(S.pos, S.lyrics);
     pixelUi.invalidate();
+  }
+
+  /** 兼容旧接口：按旧 240×480 设计稿的进度条 x 区间换算。 */
+  function setProgressFromX(x) {
+    setProgressFraction((x - 66) / (182 - 66));
+  }
+
+  function seekFromLocal(x, width) {
+    if (width > 0) setProgressFraction(x / width);
   }
 
   function cycleQuality() {
@@ -548,6 +571,8 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       if (pixelUi && typeof pixelUi.setResolution === 'function') {
         pixelUi.setResolution(vc.width, vc.height);
       }
+      clampScroll('list');
+      clampScroll('search');
       if (typeof onResolutionChange === 'function') {
         try { onResolutionChange(next); } catch (_) { /* ignore */ }
       }
@@ -576,14 +601,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       S.searchFocused = false;
       pixelUi.blurIme();
     }
-    syncImePlacement();
     pixelUi.invalidate();
-  }
-
-  function syncImePlacement() {
-    pixelUi.setImeRect(S.screen === 'search'
-      ? { visible: true, x: 36, y: 43, w: 164, h: 22 }
-      : null);
   }
 
   function openSettings() {
@@ -682,76 +700,43 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     }
   }
 
-  /* ================= 场景：首页 ================= */
+  /* ================= 声明式页面视图 ================= */
 
-  function drawHomeScene(ui, now) {
-    const scene = [];
-    scene.push(h.icon('ring13', 18, 16, 13, GREEN));
-    scene.push(h.icon('speaker', 68, 15, 14, WHITE));
+  function pressIconButton({ id, name, size, color, pressedColor = INV, w, h, r, onTap, pressFill = WHITE }) {
+    return Pressable({
+      id, w, h, r, pressFill, onTap,
+      children: ({ pressed }) => Icon({
+        name, size, color: pressed ? pressedColor : color, align: 'center',
+      }),
+    });
+  }
+
+  function pageHeader(ui, title, right = '') {
+    const children = [
+      pressIconButton({
+        id: 'home', name: 'back', size: 18, color: CYAN, pressedColor: INV,
+        w: 28, h: 28, r: 14, onTap: () => setScreen('home'),
+      }),
+      Text({
+        text: title, size: 24, color: WHITE, align: 'center', shadow: '#0a2f9e',
+        x: 0, right: 0, w: 'fill', alignY: 'center',
+      }),
+    ];
+    if (right) {
+      children.push(Text({
+        text: right, size: 10, color: TXT2, align: 'right', right: 0, alignY: 'center',
+      }));
+    }
+    return Stack({ w: 'fill', h: HEADER_H, children });
+  }
+
+  /* ---------- 首页 ---------- */
+
+  function homeView(ui, now) {
     const d = new Date();
     const wd = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
     const clock = wd + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-    if (ui.isPressed('settings')) {
-      scene.push(rr(97, 5, 36, 21, 5, WHITE));
-      scene.push(h.text('设置', 115, 20, { size: 10, color: INV, align: 'center' }));
-    } else {
-      scene.push(ring(97, 5, 36, 21, 5, 1, '#a8d8ff'));
-      scene.push(h.text('设置', 115, 20, { size: 10, color: WHITE, align: 'center' }));
-    }
-    scene.push(h.hit({ x: 94, y: 2, w: 42, h: 28, id: 'settings', onTap: openSettings }));
-    scene.push(h.text(clock, 230, 20, { size: 10, color: WHITE, align: 'right' }));
-
-    /* 粉色：音乐 */
-    scene.push(rr(8, 36, 146, 150, 10, '#ff8ba8', '#ff5582'));
-    scene.push(h.hit({ x: 8, y: 36, w: 146, h: 150, onTap: () => setScreen('player') }));
-    scene.push(h.icon('disc', 36, 72, 42, WHITE));
-    scene.push(h.icon('note', 138, 54, 14, WHITE));
-    scene.push(rr(18, 104, 126, 1, 0, WHITE));
-    scene.push(iconBtn(ui, ui.isPressed('prev'), 'prev', 39, 146, 25, WHITE, 16, '#ff6388'));
-    scene.push(iconBtn(ui, ui.isPressed('toggle'), S.playing ? 'pause' : 'play', 81, 146, 34, WHITE, 21, '#ff6388'));
-    scene.push(iconBtn(ui, ui.isPressed('next'), 'next', 123, 146, 25, WHITE, 16, '#ff6388'));
-    scene.push(h.hit({ x: 25, y: 128, w: 29, h: 34, id: 'prev', onTap: prevTrack }));
-    scene.push(h.hit({ x: 60, y: 122, w: 42, h: 42, id: 'toggle', onTap: togglePlay }));
-    scene.push(h.hit({ x: 108, y: 128, w: 29, h: 34, id: 'next', onTap: () => nextTrack(false) }));
-
-    /* 白色：搜索 */
-    scene.push(rr(160, 36, 72, 150, 10, '#f4fbff', '#cbe8ff'));
-    scene.push(h.hit({ x: 160, y: 36, w: 72, h: 150, onTap: () => setScreen('search') }));
-    scene.push(h.icon('search', 196, 88, 36, '#1a6fe0'));
-    scene.push(h.text('搜索歌曲', 196, 150, { size: 12, color: '#1a6fe0', align: 'center' }));
-
-    /* 青色：播放列表 */
-    scene.push(rr(8, 194, 146, 136, 10, '#2fe4ff', '#00b4f2'));
-    scene.push(h.hit({ x: 8, y: 194, w: 146, h: 136, onTap: () => setScreen('list') }));
-    scene.push(h.icon('listCircle', 81, 246, 48, WHITE));
-    scene.push(h.text('播放列表', 81, 304, { size: 12, color: WHITE, align: 'center' }));
-
-    /* 黄色：播放模式 */
-    scene.push(rr(160, 194, 72, 64, 10, '#ffe46e', '#f2c23a'));
-    scene.push(h.hit({ x: 160, y: 194, w: 72, h: 64, onTap: cycleMode }));
-    scene.push(h.text('播放模式', 196, 214, { size: 10, color: '#6b4500', align: 'center' }));
-    scene.push(h.text(MODE_LABELS[S.mode], 196, 241, { size: 12, color: '#3a2500', align: 'center' }));
-
-    /* 浅蓝：音质 */
-    scene.push(rr(160, 266, 72, 64, 10, '#a6d6ff', '#6aa8f6'));
-    scene.push(h.hit({ x: 160, y: 266, w: 72, h: 64, onTap: cycleQuality }));
-    scene.push(h.text('音质', 196, 286, { size: 10, color: '#154a9c', align: 'center' }));
-    const qualityText = S.qualityLabel || ['64K', '132K', '192K'][S.qualityPref];
-    scene.push(h.text(qualityText, 196, 314, { size: 12, color: '#0a2f6e', align: 'center' }));
-
-    /* 橙色：正在播放 */
     const tr = currentTrack();
-    scene.push(rr(8, 340, 224, 118, 10, '#ffb448', '#ff8417'));
-    scene.push(h.hit({
-      x: 8, y: 340, w: 224, h: 118,
-      onTap: () => {
-        if (!S.tracks.length && S.rankingError) loadRanking();
-        else setScreen('player');
-      },
-    }));
-    scene.push(circle(44, 399, 27, '#ffcb78'));
-    scene.push(h.icon('note', 44, 399, 30, WHITE));
-    scene.push(h.text('正在播放', 80, 375, { size: 10, color: '#6e3400' }));
     let title = '加载中…';
     let artist = '哔哩哔哩音乐源';
     if (tr) {
@@ -763,125 +748,345 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     } else if (!S.loadingRanking) {
       title = '暂无歌曲';
     }
-    const homeTitleSize = measureText(title, 24) <= 122 ? 24 : 12;
-    scene.push(...textShadow(
-      title, 80, homeTitleSize === 24 ? 401 : 399,
-      { size: homeTitleSize, color: WHITE, maxWidth: 122 }, '#b84e00',
-    ));
-    scene.push(h.text(artist, 80, 421, { size: 10, color: '#6e3400', maxWidth: 122 }));
+    const w = (pixelUi && pixelUi.width) || vc.width || 256;
+    const cardW = w - PAGE_PAD * 2;
+    const titleMax = Math.max(64, cardW - 20 - 54 - 32 - 20);
+    const homeTitleSize = measureText(title, 24) <= titleMax ? 24 : 12;
+    const qualityText = S.qualityLabel || ['64K', '132K', '192K'][S.qualityPref];
     const liked = tr ? S.liked.has(tr.bvid) : false;
-    scene.push(iconBtn(ui, ui.isPressed('like'), liked ? 'heart_fill' : 'heart', 219, 399, 22, WHITE, 16, '#ff9a2e'));
-    scene.push(h.hit({ x: 203, y: 382, w: 28, h: 34, id: 'like', onTap: toggleLike }));
-    return scene;
+    const nowTap = () => {
+      if (!S.tracks.length && S.rankingError) loadRanking();
+      else setScreen('player');
+    };
+
+    return Column({
+      w: 'fill', h: 'fill', padding: PAGE_PAD, gap: PAGE_GAP,
+      children: [
+        Row({
+          w: 'fill', h: 26, align: 'center', gap: 6,
+          children: [
+            Icon({ name: 'ring13', size: 13, color: GREEN }),
+            Icon({ name: 'speaker', size: 14, color: WHITE }),
+            Spacer({ flex: 1 }),
+            Pressable({
+              id: 'settings', w: 36, h: 22, r: 5,
+              stroke: '#a8d8ff', strokeWidth: 1,
+              pressFill: WHITE, pressStroke: '#ffffff',
+              onTap: openSettings,
+              children: ({ pressed }) => Text({
+                text: '设置', size: 10, color: pressed ? INV : WHITE, align: 'center', align: 'center',
+              }),
+            }),
+            Text({ text: clock, size: 10, color: WHITE, align: 'right' }),
+          ],
+        }),
+        Column({
+          flex: 1, w: 'fill', gap: PAGE_GAP,
+          children: [
+            Row({
+              flex: 11, w: 'fill', gap: PAGE_GAP,
+              children: [
+                Pressable({
+                  flex: 2, r: 10, fill: '#ff8ba8', fill2: '#ff5582',
+                  onTap: () => setScreen('player'),
+                  children: () => Column({
+                    w: 'fill', h: 'fill', padding: 10, gap: 6,
+                    children: [
+                      Stack({
+                        flex: 1, w: 'fill',
+                        children: [
+                          Icon({ name: 'disc', size: 44, color: WHITE, align: 'center' }),
+                          Icon({ name: 'note', size: 14, color: WHITE, right: 2, y: 2 }),
+                        ],
+                      }),
+                      Box({ w: 'fill', h: 1, fill: WHITE, alpha: 0.85 }),
+                      Row({
+                        w: 'fill', h: 42, align: 'center', justify: 'around',
+                        children: [
+                          pressIconButton({
+                            id: 'prev', name: 'prev', size: 25, color: WHITE, pressedColor: '#ff6388',
+                            w: 34, h: 34, r: 17, onTap: prevTrack,
+                          }),
+                          pressIconButton({
+                            id: 'toggle', name: S.playing ? 'pause' : 'play', size: 34, color: WHITE, pressedColor: '#ff6388',
+                            w: 42, h: 42, r: 21, onTap: togglePlay,
+                          }),
+                          pressIconButton({
+                            id: 'next', name: 'next', size: 25, color: WHITE, pressedColor: '#ff6388',
+                            w: 34, h: 34, r: 17, onTap: () => nextTrack(false),
+                          }),
+                        ],
+                      }),
+                    ],
+                  }),
+                }),
+                Pressable({
+                  flex: 1, r: 10, fill: '#f4fbff', fill2: '#cbe8ff',
+                  onTap: () => setScreen('search'),
+                  children: () => Column({
+                    w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 8,
+                    children: [
+                      Icon({ name: 'search', size: 36, color: '#1a6fe0' }),
+                      Text({ text: '搜索歌曲', size: 12, color: '#1a6fe0', align: 'center' }),
+                    ],
+                  }),
+                }),
+              ],
+            }),
+            Row({
+              flex: 10, w: 'fill', gap: PAGE_GAP,
+              children: [
+                Pressable({
+                  flex: 2, r: 10, fill: '#2fe4ff', fill2: '#00b4f2',
+                  onTap: () => setScreen('list'),
+                  children: () => Column({
+                    w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 8,
+                    children: [
+                      Icon({ name: 'listCircle', size: 48, color: WHITE }),
+                      Text({ text: '播放列表', size: 12, color: WHITE, align: 'center' }),
+                    ],
+                  }),
+                }),
+                Column({
+                  flex: 1, gap: PAGE_GAP,
+                  children: [
+                    Pressable({
+                      flex: 1, r: 10, fill: '#ffe46e', fill2: '#f2c23a', onTap: cycleMode,
+                      children: () => Column({
+                        w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 4,
+                        children: [
+                          Text({ text: '播放模式', size: 10, color: '#6b4500', align: 'center' }),
+                          Text({ text: MODE_LABELS[S.mode], size: 12, color: '#3a2500', align: 'center' }),
+                        ],
+                      }),
+                    }),
+                    Pressable({
+                      flex: 1, r: 10, fill: '#a6d6ff', fill2: '#6aa8f6', onTap: cycleQuality,
+                      children: () => Column({
+                        w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 4,
+                        children: [
+                          Text({ text: '音质', size: 10, color: '#154a9c', align: 'center' }),
+                          Text({ text: qualityText, size: 12, color: '#0a2f6e', align: 'center' }),
+                        ],
+                      }),
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+        Pressable({
+          w: 'fill', h: 118, r: 10, fill: '#ffb448', fill2: '#ff8417', onTap: nowTap,
+          children: () => Row({
+            w: 'fill', h: 'fill', align: 'center', padding: { l: 10, r: 10 }, gap: 10,
+            children: [
+              Stack({
+                w: 54, h: 54, fill: '#ffcb78', r: 27,
+                children: [Icon({ name: 'note', size: 30, color: WHITE, align: 'center' })],
+              }),
+              Column({
+                flex: 1, gap: 2,
+                children: [
+                  Text({ text: '正在播放', size: 10, color: '#6e3400' }),
+                  Text({ text: title, size: homeTitleSize, color: WHITE, maxWidth: titleMax, shadow: '#b84e00' }),
+                  Text({ text: artist, size: 10, color: '#6e3400', maxWidth: titleMax }),
+                ],
+              }),
+              Pressable({
+                id: 'like', w: 32, h: 32, r: 16, pressFill: WHITE, onTap: toggleLike,
+                children: ({ pressed }) => Icon({
+                  name: liked ? 'heart_fill' : 'heart', size: 22,
+                  color: pressed ? '#ff9a2e' : WHITE, align: 'center',
+                }),
+              }),
+            ],
+          }),
+        }),
+      ],
+    });
   }
 
-  /* ================= 场景：播放页 ================= */
+  /* ---------- 播放页 ---------- */
 
-  function drawPlayerScene(ui, now) {
-    const scene = [];
+  function playerView(ui, now) {
     const tr = currentTrack();
     const hasTrack = !!tr;
     const dur = hasTrack ? Math.max(0, S.durationMs || Number(tr.duration || 0) * 1000) : 0;
     const pos = Math.min(Math.max(0, S.pos), dur || 0);
     const title = tr ? tr.title : (S.loadingRanking ? '加载中…' : (S.rankingError ? '加载失败' : '暂无歌曲'));
-    const artist = tr ? tr.artist : '哔哩哔哩音乐源';
-
-    scene.push(iconBtn(ui, ui.isPressed('home'), 'back', 20, 18, 18, CYAN, 14, INV));
-    scene.push(h.hit({ x: 4, y: 4, w: 32, h: 30, id: 'home', onTap: () => setScreen('home') }));
+    const w = (pixelUi && pixelUi.width) || vc.width || 256;
+    const lyricMax = Math.max(120, w - PAGE_PAD * 2 - 16);
+    const titleMax = Math.max(80, w - PAGE_PAD * 2 - 32 - 16 - 8);
+    const titleSize = measureText(title, 24) <= titleMax ? 24 : 12;
     const counter = hasTrack
       ? String(S.cur + 1).padStart(4, '0') + '/' + String(S.tracks.length).padStart(4, '0')
       : '----/----';
-    scene.push(h.text(counter, 120, 22, { size: 10, color: WHITE, align: 'center' }));
-    scene.push(h.icon('battery', 222, 18, 17, WHITE));
+    const pct = dur > 0 ? clamp(pos / dur, 0, 1) : 0;
+    const liked = tr ? S.liked.has(tr.bvid) : false;
 
-    /* 歌词区 */
-    const centerY = 170, lineH = 62;
+    /* 歌词区：按当前歌词索引做平滑浮动，居中偏移量由 Stack 的 dy 控制 */
+    const lyricChildren = [];
     if (S.audioStatus === 'error' && hasTrack) {
       const lines = wrapLines(S.audioError || '音频加载失败', 12, 3);
+      const mid = Math.floor(lines.length / 2);
       lines.forEach((line, i) => {
-        const yy = centerY + (i - Math.floor(lines.length / 2)) * 18;
-        if (i === 0) scene.push(...textShadow(line, 120, yy + 4, { size: 12, color: PINK, align: 'center', maxWidth: 224 }, '#5a1170'));
-        else scene.push(h.text(line, 120, yy + 4, { size: 10, color: WHITE, align: 'center', maxWidth: 224 }));
+        const first = i === 0;
+        lyricChildren.push(Text({
+          text: line, size: first ? 12 : 10, color: first ? PINK : WHITE,
+          align: 'center', maxWidth: lyricMax,
+          shadow: first ? '#5a1170' : null,
+          alignX: 'center', alignY: 'center', dy: (i - mid) * 18,
+        }));
       });
     } else if (S.audioStatus === 'loading' && hasTrack) {
-      scene.push(h.text(S.playing || S._wantPlay ? '正在连接哔哩哔哩音源…' : '正在准备音频…', 120, centerY + 4, { size: 10, color: WHITE, align: 'center' }));
+      lyricChildren.push(Text({
+        text: S.playing || S._wantPlay ? '正在连接哔哩哔哩音源…' : '正在准备音频…',
+        size: 10, color: WHITE, align: 'center', alignX: 'center', alignY: 'center',
+      }));
     } else if (S.lyrics && S.lyrics.length) {
       const hi = Math.round(S.lyricFloat);
       for (let i = hi - 1; i <= hi + 1; i++) {
         if (i < 0 || i >= S.lyrics.length) continue;
-        const yy = Math.round(centerY + (i - S.lyricFloat) * lineH);
-        if (i === hi) {
-          scene.push(...textShadow(S.lyrics[i].s, 120, yy + 4, { size: 12, color: PINK, align: 'center', maxWidth: 224 }, '#5a1170'));
-        } else {
-          scene.push(h.text(S.lyrics[i].s, 120, yy + 4, { size: 12, color: WHITE, align: 'center', maxWidth: 224 }));
-        }
+        const cur = i === hi;
+        lyricChildren.push(Text({
+          text: S.lyrics[i].s, size: 12, color: cur ? PINK : WHITE,
+          align: 'center', maxWidth: lyricMax,
+          shadow: cur ? '#5a1170' : null,
+          alignX: 'center', alignY: 'center',
+          dy: Math.round((i - S.lyricFloat) * 62),
+        }));
       }
     } else if (!hasTrack) {
       const msg = S.loadingRanking ? '正在加载音乐区榜单…' : (S.rankingError ? '音乐源连接失败' : '暂无歌曲');
-      scene.push(h.text(msg, 120, centerY + 4, { size: 12, color: WHITE, align: 'center', maxWidth: 224 }));
-      if (S.rankingError) scene.push(h.text('轻点播放键重试', 120, centerY + 24, { size: 10, color: TXT2, align: 'center' }));
+      lyricChildren.push(Text({
+        text: msg, size: 12, color: WHITE, align: 'center', maxWidth: lyricMax,
+        alignX: 'center', alignY: 'center', dy: -8,
+      }));
+      if (S.rankingError) {
+        lyricChildren.push(Text({
+          text: '轻点播放键重试', size: 10, color: TXT2, align: 'center',
+          alignX: 'center', alignY: 'center', dy: 12,
+        }));
+      }
     } else {
-      scene.push(...textShadow('暂无歌词', 120, centerY + 4, { size: 12, color: PINK, align: 'center' }, '#5a1170'));
-      scene.push(h.text('B 站视频未提供字幕', 120, centerY + 26, { size: 10, color: WHITE, align: 'center' }));
+      lyricChildren.push(Text({
+        text: '暂无歌词', size: 12, color: PINK, align: 'center', shadow: '#5a1170',
+        alignX: 'center', alignY: 'center', dy: -8,
+      }));
+      lyricChildren.push(Text({
+        text: 'B 站视频未提供字幕', size: 10, color: WHITE, align: 'center',
+        alignX: 'center', alignY: 'center', dy: 12,
+      }));
     }
 
-    /* 歌名行 */
-    const liked = tr ? S.liked.has(tr.bvid) : false;
-    scene.push(iconBtn(ui, ui.isPressed('like'), liked ? 'heart_fill' : 'heart', 22, 338, 22, WHITE, 15, INV));
-    scene.push(h.hit({ x: 6, y: 322, w: 32, h: 32, id: 'like', onTap: toggleLike }));
-    const titleSize = measureText(title, 24) <= 150 ? 24 : 12;
-    scene.push(...textShadow(
-      title, 120, titleSize === 24 ? 346 : 344,
-      { size: titleSize, color: WHITE, align: 'center', maxWidth: 164 }, '#0a2f9e',
-    ));
-    scene.push(h.text('AB', 230, 340, { size: 10, color: WHITE, align: 'right' }));
-
-    /* 进度 */
-    const pct = dur > 0 ? pos / dur : 0;
-    scene.push(h.text(fmtHMS(pos), 10, 373, { size: 10, color: WHITE }));
-    scene.push(h.text(fmtHMS(dur), 230, 373, { size: 10, color: WHITE, align: 'right' }));
-    const lx0 = 66, lx1 = 182, ly = 370;
-    scene.push(rr(lx0, ly - 1, lx1 - lx0, 2, 0, TRACK_OFF));
-    const tx = Math.round(lx0 + (lx1 - lx0) * pct);
-    if (tx > lx0 + 1) scene.push(rr(lx0, ly - 1, tx - lx0, 2, 0, CYAN));
-    scene.push(h.icon('knob9', tx, ly, 9, WHITE));
-    scene.push(h.hit({
-      x: 8, y: 354, w: 224, h: 30,
-      onDown: ({ x }) => { if (dur > 0) { progressDragging = true; setProgressFromX(x); } },
-      onDrag: ({ x }) => { if (dur > 0) { progressDragging = true; setProgressFromX(x); } },
-      onUp: () => {
-        if (progressDragging) {
-          progressDragging = false;
-          commitSeek();
-        }
-      },
-    }));
-
-    /* 底部五个图标 */
-    const cy = 432;
-    scene.push(iconBtn(ui, ui.isPressed('shuffle'), 'shuffle', 28, cy, 20, S.mode === 2 ? CYAN : WHITE, 15, INV));
-    scene.push(h.hit({ x: 12, y: 414, w: 32, h: 36, id: 'shuffle', onTap: cycleMode }));
-    scene.push(iconBtn(ui, ui.isPressed('prev'), 'prev', 77, cy, 30, WHITE, 18, INV));
-    scene.push(h.hit({ x: 56, y: 410, w: 42, h: 44, id: 'prev', onTap: prevTrack }));
-    scene.push(iconBtn(ui, ui.isPressed('toggle'), S.playing ? 'pause' : 'play', 120, cy, 44, WHITE, 25, INV));
-    scene.push(h.hit({ x: 92, y: 404, w: 56, h: 56, id: 'toggle', onTap: togglePlay }));
-    scene.push(iconBtn(ui, ui.isPressed('next'), 'next', 163, cy, 30, WHITE, 18, INV));
-    scene.push(h.hit({ x: 142, y: 410, w: 42, h: 44, id: 'next', onTap: () => nextTrack(false) }));
-    scene.push(iconBtn(ui, ui.isPressed('playlist'), 'playlist', 212, cy, 20, WHITE, 15, INV));
-    scene.push(h.hit({ x: 196, y: 414, w: 32, h: 36, id: 'playlist', onTap: () => setScreen('list') }));
-    return scene;
+    return Column({
+      w: 'fill', h: 'fill', padding: PAGE_PAD, gap: PAGE_GAP,
+      children: [
+        Stack({
+          w: 'fill', h: HEADER_H,
+          children: [
+            pressIconButton({
+              id: 'home', name: 'back', size: 18, color: CYAN, pressedColor: INV,
+              w: 28, h: 28, r: 14, onTap: () => setScreen('home'),
+            }),
+            Text({
+              text: counter, size: 10, color: WHITE, align: 'center',
+              x: 0, right: 0, w: 'fill', alignY: 'center',
+            }),
+            Icon({ name: 'battery', size: 17, color: WHITE, right: 0, alignY: 'center' }),
+          ],
+        }),
+        Stack({ flex: 1, w: 'fill', children: lyricChildren }),
+        Row({
+          w: 'fill', h: 36, align: 'center', gap: 4,
+          children: [
+            pressIconButton({
+              id: 'like', name: liked ? 'heart_fill' : 'heart', size: 22, color: WHITE, pressedColor: INV,
+              w: 32, h: 32, r: 16, onTap: toggleLike,
+            }),
+            Text({
+              text: title, size: titleSize, color: WHITE, align: 'center',
+              maxWidth: titleMax, shadow: '#0a2f9e', flex: 1,
+            }),
+            Text({ text: 'AB', size: 10, color: WHITE, align: 'right', w: 16 }),
+          ],
+        }),
+        Stack({
+          w: 'fill', h: 42,
+          children: [
+            Column({
+              w: 'fill', h: 'fill', justify: 'center', gap: 4,
+              children: [
+                Row({
+                  w: 'fill', h: 12, align: 'center', justify: 'between',
+                  children: [
+                    Text({ text: fmtHMS(pos), size: 10, color: WHITE }),
+                    Text({ text: fmtHMS(dur), size: 10, color: WHITE, align: 'right' }),
+                  ],
+                }),
+                Custom({
+                  w: 'fill', h: 18,
+                  draw: (ctx, _ui, box) => {
+                    const cy = Math.round(box.y + box.h / 2);
+                    fillRoundRect(ctx, box.x, cy - 1, box.w, 2, 0, TRACK_OFF);
+                    const tx = Math.round(box.x + box.w * pct);
+                    if (tx > box.x + 1) fillRoundRect(ctx, box.x, cy - 1, tx - box.x, 2, 0, CYAN);
+                    const runs = getIconRuns('knob9', 9);
+                    if (runs) {
+                      const ix = Math.round(tx - runs.w / 2);
+                      const iy = Math.round(cy - runs.h / 2);
+                      ctx.fillStyle = WHITE;
+                      for (const [row, start, len] of runs.runs) ctx.fillRect(ix + start, iy + row, len, 1);
+                    }
+                  },
+                }),
+              ],
+            }),
+            Pressable({
+              id: 'progress', w: 'fill', h: 'fill',
+              onDown: ({ x, hit }) => {
+                if (dur > 0) { progressDragging = true; seekFromLocal(x, hit.w); }
+              },
+              onDrag: ({ x, hit }) => {
+                if (dur > 0) { progressDragging = true; seekFromLocal(x, hit.w); }
+              },
+              onUp: () => {
+                if (progressDragging) { progressDragging = false; commitSeek(); }
+              },
+            }),
+          ],
+        }),
+        Row({
+          w: 'fill', h: 54, align: 'center', justify: 'center', gap: 4,
+          children: [
+            pressIconButton({
+              id: 'shuffle', name: 'shuffle', size: 20, color: S.mode === 2 ? CYAN : WHITE,
+              w: 36, h: 36, r: 18, onTap: cycleMode,
+            }),
+            pressIconButton({
+              id: 'prev', name: 'prev', size: 30, color: WHITE, pressedColor: INV,
+              w: 44, h: 44, r: 22, onTap: prevTrack,
+            }),
+            pressIconButton({
+              id: 'toggle', name: S.playing ? 'pause' : 'play', size: 44, color: WHITE, pressedColor: INV,
+              w: 54, h: 54, r: 27, onTap: togglePlay,
+            }),
+            pressIconButton({
+              id: 'next', name: 'next', size: 30, color: WHITE, pressedColor: INV,
+              w: 44, h: 44, r: 22, onTap: () => nextTrack(false),
+            }),
+            pressIconButton({
+              id: 'playlist', name: 'playlist', size: 20, color: WHITE, pressedColor: INV,
+              w: 36, h: 36, r: 18, onTap: () => setScreen('list'),
+            }),
+          ],
+        }),
+      ],
+    });
   }
 
-  /* ================= 场景：公共顶栏 / 设置 ================= */
-
-  function drawHeaderScene(ui, title, right) {
-    const scene = [];
-    scene.push(iconBtn(ui, ui.isPressed('home'), 'back', 20, 18, 18, CYAN, 14, INV));
-    scene.push(h.hit({ x: 4, y: 4, w: 32, h: 30, id: 'home', onTap: () => setScreen('home') }));
-    scene.push(...textShadow(title, 120, 26, { size: 24, color: WHITE, align: 'center' }, '#0a2f9e'));
-    if (right) scene.push(h.text(right, 232, 22, { size: 10, color: TXT2, align: 'right' }));
-    return scene;
-  }
+  /* ---------- 设置浮层 ---------- */
 
   function settingsRows() {
     return [
@@ -914,29 +1119,64 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     pixelUi.invalidate();
   }
 
-  function drawSettingsScene(ui) {
-    const scene = [];
-    scene.push(h.hit({ x: -1000, y: -1000, w: 2000, h: 3000, id: 'settings-close', onTap: () => { S.settingsOpen = false; pixelUi.invalidate(); } }));
-    scene.push(h.hit({ x: 18, y: 104, w: 204, h: 264 }));
-    scene.push(rr(18, 104, 204, 264, 6, '#2a62d8', '#12328e'));
-    scene.push(ring(18, 104, 204, 264, 6, 1, '#a8d8ff'));
-    scene.push(rr(18, 104, 204, 36, 6, '#5a9cf8', '#2f6ee0'));
-    scene.push(rr(19, 139, 202, 1, 0, '#0c2a7e'));
-    scene.push(...textShadow('显示设置', 120, 129, { size: 24, color: WHITE, align: 'center' }, '#0a2f9e'));
-    let y = 148;
-    for (const r of settingsRows()) {
-      const isP = ui.isPressed(r.action);
-      if (isP) scene.push(rr(25, y, 190, 31, 4, WHITE));
-      scene.push(rr(28, y + 32, 184, 1, 0, isP ? '#6ea8f8' : '#2f63cc'));
-      scene.push(h.text(r.label, 32, y + 21, { size: 12, color: isP ? INV : WHITE }));
-      scene.push(h.text(r.value, 206, y + 21, { size: 12, color: isP ? INV : CYAN, align: 'right' }));
-      scene.push(h.hit({ x: 22, y: y + 1, w: 196, h: 32, id: r.action, onTap: () => activateSetting(r.action) }));
-      y += 34;
-    }
-    return scene;
+  function settingsView(ui) {
+    const rows = settingsRows();
+    const rowNodes = [];
+    rows.forEach((r, idx) => {
+      rowNodes.push(Pressable({
+        id: r.action, w: 'fill', h: 32, r: 4, pressFill: WHITE,
+        padding: { l: 6, r: 6 },
+        onTap: () => activateSetting(r.action),
+        children: ({ pressed }) => Row({
+          w: 'fill', h: 'fill', align: 'center',
+          children: [
+            Text({ text: r.label, size: 12, color: pressed ? INV : WHITE, flex: 1 }),
+            Text({ text: r.value, size: 12, color: pressed ? INV : CYAN, align: 'right' }),
+          ],
+        }),
+      }));
+      if (idx < rows.length - 1) {
+        rowNodes.push(Box({ w: 'fill', h: 1, fill: '#2f63cc' }));
+      }
+    });
+
+    return Stack({
+      w: 'fill', h: 'fill',
+      children: [
+        Pressable({
+          id: 'settings-close', x: 0, y: 0, w: 'fill', h: 'fill',
+          onTap: () => { S.settingsOpen = false; pixelUi.invalidate(); },
+        }),
+        Pressable({
+          id: 'settings-panel', x: 12, right: 12, w: 'fill', alignY: 'center',
+          r: 6, fill: '#2a62d8', fill2: '#12328e', stroke: '#a8d8ff', strokeWidth: 1,
+          children: [
+            Column({
+              w: 'fill',
+              children: [
+                Stack({
+                  w: 'fill', h: 36, fill: '#5a9cf8', fill2: '#2f6ee0', r: 5,
+                  children: [
+                    Text({
+                      text: '显示设置', size: 24, color: WHITE, align: 'center', shadow: '#0a2f9e',
+                      x: 0, right: 0, w: 'fill', alignY: 'center',
+                    }),
+                  ],
+                }),
+                Box({ w: 'fill', h: 1, fill: '#0c2a7e' }),
+                Column({
+                  w: 'fill', padding: { l: 6, r: 6, t: 2, b: 6 }, gap: 0,
+                  children: rowNodes,
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
   }
 
-  /* ================= 场景：播放列表 ================= */
+  /* ---------- 滚动交互 ---------- */
 
   function scrollCallbacks(key, onTapRow) {
     return {
@@ -974,144 +1214,203 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     };
   }
 
-  function drawListScene(ui, now) {
-    const scene = drawHeaderScene(ui, '播放列表', S.loadingRanking && !S.tracks.length ? '加载中' : '共' + S.tracks.length + '首');
+  /* ---------- 播放列表页 ---------- */
+
+  function listRowNode(tr, i, now, playing, colW) {
+    const showLevels = playing && S.playing;
+    const f = Math.floor(now / 150) % LEVEL_PATTERN.length;
+    return Row({
+      w: 'fill', h: ROW_H, align: 'center', padding: { l: 4, r: 6 }, gap: 4, r: 6,
+      fill: playing ? '#3f8cff' : null,
+      fill2: playing ? '#2c74f0' : null,
+      children: [
+        Stack({
+          w: 20, h: ROW_H,
+          children: [
+            showLevels
+              ? Levels({ heights: LEVEL_PATTERN[f], color: CYAN, align: 'center' })
+              : Text({
+                text: String(i + 1).padStart(2, '0'), size: 10,
+                color: playing ? CYAN : TXT2, align: 'center',
+              }),
+          ],
+        }),
+        Column({
+          flex: 1, gap: 1,
+          children: [
+            Text({ text: tr.title, size: 12, color: WHITE, maxWidth: Math.max(40, colW) }),
+            Text({ text: tr.artist, size: 10, color: TXT2, maxWidth: Math.max(40, colW - 20) }),
+          ],
+        }),
+        Text({ text: fmtMS((tr.duration || 0) * 1000), size: 10, color: '#d9edff', align: 'right', w: 32 }),
+      ],
+    });
+  }
+
+  function listView(ui, now) {
+    const right = S.loadingRanking && !S.tracks.length ? '加载中' : '共' + S.tracks.length + '首';
+    const header = pageHeader(ui, '播放列表', right);
     if (!S.tracks.length) {
       const msg = S.loadingRanking ? '正在加载音乐区榜单…' : (S.rankingError ? '音乐源连接失败' : '还没有歌曲');
-      scene.push(h.text(msg, 120, 168, { size: 12, color: WHITE, align: 'center', maxWidth: 224 }));
+      const emptyChildren = [
+        Text({ text: msg, size: 12, color: WHITE, align: 'center', maxWidth: Math.max(120, (pixelUi.width || vc.width) - 32), alignX: 'center', alignY: 'center', dy: -8 }),
+      ];
       if (S.rankingError) {
-        scene.push(h.text('轻点返回首页重试', 120, 190, { size: 10, color: TXT2, align: 'center' }));
+        emptyChildren.push(Text({ text: '轻点返回首页重试', size: 10, color: TXT2, align: 'center', alignX: 'center', alignY: 'center', dy: 12 }));
       }
-      return scene;
+      return Column({
+        w: 'fill', h: 'fill', padding: PAGE_PAD, gap: PAGE_GAP,
+        children: [header, Stack({ flex: 1, w: 'fill', children: emptyChildren })],
+      });
     }
     const sc = S.scroll.list;
-    const off = Math.round(sc.offset);
-    const n = S.tracks.length;
-    const content = [];
-    for (let i = 0; i < n; i++) {
-      const y = LIST_TOP + i * LIST_ROW - off;
-      if (y + LIST_ROW <= LIST_TOP || y >= LIST_TOP + LIST_VIEW) continue;
-      const tr = S.tracks[i];
-      const playing = i === S.cur;
-      if (playing) content.push(rr(6, y + 2, 228, LIST_ROW - 4, 6, '#3f8cff', '#2c74f0'));
-      if (playing && S.playing) {
-        const f = Math.floor(now / 150) % LEVEL_PATTERN.length;
-        content.push(h.levels(13, y + 27, LEVEL_PATTERN[f], CYAN));
-      } else {
-        content.push(h.text(String(i + 1).padStart(2, '0'), 16, y + 23, { size: 10, color: playing ? CYAN : TXT2 }));
+    const w = (pixelUi && pixelUi.width) || vc.width || 256;
+    const colW = Math.max(60, w - PAGE_PAD * 2 - 8 - 10 - 20 - 8 - 32);
+    const rows = S.tracks.map((tr, i) => listRowNode(tr, i, now, i === S.cur, colW));
+    const onTapRow = (y) => {
+      const sc2 = clampScroll('list');
+      const row = Math.floor((y + sc2.offset) / ROW_PITCH);
+      if (row >= 0 && row < S.tracks.length) {
+        setScreen('player');
+        playTrack(row, { autoplay: true });
       }
-      content.push(h.text(tr.title, 36, y + 17, { size: 12, color: WHITE, maxWidth: 148 }));
-      content.push(h.text(tr.artist, 36, y + 32, { size: 10, color: TXT2, maxWidth: 120 }));
-      content.push(h.text(fmtMS((tr.duration || 0) * 1000), 226, y + 19, { size: 10, color: '#d9edff', align: 'right' }));
-    }
-    const max = scrollMax('list');
-    if (max > 0) {
-      const th = Math.max(24, Math.round(LIST_VIEW * LIST_VIEW / (n * LIST_ROW)));
-      const ty = LIST_TOP + Math.round((off / max) * (LIST_VIEW - th));
-      content.push(rr(235, ty, 2, th, 0, SB_COLOR));
-    }
-    scene.push(h.clip(0, LIST_TOP, W, LIST_VIEW, content));
-    scene.push(h.hit({
-      x: 0, y: LIST_TOP, w: W, h: LIST_VIEW,
-      ...scrollCallbacks('list', (y) => {
-        const sc2 = clampScroll('list');
-        const row = Math.floor((y - LIST_TOP + sc2.offset) / LIST_ROW);
-        if (row >= 0 && row < S.tracks.length) {
-          setScreen('player');
-          playTrack(row, { autoplay: true });
-        }
-      }),
-    }));
-    return scene;
+    };
+    return Column({
+      w: 'fill', h: 'fill', padding: PAGE_PAD, gap: PAGE_GAP,
+      children: [
+        header,
+        ScrollView({
+          flex: 1, w: 'fill', padding: { l: 4, r: 4 }, gap: ROW_GAP,
+          offset: Math.round(sc.offset), showScrollbar: true, scrollbarColor: SB_COLOR,
+          ...scrollCallbacks('list', onTapRow),
+          children: rows,
+        }),
+      ],
+    });
   }
 
-  /* ================= 场景：搜索 ================= */
+  /* ---------- 搜索页 ---------- */
 
-  function drawSearchScene(ui, now) {
+  function searchView(ui, now) {
     let right = '';
-    if (S.query) right = S.searching ? '搜索中' : (S.searchError ? '搜索失败' : '找到' + S.searchResults.length + '首');
-    const scene = drawHeaderScene(ui, '搜索', right);
-
-    const bx = 10, by = 40, bw = 220, bh = 28, br = 14;
-    scene.push(rr(bx, by, bw, bh, br, '#154dd2', '#1a5be2'));
-    scene.push(ring(bx, by, bw, bh, br, 1, '#9fd4ff'));
-    scene.push(h.icon('search', 25, 54, 14, WHITE));
+    if (S.query) {
+      right = S.searching ? '搜索中' : (S.searchError ? '搜索失败' : '找到' + S.searchResults.length + '首');
+    }
+    const w = (pixelUi && pixelUi.width) || vc.width || 256;
+    const fieldInnerW = w - PAGE_PAD * 2 - 12;
+    const textMax = Math.max(80, fieldInnerW - 14 - 24 - 18);
     const q = S.query;
+    const blink = S.searchFocused && (now % 1100) < 620;
+    const shownQ = q ? fitText(q, 12, textMax) : '';
+    const showCursor = blink && (!q || measureText(shownQ, 12) < textMax - 2);
+
+    const inputChildren = [];
     if (q) {
-      const tw = Math.min(measureText(q, 12), 152);
-      scene.push(h.text(q, 37, 58, { size: 12, color: WHITE, maxWidth: 152 }));
-      if (S.searchFocused && (now % 1100) < 620) {
-        const cursorX = 37 + tw + 1;
-        if (cursorX < 200) scene.push(rr(cursorX, 46, 1, 16, 0, WHITE));
-      }
-      scene.push(h.icon('close', 218, 54, 14, ui.isPressed('clear') ? CYAN : WHITE));
-      scene.push(h.hit({ x: 204, y: by, w: 26, h: bh, id: 'clear', onTap: clearSearch }));
+      inputChildren.push(Text({ text: q, size: 12, color: WHITE, maxWidth: textMax }));
+      if (showCursor) inputChildren.push(Box({ w: 1, h: 16, fill: WHITE }));
     } else {
-      scene.push(h.text('搜索歌名或歌手', 37, 58, { size: 12, color: '#9cc9ff' }));
-      if (S.searchFocused && (now % 1100) < 620) scene.push(rr(38, 46, 1, 16, 0, WHITE));
+      if (showCursor) inputChildren.push(Box({ w: 1, h: 16, fill: WHITE }));
+      inputChildren.push(Text({ text: '搜索歌名或歌手', size: 12, color: '#9cc9ff' }));
     }
 
-    if (!q || !q.trim()) {
-      scene.push(h.text('输入歌名或歌手名', 120, 104, { size: 10, color: TXT2, align: 'center' }));
-      scene.push(h.text('从哔哩哔哩音乐源搜索', 120, 122, { size: 10, color: TXT3, align: 'center' }));
-      return scene;
-    }
-    if (S.searching) {
-      scene.push(h.text('正在搜索哔哩哔哩音乐…', 120, 104, { size: 10, color: TXT2, align: 'center' }));
-      return scene;
-    }
-    if (S.searchError) {
-      scene.push(h.text('搜索失败，请检查网络后重试', 120, 104, { size: 10, color: PINK, align: 'center', maxWidth: 220 }));
-      scene.push(h.text(S.searchError, 120, 122, { size: 10, color: TXT3, align: 'center', maxWidth: 220 }));
-      return scene;
-    }
-    const res = S.searchResults;
-    if (!res.length) {
-      scene.push(h.text('没有找到相关歌曲', 120, 104, { size: 10, color: TXT2, align: 'center' }));
-      return scene;
-    }
-    const sc = clampScroll('search');
-    const off = Math.round(sc.offset);
-    const content = [];
-    for (let i = 0; i < res.length; i++) {
-      const y = SRCH_TOP + i * SRCH_ROW - off;
-      if (y + SRCH_ROW <= SRCH_TOP || y >= SRCH_TOP + SRCH_VIEW) continue;
-      const tr = res[i];
-      content.push(h.text(tr.title, 16, y + 17, { size: 12, color: WHITE, maxWidth: 150 }));
-      content.push(h.text(tr.artist, 16, y + 32, { size: 10, color: TXT2, maxWidth: 140 }));
-      content.push(h.text(fmtMS((tr.duration || 0) * 1000), 226, y + 19, { size: 10, color: '#d9edff', align: 'right' }));
-    }
-    const max = scrollMax('search');
-    if (max > 0) {
-      const th = Math.max(24, Math.round(SRCH_VIEW * SRCH_VIEW / (res.length * SRCH_ROW)));
-      const ty = SRCH_TOP + Math.round((off / max) * (SRCH_VIEW - th));
-      content.push(rr(235, ty, 2, th, 0, SB_COLOR));
-    }
-    scene.push(h.clip(0, SRCH_TOP, W, SRCH_VIEW, content));
-    scene.push(h.hit({
-      x: 0, y: SRCH_TOP, w: W, h: SRCH_VIEW,
-      ...scrollCallbacks('search', (y) => {
-        const sc2 = clampScroll('search');
-        const idx = Math.floor((y - SRCH_TOP + sc2.offset) / SRCH_ROW);
-        if (idx >= 0 && idx < S.searchResults.length) selectSearchResult(idx);
+    const fieldChildren = [
+      Icon({ name: 'search', size: 14, color: WHITE }),
+      Pressable({
+        id: 'search-input', ime: true, flex: 1, h: 'fill',
+        onTap: () => pixelUi.focusIme(),
+        children: () => Row({
+          w: 'fill', h: 'fill', align: 'center', gap: 1,
+          children: inputChildren,
+        }),
       }),
-    }));
-    return scene;
+    ];
+    if (q) {
+      fieldChildren.push(Pressable({
+        id: 'clear', w: 24, h: 28, r: 12, onTap: clearSearch,
+        children: ({ pressed }) => Icon({
+          name: 'close', size: 14, color: pressed ? CYAN : WHITE, align: 'center',
+        }),
+      }));
+    }
+
+    const field = Pressable({
+      id: 'search-field', w: 'fill', h: SEARCH_BAR_H, r: 14,
+      fill: '#154dd2', fill2: '#1a5be2', stroke: '#9fd4ff', strokeWidth: 1,
+      padding: { l: 8, r: 4 },
+      onTap: () => pixelUi.focusIme(),
+      children: () => Row({ w: 'fill', h: 'fill', align: 'center', gap: 6, children: fieldChildren }),
+    });
+
+    const body = [];
+    if (!q || !q.trim()) {
+      body.push(Text({ text: '输入歌名或歌手名', size: 10, color: TXT2, align: 'center', alignX: 'center', alignY: 'center', dy: -8 }));
+      body.push(Text({ text: '从哔哩哔哩音乐源搜索', size: 10, color: TXT3, align: 'center', alignX: 'center', alignY: 'center', dy: 10 }));
+    } else if (S.searching) {
+      body.push(Text({ text: '正在搜索哔哩哔哩音乐…', size: 10, color: TXT2, align: 'center', alignX: 'center', alignY: 'center' }));
+    } else if (S.searchError) {
+      const msgMax = Math.max(120, w - PAGE_PAD * 2 - 16);
+      body.push(Text({ text: '搜索失败，请检查网络后重试', size: 10, color: PINK, align: 'center', maxWidth: msgMax, alignX: 'center', alignY: 'center', dy: -8 }));
+      body.push(Text({ text: S.searchError, size: 10, color: TXT3, align: 'center', maxWidth: msgMax, alignX: 'center', alignY: 'center', dy: 10 }));
+    } else if (!S.searchResults.length) {
+      body.push(Text({ text: '没有找到相关歌曲', size: 10, color: TXT2, align: 'center', alignX: 'center', alignY: 'center' }));
+    } else {
+      const sc = clampScroll('search');
+      const colW = Math.max(60, w - PAGE_PAD * 2 - 8 - 10 - 4 - 32);
+      const rows = S.searchResults.map((tr) => Row({
+        w: 'fill', h: ROW_H, align: 'center', padding: { l: 4, r: 6 }, gap: 4,
+        children: [
+          Column({
+            flex: 1, gap: 1,
+            children: [
+              Text({ text: tr.title, size: 12, color: WHITE, maxWidth: Math.max(40, colW) }),
+              Text({ text: tr.artist, size: 10, color: TXT2, maxWidth: Math.max(40, colW - 20) }),
+            ],
+          }),
+          Text({ text: fmtMS((tr.duration || 0) * 1000), size: 10, color: '#d9edff', align: 'right', w: 32 }),
+        ],
+      }));
+      const onTapRow = (y) => {
+        const sc2 = clampScroll('search');
+        const idx = Math.floor((y + sc2.offset) / ROW_PITCH);
+        if (idx >= 0 && idx < S.searchResults.length) selectSearchResult(idx);
+      };
+      body.push(ScrollView({
+        flex: 1, w: 'fill', padding: { l: 4, r: 4 }, gap: ROW_GAP,
+        offset: Math.round(sc.offset), showScrollbar: true, scrollbarColor: SB_COLOR,
+        ...scrollCallbacks('search', onTapRow),
+        children: rows,
+      }));
+    }
+
+    return Column({
+      w: 'fill', h: 'fill', padding: PAGE_PAD, gap: PAGE_GAP,
+      children: [
+        pageHeader(ui, '搜索', right),
+        field,
+        Stack({ flex: 1, w: 'fill', children: body }),
+      ],
+    });
   }
 
-  /* ================= 主绘制 / 更新 ================= */
+  /* ---------- 根画布 ---------- */
 
-  function draw(ui, now = performance.now()) {
+  function buildView(ui, now = 0) {
     const palette = S.screen === 'home' ? PAL.home : PAL.blue;
-    const scene = [];
-    scene.push(h.backdrop({ ...palette, w: vc.width, h: vc.height }));
-    if (S.screen === 'home') scene.push(drawHomeScene(ui, now));
-    else if (S.screen === 'player') scene.push(drawPlayerScene(ui, now));
-    else if (S.screen === 'list') scene.push(drawListScene(ui, now));
-    else scene.push(drawSearchScene(ui, now));
-    if (S.settingsOpen) scene.push(drawSettingsScene(ui));
-    syncImePlacement();
-    return scene;
+    let page;
+    if (S.screen === 'home') page = homeView(ui, now);
+    else if (S.screen === 'player') page = playerView(ui, now);
+    else if (S.screen === 'list') page = listView(ui, now);
+    else page = searchView(ui, now);
+    const children = [page];
+    if (S.settingsOpen) children.push(settingsView(ui));
+    return RootCanvas({ background: palette, children });
+  }
+
+  /* ================= 主视图 / 更新 ================= */
+
+  /** 兼容旧导出名：现在返回声明式 RootCanvas 组件树，而不是场景数组。 */
+  function draw(ui, now = 0) {
+    return buildView(ui, now);
   }
 
   function update(dt) {
@@ -1304,8 +1603,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
 
   /* ================= 启动 ================= */
 
-  pixelUi.mount({ update, draw });
-  syncImePlacement();
+  pixelUi.mount({ update, view: buildView });
   applyLedSettings({}, { persist: false });
   if (autoStart) {
     pixelUi.start();
@@ -1326,6 +1624,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       prevTrack,
       commitSeek,
       setProgressFromX,
+      setProgressFraction,
       cycleQuality,
       cycleMode,
       toggleLike,
@@ -1341,6 +1640,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       activateSetting,
     },
     update,
+    view: buildView,
     draw,
     destroy() {
       if (destroyed) return;

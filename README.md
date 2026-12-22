@@ -5,7 +5,8 @@ BiliMusic 的 Android 版已整体切换为**古早点阵 LED MP3** 界面（2D 
 
 ## 界面与能力
 
-- 虚拟屏：复用 `led-physical-screen` 1.0.1 的 2D 盖板模式（`coverMode: '2d'`），按手机屏幕比例自动选择 256×512 / 256×544 / 256×576（也可在显示设置里手动切换，或 `?res=` 强制指定），像素 UI 画布固定 240×480 居中，带点阵字体、泛光、玻璃、余辉与亮度设置。
+- 虚拟屏：复用 `led-physical-screen` 1.0.1 的 2D 盖板模式（`coverMode: '2d'`），按手机屏幕比例自动选择 256×512 / 256×544 / 256×576（也可在显示设置里手动切换，或 `?res=` 强制指定），带点阵字体、泛光、玻璃、余辉与亮度设置。
+- 声明式点阵 UI：`RootCanvas` 直接铺满当前虚拟屏分辨率，`Column / Row / Stack / Center / Grid / ScrollView / Pressable / Text / Icon / Custom` 等纯函数组件返回普通对象树 → 整数像素布局引擎 → 2D Canvas 绘制；响应式布局随分辨率伸缩，不做整体缩放。
 - 五个页面：播放页 / 首页 / 播放列表 / 搜索 / 显示设置浮层；触摸、拖拽进度、列表惯性滚动、输入法搜索。
 - 音乐源：B 站音乐区榜单（30 首）、WBI 签名搜索、playurl 音质选择（64K / 132K / 192K，自动回退 MP4）、B 站 CC / AI 中文字幕歌词。
 - 本地持久化：收藏、播放模式、音质偏好、刷新帧率、虚拟屏比例、LED 硬件设置、上次曲目与进度（`localStorage`）。
@@ -20,8 +21,12 @@ BiliMusic 的 Android 版已整体切换为**古早点阵 LED MP3** 界面（2D 
 ```
 index.html                 页面壳（#stage 安全区 → #stage-inner → #screen）
 src/main.js                启动、像素字体、虚拟屏布局、系统栏/返回键
-src/mp3/app.js             古早 MP3 状态机、页面绘制、音频播放
-src/ui/                    PixelUI 与点阵绘制组件
+src/mp3/app.js             古早 MP3 状态机、声明式页面视图、音频播放
+src/ui/components.js       声明式组件：RootCanvas / Column / Row / Stack / Grid / ScrollView / Pressable / Text / Icon ...
+src/ui/layout.js           整数像素布局引擎（flex、层叠、网格、滚动裁剪）
+src/ui/paint.js            布局树 → 2D Canvas 绘制，同时收集命中区与 IME 矩形
+src/ui/PixelUI.js          根画布运行时：节流重绘、Bayer 转场、触摸/拖拽/滚轮、隐藏输入框
+src/ui/draw.js / font.js / icons.js  点阵字体、图标与低层绘制原语
 src/bili/client.js         Web(Node 中间件) / Android 原生双通道 API 客户端
 src/bili/native.js         Android 直连实现（WBI 签名、榜单、搜索、playurl、字幕）
 src/native/mediaBridge.js  Android 通知栏 / 锁屏媒体控制桥
@@ -30,6 +35,39 @@ server/biliApi.mjs         开发/预览环境的 Vite 中间件（WBI、音频 
 vendor/                    led-physical-screen 1.0.1 打包产物
 android/                   Capacitor Android 工程（com.hanversion.bilimusic）
 ```
+
+## 声明式 UI 框架
+
+页面只描述"给定屏幕尺寸下应该长什么样"，不直接算固定坐标：
+
+```js
+import { RootCanvas, Column, Row, Text, Pressable } from './ui/index.js';
+
+const view = (ui, now) => RootCanvas({
+  background: { top: '#1d2a52', mid: '#101a2e', bot: '#070b16' },
+  children: [Column({
+    w: 'fill', h: 'fill', padding: 8, gap: 6,
+    children: [
+      Text({ text: '标题', size: 24, color: '#fff', shadow: '#0a2f9e' }),
+      Row({ flex: 1, w: 'fill', gap: 6, children: [
+        Pressable({ flex: 2, r: 10, fill: '#ff5582', onTap: () => {}, children: [Text({ text: '音乐' })] }),
+        Pressable({ flex: 1, r: 10, fill: '#cbe8ff', onTap: () => {}, children: [Text({ text: '搜索' })] }),
+      ] }),
+    ],
+  })],
+});
+pixelUi.mount({ update, view });
+```
+
+- 根画布 `RootCanvas` 的宽高等于虚拟屏逻辑分辨率（256×512 / 256×544 / 256×576），切分辨率时布局自动重算，不需要 `ox/oy` 偏移或整体缩放。
+- 布局属性：`w / h`（数字或 `'fill'`）、`flex`、`gap`、`padding`、`align`、`justify`；`Stack` 子项支持 `x / y / right / bottom / alignX / alignY / dx / dy`。
+- `Pressable` 的 `onDown / onDrag / onUp / onTap / onWheel` 拿到组件局部 `x/y` 与 `rootX/rootY`；`children: ({ pressed }) => ...` 可声明按压态；`ime: true` 的节点会自动把隐藏输入框定位到该矩形。
+- `ScrollView` 负责裁剪、偏移与滚动条；列表行点击用视口局部 y + 偏移换算行号。
+- 运行时仍是 15fps 节流 + 脏标记 + 160ms Bayer 溶解转场；音频播放时持续刷新。
+
+同一套首页布局在三档虚拟屏分辨率下的效果（行高按剩余空间弹性分配）：
+
+![三档虚拟屏分辨率对比](docs/declarative-resolutions.png)
 
 ## 开发与构建
 

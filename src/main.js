@@ -123,8 +123,9 @@ async function boot() {
     const qualityParam = params.get('quality');
     const quality = ['low', 'medium', 'high'].includes(qualityParam || '') ? qualityParam : 'medium';
 
-    // 默认按手机屏幕比例自动选择 256×512 / 256×544 / 256×576（均满足 32×32 模组约束），
-    // UI 设计画布固定 240×480 居中；也支持 ?res=256x544 强制指定。2D 盖板，无 3D。
+    // 声明式 UI 的根画布尺寸直接等于虚拟屏逻辑分辨率：默认按手机屏幕比例自动选择
+    // 256×512 / 256×544 / 256×576（均满足 32×32 模组约束），也支持 ?res=256x544 强制指定。
+    // 2D 盖板，无 3D。
     const prefs = loadPrefs();
     const forced = parseResolution(params.get('res') || '');
     const resolution = forced && forced.width >= 240 && forced.height >= 480
