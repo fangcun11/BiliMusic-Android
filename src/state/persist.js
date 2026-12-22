@@ -1,0 +1,88 @@
+/**
+ * BiliMusic 本地偏好持久化（收藏、播放模式、音质、显示设置、上次播放位置）。
+ * 纯函数 + storage 注入，便于单元测试，不影响无 localStorage 的环境。
+ */
+export const PREFS_KEY = 'bilimusic.prefs.v1';
+export const FRAME_RATES = [12, 15, 20, 30, 60];
+export const BRIGHTNESS_STEPS = [0.6, 0.8, 1.0];
+
+export const DEFAULT_PREFS = Object.freeze({
+  liked: [],
+  mode: 0,
+  qualityPref: 2,
+  frameRate: 15,
+  led: Object.freeze({ bloom: true, glass: true, brightness: 1, ghosting: true }),
+  last: Object.freeze({ bvid: '', posMs: 0 }),
+});
+
+export function normalizePrefs(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const liked = Array.isArray(r.liked)
+    ? [...new Set(r.liked.filter((x) => typeof x === 'string' && x))]
+    : [];
+  const mode = Number.isInteger(r.mode) && r.mode >= 0 && r.mode <= 2 ? r.mode : DEFAULT_PREFS.mode;
+  const qualityPref = Number.isInteger(r.qualityPref) && r.qualityPref >= 0 && r.qualityPref <= 2
+    ? r.qualityPref
+    : DEFAULT_PREFS.qualityPref;
+  const frameRate = FRAME_RATES.includes(r.frameRate) ? r.frameRate : DEFAULT_PREFS.frameRate;
+
+  const ledRaw = r.led && typeof r.led === 'object' ? r.led : {};
+  const led = {
+    bloom: typeof ledRaw.bloom === 'boolean' ? ledRaw.bloom : DEFAULT_PREFS.led.bloom,
+    glass: typeof ledRaw.glass === 'boolean' ? ledRaw.glass : DEFAULT_PREFS.led.glass,
+    brightness: BRIGHTNESS_STEPS.includes(ledRaw.brightness) ? ledRaw.brightness : DEFAULT_PREFS.led.brightness,
+    ghosting: typeof ledRaw.ghosting === 'boolean' ? ledRaw.ghosting : DEFAULT_PREFS.led.ghosting,
+  };
+
+  const lastRaw = r.last && typeof r.last === 'object' ? r.last : {};
+  const last = {
+    bvid: typeof lastRaw.bvid === 'string' ? lastRaw.bvid : '',
+    posMs: Number.isFinite(lastRaw.posMs) && lastRaw.posMs > 0 ? Math.round(lastRaw.posMs) : 0,
+  };
+
+  return { liked, mode, qualityPref, frameRate, led, last };
+}
+
+function defaultStorage() {
+  try {
+    return typeof globalThis !== 'undefined' && globalThis.localStorage ? globalThis.localStorage : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+export function loadPrefs(storage = defaultStorage()) {
+  if (!storage) return normalizePrefs(null);
+  try {
+    const raw = storage.getItem(PREFS_KEY);
+    return normalizePrefs(raw ? JSON.parse(raw) : null);
+  } catch (_) {
+    return normalizePrefs(null);
+  }
+}
+
+export function savePrefs(prefs, storage = defaultStorage()) {
+  if (!storage) return false;
+  try {
+    storage.setItem(PREFS_KEY, JSON.stringify(normalizePrefs(prefs)));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * 根据上次记录的 bvid 在新曲库中定位曲目，并把进度裁剪到合法范围内。
+ * 找不到时回落到第一首、进度 0。
+ */
+export function restorePlayback(items, last) {
+  if (!Array.isArray(items) || !items.length) return { index: 0, posMs: 0 };
+  const bvid = last && typeof last.bvid === 'string' ? last.bvid : '';
+  const idx = bvid ? items.findIndex((t) => t && t.bvid === bvid) : -1;
+  if (idx < 0) return { index: 0, posMs: 0 };
+  const durMs = Math.max(0, Number(items[idx].duration || 0) * 1000);
+  let posMs = Math.max(0, Number(last.posMs) || 0);
+  if (durMs > 0) posMs = Math.min(posMs, Math.max(0, durMs - 1000));
+  else posMs = 0;
+  return { index: idx, posMs };
+}

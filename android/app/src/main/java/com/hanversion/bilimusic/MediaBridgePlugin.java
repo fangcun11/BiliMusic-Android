@@ -18,6 +18,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "MediaBridge")
 public class MediaBridgePlugin extends Plugin {
 
+    private boolean notificationRequested = false;
+
     private boolean notificationsGranted() {
         if (Build.VERSION.SDK_INT < 33) return true;
         return ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS)
@@ -27,7 +29,8 @@ public class MediaBridgePlugin extends Plugin {
     @PluginMethod
     public void syncState(PluginCall call) {
         // Android 13+ 首次同步时请求通知权限（仅一次；拒绝后静默降级，播放不受影响）
-        if (!notificationsGranted()) {
+        if (!notificationsGranted() && !notificationRequested) {
+            notificationRequested = true;
             ActivityCompat.requestPermissions(
                 getActivity(), new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1001);
         }

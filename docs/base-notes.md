@@ -1,66 +1,46 @@
-# BiliMusicX 基座说明（fork 自 Van-Echo/BiliMusic-Android v1.0.9）
+# BiliMusic Android · 古早点阵 LED MP3 说明
 
-## 上游
+## 定位
 
-- 仓库：https://github.com/Van-Echo/BiliMusic-Android
-- 基线：tag `v1.0.9`，commit `205f0b5939a9a834ffae294f1a839a50cf7f3926`
-- 原始项目：HanversionOvO/BiliMusic（README 后半保留原文）
-- 许可证：上游仓库没有 LICENSE 文件，按“保留原仓库全部版权声明、不公开分发”使用
+- 仓库：`/home/user/Doubao/chats/38455881115475970/BiliMusicX-React`
+- 分支：`feat/led-mp3-ui`（基于 `feat/apple-ui`，旧的 React / Electron / HarmonyOS 页面已移除）
+- Android 壳：Capacitor 8，包名 `com.hanversion.bilimusic`，版本 `2.0.0`（versionCode `20000`），minSdk 24 / target 36
+- Web 前端：原生 ES Module + Vite 8 + `led-physical-screen` 1.0.0（2D 盖板，无 3D），像素 UI 由本仓库 `src/ui/` 实现
+- 上游：`https://github.com/Van-Echo/BiliMusic-Android`（fork：`origin https://github.com/fangcun11/BiliMusic-Android.git`）
 
-## 本地与远端
+## 数据流
 
-- 工作树：`/home/user/Doubao/chats/38455881115475970/BiliMusicX-React`
-- 分支：`bili/main`（基于 v1.0.9）
-- `origin`：https://github.com/fangcun11/BiliMusic-Android.git（fork）
-- `upstream`：https://github.com/Van-Echo/BiliMusic-Android.git
+### 浏览器 / 开发预览
 
-## 技术栈
+`src/main.js → createMp3App → src/bili/client.js → fetch('/api/bili/*') → server/biliApi.mjs`
+Vite dev/preview 通过 `createBiliMiddleware()` 挂载接口，包含榜单、WBI 搜索、playurl 解析、音频 Range 代理、字幕歌词。
 
-- React 19 + TypeScript + Vite 6 + Tailwind 4
-- Android：Capacitor 8（`android/`，package `com.hanversion.bilimusic`，minSdk 24 / target 36）
-- 桌面：Electron 36（`electron/`）
-- 代码量：前端约 10.7k 行（src），Android Java 约 1.1k 行
-- Android 音频/网络关键实现：`MainActivity.java` 的 WebView 代理（Referer/Origin/Cookie/Range）、`MediaPlaybackService.java`（前台播放 + MediaSession）、`DownloadsPlugin.java`、`WebdavPlugin.java`
+### Android Capacitor
 
-## 云主机构建（已验证）
+`Capacitor.isNativePlatform() === true` 时，`src/bili/client.js` 切换到 `src/bili/native.js`：
+
+- JSON 接口：`CapacitorHttp.get`（`MediaBridge.getBiliCookie()` 取登录 Cookie，Referer / Origin 手动带），带 1 次重试与超时；
+- WBI 签名：纯 JS MD5 + 固定置换表，`w_rid = md5(query + mixinKey)`；
+- 音频：`resolveTrack()` 返回的 DASH 音频流 URL 直接作为 `<audio src>`，由 `MainActivity.BiliProxyWebViewClient` 拦截并补 Referer / Origin / Cookie，支持 Range 206；
+- 字幕：`/x/player/v2` 或 `/x/player/wbi/v2` 取字幕列表，再通过 `CapacitorHttp` 取 `*.hdslb.com` 字幕 JSON。
+
+## 原生能力保留情况
+
+- `MainActivity`：WebView 代理（`api.bilibili.com`、`*.hdslb.com`、`*.bilivideo.*`、`*.akamized.net`、`*.biliapi.net`、`*.szbdyd.com`、`*.nexitech.cn`）、edge-to-edge、Cookie 持久化。
+- `MediaBridge` / `MediaPlaybackService`：`src/mp3/app.js` 通过 `src/native/mediaBridge.js` 同步曲目、播放态、进度、时长，监听 `bilimusic:media-command`、`bilimusic:media-seek`。
+- `DownloadsPlugin` / `AutoCachePlugin` / `WebdavPlugin`：仍在 `MainActivity` 注册，但新 LED 界面暂未使用。
+
+## 构建
 
 ```bash
-# 依赖
-npm ci
-npm run build            # 产出 dist/（web）+ dist-electron/
-npx cap sync android     # 拷贝 dist 到 android/app/src/main/assets/public
-
-# Android
+npm install
+npm test
+npm run android:sync
 export JAVA_HOME=/home/user/toolchain/tc/jdk21
 export ANDROID_HOME=/home/user/android-sdk
-cd android
-./gradlew assembleDebug
+cd android && ./gradlew assembleDebug
 ```
 
-产物：`android/app/build/outputs/apk/debug/app-debug.apk`（约 6 MB，无 native so）
-
-### 本机环境坑
-
-- 出网有 TLS 中间代理，Java 默认信任库不认。需加：
-  `-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStorePassword=changeit`
-- `sdkmanager` 拉不到 Google 仓库，SDK 组件用 `dl.google.com/android/repository/*.zip` 手工装：
-  - `platform-36_r02.zip` → `platforms/android-36`
-  - `build-tools_r36_linux.zip` → `build-tools/36.0.0`
-  - `build-tools_r35_linux.zip` → `build-tools/35.0.0`（AGP 默认要求）
-  - 许可文件写在 `$ANDROID_HOME/licenses/android-sdk-license`
-
-## 与产品要求的差距（首轮盘点）
-
-已有：
-- 搜索（WBI 签名）、UP 主投稿、推荐流、音乐排行/新歌
-- 播放（dash 音频选流）、分 P 合集连续进度、后台播放 + 系统媒体卡片
-- 下载/离线、WebDAV 同步、歌单、最近播放（本地）、喜欢（本地）
-- 扫码登录（QRCode 渲染 + 轮询）
-- 登录态持久化：`BiliCookieStore` 把 SESSDATA / bili_jct 等存 SharedPreferences，启动时回灌 CookieManager，请求时显式带 Cookie 头；前端检查登录失败会重试 3 次
-
-缺口：
-- B 站收藏夹：已接只读播放（`/x/v3/fav/folder/created/list-all` + `/x/v3/fav/resource/list`），入口在「设置（我的）→ 我的收藏夹」；收藏/取消收藏等写操作未做
-- B 站历史：未接，`最近` 只读本地 localStorage
-- 歌词：只走第三方（oiapi.net QQ 词），没有 B 站字幕轨优先
-- 均衡器：无音频 EQ（只有播放中的跳动图标）
-- 品牌：仍是 BiliMusic / com.hanversion.bilimusic / 上游图标
+- 产物：`android/app/build/outputs/apk/debug/app-debug.apk`
+- 本机无 Android 设备/模拟器，只能在云主机构建 APK、用浏览器验证 Web 前端。
+- 静态资源已随 `cap sync android` 拷入 `android/app/src/main/assets/public/`；若未来修改前端需重新执行 `npm run android:sync`。

@@ -134,6 +134,8 @@ public class MainActivity extends BridgeActivity {
                 || url.contains(".hdslb.com")
                 || url.contains(".bilivideo.com")
                 || url.contains(".bilivideo.cn")
+                || url.contains(".szbdyd.com")
+                || url.contains(".nexitech.cn")
                 || url.contains(".akamaized.net")
                 || url.contains(".biliapi.net");
         }
