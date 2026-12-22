@@ -593,3 +593,14 @@ export async function fetchAvatarDataUrl(face) {
 export function buildAudioUrl(stream) {
   return stream?.urls?.[0] || '';
 }
+
+/**
+ * Android 音频统一走本地占位地址，由 MainActivity 的 shouldInterceptRequest
+ * 以原生请求拉流：强制补 Referer/UA/Origin、纠正 CDN 的 octet-stream MIME，
+ * 并把 Range 流直接透传给 WebView 媒体管线。
+ */
+export function buildAudioProxyUrl(targetUrl) {
+  const target = absoluteUrl(targetUrl);
+  if (!target) return '';
+  return `https://localhost/__bili_audio?u=${encodeURIComponent(target)}`;
+}

@@ -20,6 +20,7 @@ vi.mock('@capacitor/core', () => ({
 }));
 
 import * as native from '../src/bili/native.js';
+import { buildAudioCandidates } from '../src/bili/client.js';
 
 const jsonResponse = (obj, status = 200) => ({ status, data: JSON.stringify(obj) });
 
@@ -99,6 +100,19 @@ describe('Android 原生直连请求链路（mock CapacitorHttp）', () => {
     expect(native.buildAudioUrl(resolved.streams[1])).toBe('https://upos-sz-mirror.bilivideo.com/192.m4s');
     const playCall = httpState.calls.find((c) => c.url.includes('/x/player/playurl'));
     expect(playCall.url).toContain('fnval=4048');
+  });
+
+  it('Android 音频候选走本地代理，按主地址 → 备用 CDN → 相邻音质排序', () => {
+    const streams = [
+      { id: 30216, kbps: 64, urls: ['https://cdn.example/64.m4s'] },
+      { id: 30280, kbps: 192, urls: ['https://cdn.example/192.m4s', 'https://backup.example/192.m4s'] },
+    ];
+    const candidates = buildAudioCandidates('BV1', 1, 1, streams);
+    expect(candidates).toHaveLength(3);
+    expect(candidates[0]).toMatchObject({ streamIndex: 1, urlIndex: 0 });
+    expect(candidates[0].url).toBe(`https://localhost/__bili_audio?u=${encodeURIComponent('https://cdn.example/192.m4s')}`);
+    expect(candidates[1].url).toBe(`https://localhost/__bili_audio?u=${encodeURIComponent('https://backup.example/192.m4s')}`);
+    expect(candidates[2]).toMatchObject({ streamIndex: 0, urlIndex: 0 });
   });
 
   it('读取 B 站中文字幕并转成歌词行', async () => {

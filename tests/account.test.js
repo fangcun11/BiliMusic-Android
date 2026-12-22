@@ -281,3 +281,82 @@ describe('B站收藏夹层级', () => {
     app.destroy();
   });
 });
+
+
+describe('音频播放失败回退', () => {
+  class FakeAudio {
+    constructor() {
+      this.src = '';
+      this.dataset = {};
+      this.error = { code: 4 };
+      this.paused = true;
+      this.currentTime = 0;
+      this.duration = 10;
+      this.readyState = 0;
+      this._listeners = new Map();
+    }
+    addEventListener(type, fn) {
+      if (!this._listeners.has(type)) this._listeners.set(type, new Set());
+      this._listeners.get(type).add(fn);
+    }
+    removeEventListener(type, fn) { this._listeners.get(type)?.delete(fn); }
+    load() {}
+    pause() { this.paused = true; }
+    play() {
+      if (this.src.includes('cdn1')) {
+        const err = new Error('Failed to load because no supported source was found.');
+        err.name = 'NotSupportedError';
+        return Promise.reject(err);
+      }
+      this.paused = false;
+      return Promise.resolve();
+    }
+  }
+
+  function playbackApi(streams) {
+    return makeApi({
+      resolveTrack: vi.fn().mockResolvedValue({ bvid: 'BV1', cid: 10, duration: 10, streams }),
+      getLyrics: vi.fn().mockResolvedValue({ lines: null }),
+      qualityLabel: () => '192K',
+      buildAudioCandidates: (bvid, cid, streamIndex, list) => {
+        const out = [];
+        for (const si of [streamIndex, ...list.map((_, i) => i).filter((i) => i !== streamIndex)]) {
+          (list[si]?.urls || []).forEach((u, ui) => out.push({ url: u, streamIndex: si, urlIndex: ui }));
+        }
+        return out;
+      },
+    });
+  }
+
+  it('主音源加载失败时自动切换备用 CDN 并继续播放', async () => {
+    const audio = new FakeAudio();
+    const api = playbackApi([
+      { id: 30280, kbps: 192, urls: ['https://cdn1/192.m4s', 'https://cdn2/192.m4s'], mimeType: 'audio/mp4', codecs: 'mp4a.40.2' },
+    ]);
+    const app = createMp3App({ vc: makeFakeVc(), api, audio, autoStart: false, prefs: { qualityPref: 0 } });
+    app.state.tracks = [{ bvid: 'BV1', title: '测试歌曲', artist: '测试', duration: 10 }];
+    app.state.cur = 0;
+    await app.actions.playTrack(0, { autoplay: true });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(audio.src).toBe('https://cdn2/192.m4s');
+    expect(app.state.audioStatus).not.toBe('error');
+    expect(app.state.audioError).toBe('');
+    app.destroy();
+  });
+
+  it('所有音源都失败时给出明确错误并停止播放', async () => {
+    const audio = new FakeAudio();
+    const api = playbackApi([
+      { id: 30280, kbps: 192, urls: ['https://cdn1/192.m4s'], mimeType: 'audio/mp4', codecs: 'mp4a.40.2' },
+    ]);
+    const app = createMp3App({ vc: makeFakeVc(), api, audio, autoStart: false, prefs: { qualityPref: 0 } });
+    app.state.tracks = [{ bvid: 'BV1', title: '测试歌曲', artist: '测试', duration: 10 }];
+    app.state.cur = 0;
+    await app.actions.playTrack(0, { autoplay: true });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(app.state.audioStatus).toBe('error');
+    expect(app.state.audioError).toContain('音频播放失败');
+    expect(app.state.playing).toBe(false);
+    app.destroy();
+  });
+});

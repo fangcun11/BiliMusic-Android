@@ -108,9 +108,37 @@ export async function loadAvatarDataUrl(face) {
 }
 
 export function buildAudioUrl(bvid, cid, streamIndex, stream = null) {
-  if (native.isAndroidNative()) return native.buildAudioUrl(stream);
+  if (native.isAndroidNative()) return native.buildAudioProxyUrl(stream?.urls?.[0] || '');
   const qs = new URLSearchParams({ bvid, cid: String(cid), stream: String(streamIndex) });
   return `/api/bili/audio?${qs.toString()}`;
+}
+
+/**
+ * 播放候选列表：当前音质的主地址 → 同音质备用 CDN → 相邻音质。
+ * Web 端由 /api/bili/audio 在服务端自行轮询 backupUrl，这里只需一个同源地址。
+ */
+export function buildAudioCandidates(bvid, cid, streamIndex, streams = []) {
+  const list = Array.isArray(streams) ? streams : [];
+  const selected = Math.max(0, Math.min(Number(streamIndex) || 0, Math.max(0, list.length - 1)));
+  if (!native.isAndroidNative()) {
+    return [{ url: buildAudioUrl(bvid, cid, selected, list[selected] || null), streamIndex: selected, urlIndex: 0 }];
+  }
+  const seen = new Set();
+  const out = [];
+  const rest = list.map((_, i) => i)
+    .filter((i) => i !== selected)
+    .sort((a, b) => Math.abs(a - selected) - Math.abs(b - selected) || b - a);
+  for (const si of [selected, ...rest]) {
+    const stream = list[si];
+    if (!stream) continue;
+    (stream.urls || []).forEach((raw, urlIndex) => {
+      const url = native.buildAudioProxyUrl(raw);
+      if (!url || seen.has(url)) return;
+      seen.add(url);
+      out.push({ url, streamIndex: si, urlIndex });
+    });
+  }
+  return out;
 }
 
 export function qualityLabel(stream) {

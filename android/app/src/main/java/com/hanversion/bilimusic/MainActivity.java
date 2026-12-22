@@ -21,6 +21,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -144,6 +145,21 @@ public class MainActivity extends BridgeActivity {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             String url = request.getUrl().toString();
+            if ("localhost".equals(request.getUrl().getHost())
+                && request.getUrl().getPath().startsWith("/__bili_audio")) {
+                // 音频统一从本地同源占位地址进入代理：避免 CDN 直链在 WebView 媒体管线里
+                // 因跨域 / octet-stream MIME / 缺 Referer 被判为“不支持的音源”。
+                String target = request.getUrl().getQueryParameter("u");
+                if (target != null && target.startsWith("https://") && isBiliUrl(target)) {
+                    try {
+                        return proxyRequest(request, target);
+                    } catch (Exception e) {
+                        Log.w("BiliMusicProxy", "Audio proxy failed", e);
+                    }
+                }
+                return new WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway",
+                    null, new ByteArrayInputStream(new byte[0]));
+            }
             if ("localhost".equals(request.getUrl().getHost()) && request.getUrl().getPath().startsWith("/__downloads/")) {
                 String range = null;
                 for (Map.Entry<String, String> header : request.getRequestHeaders().entrySet()) {
@@ -228,11 +244,11 @@ public class MainActivity extends BridgeActivity {
             }
 
             String contentType = conn.getContentType();
-            if (range != null) {
+            String mimeType = mediaMimeFor(currentUrl, contentType, code);
+            if (range != null || mimeType.startsWith("audio/") || mimeType.startsWith("video/")) {
                 Log.d("BiliMusicMedia", "Range=" + range + ", status=" + code
-                    + ", Content-Range=" + conn.getHeaderField("Content-Range"));
+                    + ", mime=" + mimeType + ", Content-Range=" + conn.getHeaderField("Content-Range"));
             }
-            String mimeType = contentType != null ? contentType.split(";")[0].trim() : "application/octet-stream";
 
             Map<String, String> headers = new HashMap<>();
             // 伪造 CORS：credentials:'include' 时 ACAO 必须是具体来源，不能是 *
@@ -321,6 +337,38 @@ public class MainActivity extends BridgeActivity {
             resp.setStatusCodeAndReasonPhrase(code, reasonFor(code));
             resp.setResponseHeaders(headers);
             return resp;
+        }
+
+        /**
+         * B 站音频 CDN 对 .m4s 返回 application/octet-stream，WebView 媒体管线
+         * 会据此判为不支持的源；这里按文件扩展名恢复真实媒体类型，
+         * 与 Web 端 /api/bili/audio 强制 audio/mp4 的行为保持一致。
+         */
+        private static String mediaMimeFor(String url, String contentType, int code) {
+            String mime = contentType == null ? "" : contentType.trim();
+            int semi = mime.indexOf(';');
+            if (semi >= 0) mime = mime.substring(0, semi).trim();
+            String lower = mime.toLowerCase(Locale.ROOT);
+            if (code != 200 && code != 206) {
+                return lower.isEmpty() ? "application/octet-stream" : lower;
+            }
+            String path = "";
+            try {
+                path = new URL(url).getPath().toLowerCase(Locale.ROOT);
+            } catch (Exception ignored) {
+            }
+            String inferred = "";
+            if (path.endsWith(".flac")) inferred = "audio/flac";
+            else if (path.endsWith(".m4s") || path.endsWith(".m4a")) inferred = "audio/mp4";
+            else if (path.endsWith(".mp3")) inferred = "audio/mpeg";
+            else if (path.endsWith(".aac")) inferred = "audio/aac";
+            else if (path.endsWith(".mp4")) inferred = "video/mp4";
+            if (inferred.isEmpty()) return lower.isEmpty() ? "application/octet-stream" : lower;
+            if (lower.isEmpty() || lower.equals("application/octet-stream")
+                || lower.equals("binary/octet-stream") || lower.equals("text/plain")) {
+                return inferred;
+            }
+            return lower;
         }
 
         private static String getHeader(Map<String, String> headers, String name) {

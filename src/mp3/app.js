@@ -177,6 +177,9 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   }
 
   let loadToken = 0;
+  let audioCandidates = [];
+  let audioCandidateIdx = -1;
+  let audioAttempt = 0;
   let searchTimer = 0;
   let searchToken = 0;
   let progressDragging = false;
@@ -725,15 +728,66 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     }
   }
 
-  function playAudioNow() {
+  function failCurrentAudio(token, attempt, message) {
+    if (destroyed || token !== loadToken || attempt !== audioAttempt) return false;
+    // 优先切换同一首歌的备用 CDN 地址，再降级到相邻音质；全部失败才展示错误
+    if (audioCandidateIdx + 1 < audioCandidates.length) {
+      audioCandidateIdx += 1;
+      const shouldPlay = Boolean(S._wantPlay);
+      attachAudioCandidate(token, shouldPlay).catch(() => {});
+      return true;
+    }
+    S.audioStatus = 'error';
+    S.audioError = '音频播放失败：' + (message || '音源不可用');
+    S.playing = false;
+    S._wantPlay = false;
+    updateMediaPlaybackState();
+    pixelUi.invalidate();
+    return false;
+  }
+
+  async function attachAudioCandidate(token, autoplay) {
+    if (destroyed || token !== loadToken || !audioEl) return false;
+    const candidate = audioCandidates[audioCandidateIdx];
+    if (!candidate) {
+      S.audioStatus = 'error';
+      S.audioError = '音频播放失败：没有可用音源';
+      S.playing = false;
+      S._wantPlay = false;
+      pixelUi.invalidate();
+      return false;
+    }
+    const attempt = ++audioAttempt;
+    const stream = S.streams[candidate.streamIndex];
+    if (stream) {
+      S.quality = candidate.streamIndex;
+      S.qualityLabel = client.qualityLabel(stream);
+    }
+    if (S._pendingSeekMs != null) audioEl.dataset.pendingSeek = String(S._pendingSeekMs);
+    else delete audioEl.dataset.pendingSeek;
+    audioEl.dataset.candidate = String(audioCandidateIdx);
+    audioEl.src = candidate.url;
+    try { audioEl.load(); } catch (_) { /* ignore */ }
+    if (autoplay) return playAudioNow(attempt, token);
+    S.audioStatus = 'loading';
+    pixelUi.invalidate();
+    return true;
+  }
+
+  function playAudioNow(attempt = audioAttempt, token = loadToken) {
     if (!audioEl) return Promise.resolve(false);
     S._wantPlay = true;
     S.playing = true;
     pixelUi.invalidate();
-    const p = audioEl.play();
+    let p;
+    try {
+      p = audioEl.play();
+    } catch (err) {
+      p = Promise.reject(err);
+    }
     if (!p || typeof p.then !== 'function') return Promise.resolve(true);
     return p.then(() => true).catch((err) => {
-      if (destroyed) return false;
+      if (destroyed || token !== loadToken || attempt !== audioAttempt) return false;
       if (err && err.name === 'NotAllowedError') {
         S._wantPlay = false;
         S.playing = false;
@@ -741,9 +795,8 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       } else if (err && err.name === 'AbortError') {
         // 被新的加载/暂停打断，不当作错误
       } else {
-        S.audioStatus = 'error';
-        S.audioError = '音频播放失败：' + (err?.message || '未知错误');
-        S.playing = false;
+        const msg = err?.name === 'NotSupportedError' ? '音源不可用（格式不支持或加载失败）' : (err?.message || '未知错误');
+        failCurrentAudio(token, attempt, msg);
       }
       pixelUi.invalidate();
       return false;
@@ -809,16 +862,15 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       const stream = S.streams[streamIndex];
       S.quality = streamIndex;
       S.qualityLabel = client.qualityLabel(stream);
+      audioCandidates = typeof client.buildAudioCandidates === 'function'
+        ? client.buildAudioCandidates(track.bvid, resolved.cid, streamIndex, S.streams)
+        : [{ url: client.buildAudioUrl(track.bvid, resolved.cid, streamIndex, stream), streamIndex, urlIndex: 0 }];
+      audioCandidates = (audioCandidates || []).filter((c) => c && c.url);
+      if (!audioCandidates.length) throw new Error('该视频没有可用的音频流');
+      audioCandidateIdx = 0;
       if (audioEl) {
-        const url = client.buildAudioUrl(track.bvid, resolved.cid, streamIndex, stream);
-        if (S._pendingSeekMs != null) audioEl.dataset.pendingSeek = String(S._pendingSeekMs);
-        else delete audioEl.dataset.pendingSeek;
-        audioEl.src = url;
-        audioEl.load();
-        if (autoplay) {
-          const ok = await playAudioNow();
-          if (!ok && token !== loadToken) return;
-        }
+        await attachAudioCandidate(token, autoplay);
+        if (token !== loadToken || destroyed) return;
       }
       persistNow();
       loadLyrics(track.bvid, resolved.cid, token);
@@ -2494,12 +2546,13 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   };
   const onAudioError = () => {
     if (destroyed || !audioEl || !audioEl.src) return;
-    S.audioStatus = 'error';
-    S.audioError = '音频加载失败，轻点播放重试';
-    S.playing = false;
-    S._wantPlay = false;
-    updateMediaPlaybackState();
-    pixelUi.invalidate();
+    if (!audioCandidates.length) return;
+    if (Number(audioEl.dataset?.candidate) !== audioCandidateIdx) return;
+    const code = audioEl.error?.code;
+    const msg = code === 4 ? '音源不可用（格式不支持或加载失败）'
+      : code === 2 ? '网络连接中断'
+      : '音频加载失败';
+    failCurrentAudio(loadToken, audioAttempt, msg);
   };
   const onAudioEnded = () => {
     if (destroyed) return;
