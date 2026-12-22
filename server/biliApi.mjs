@@ -411,13 +411,12 @@ async function fetchLyrics(bvid, cid, track = null) {
     cid = pages[0]?.cid;
   }
   if (!cid) return { lines: null };
-  // 旧版玩法：同视频字幕 + QQ 音乐歌词库兜底；AI 字幕不佳时由强匹配歌词库替换
+  // 旧版玩法：同视频字幕优先，QQ 音乐歌词库只在视频无字幕时兜底
   const qqPromise = track?.title
     ? resolveQqLyric(track, { search: oiSearch, getLyric: oiGetLyric })
     : Promise.resolve(null);
 
   let subtitleLines = [];
-  let subtitleLan = '';
   let chosen = null;
   try {
     let json = await fetchJson(`https://api.bilibili.com/x/player/v2?bvid=${encodeURIComponent(bvid)}&cid=${cid}`);
@@ -443,14 +442,13 @@ async function fetchLyrics(bvid, cid, track = null) {
         if (subRes.ok) {
           const subJson = await subRes.json();
           subtitleLines = subtitleToLines(subJson);
-          subtitleLan = chosen.lan || '';
         }
       }
     }
   } catch (_) { /* 字幕接口异常时继续尝试歌词库 */ }
 
   const qq = await qqPromise;
-  const picked = chooseLyricResult({ subtitleLines, subtitleLan, qq });
+  const picked = chooseLyricResult({ subtitleLines, qq });
   return picked.lines ? { lines: picked.lines, source: picked.source } : { lines: null };
 }
 

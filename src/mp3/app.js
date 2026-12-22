@@ -79,6 +79,8 @@ export function fmtMS(ms) {
 
 export function lineAt(pos, lines) {
   if (!lines || !lines.length) return 0;
+  // 第一句开始之前返回 -1，避免前奏阶段把第一句当成“当前行”提前高亮。
+  if (pos < lines[0].t) return -1;
   let idx = 0;
   for (let i = 0; i < lines.length; i++) {
     if (lines[i].t <= pos) idx = i;

@@ -97,6 +97,11 @@ describe('点阵绘制基础', () => {
     expect(lineAt(1500, lines)).toBe(1);
     expect(lineAt(99999, lines)).toBe(2);
     expect(lineAt(10, null)).toBe(0);
+    // 第一句之前不应把第一句判为当前行
+    const delayed = [{ t: 10000, s: '第一句' }, { t: 12000, s: '第二句' }];
+    expect(lineAt(0, delayed)).toBe(-1);
+    expect(lineAt(9999, delayed)).toBe(-1);
+    expect(lineAt(10000, delayed)).toBe(0);
   });
 });
 
@@ -140,7 +145,7 @@ describe('Android 原生直连适配纯函数', () => {
       { lan: 'ai-zh', subtitle_url: '//a/ai.json' },
       { lan: 'zh-CN', subtitle_url: '//a/zh.json' },
     ]);
-    expect(chosen.lan).toBe('zh-CN');
+    expect(chosen.lan).toBe('ai-zh');
     const lines = native.subtitleToLines({ body: [
       { from: 2.5, content: '第二句' },
       { from: 0.5, content: ' <b>第一句</b> ' },

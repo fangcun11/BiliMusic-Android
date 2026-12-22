@@ -76,14 +76,13 @@ describe('歌词解析与歌词库匹配', () => {
     expect(getLyric).toHaveBeenCalledWith('415251127');
   });
 
-  it('来源选择：人工字幕优先；AI 字幕遇到强匹配歌词时替换；无字幕回退歌词库', () => {
+  it('来源选择：B 站字幕（含 AI 字幕）优先，无字幕才回退歌词库', () => {
     const subtitleLines = [
       { t: 1000, s: '一' }, { t: 2000, s: '二' }, { t: 3000, s: '三' },
     ];
-    const qq = { strong: true, lines: [{ t: 1000, s: '正确歌词' }] };
-    expect(chooseLyricResult({ subtitleLines, subtitleLan: 'zh-CN', qq }).source).toBe('bili');
-    expect(chooseLyricResult({ subtitleLines, subtitleLan: 'ai-zh', qq }).source).toBe('qq');
-    expect(chooseLyricResult({ subtitleLines: [], subtitleLan: '', qq }).source).toBe('qq');
-    expect(chooseLyricResult({ subtitleLines: [], subtitleLan: '', qq: null })).toEqual({ lines: null, source: 'none' });
+    const qq = { strong: true, lines: [{ t: 25740, s: '不同版本歌词' }] };
+    expect(chooseLyricResult({ subtitleLines, qq })).toMatchObject({ source: 'bili', lines: subtitleLines });
+    expect(chooseLyricResult({ subtitleLines: [], qq }).source).toBe('qq');
+    expect(chooseLyricResult({ subtitleLines: [], qq: null })).toEqual({ lines: null, source: 'none' });
   });
 });

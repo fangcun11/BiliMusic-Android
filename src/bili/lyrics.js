@@ -107,10 +107,11 @@ export function queryCandidates(raw) {
 
 export function pickChineseSubtitle(subtitles) {
   const list = (subtitles || []).filter((s) => s && !s.is_lock && (s.subtitle_url || s.subtitle_url_v2));
+  // 沿用旧版优先级：AI 中文字幕 > 人工中文 > 其它中文变体 > 首个可用轨道。
   const score = (s) => {
     const lan = String(s.lan || '').toLowerCase();
-    if (lan === 'zh-cn' || lan === 'zh-hans' || lan === 'zh') return 0;
-    if (lan.startsWith('ai-zh')) return 1;
+    if (lan.startsWith('ai-zh')) return 0;
+    if (lan === 'zh-cn' || lan === 'zh-hans' || lan === 'zh') return 1;
     if (lan.startsWith('zh')) return 2;
     return 3;
   };
@@ -323,16 +324,13 @@ export async function resolveQqLyric(track, { search, getLyric } = {}) {
   }
 }
 
-/** 歌词来源选择：人工字幕优先；只有 AI 字幕或无字幕时，强匹配的 QQ 歌词库优先。 */
-export function chooseLyricResult({ subtitleLines = [], subtitleLan = '', qq = null } = {}) {
+/** 歌词来源选择：同视频 B 站字幕（含 AI 字幕）优先；仅在视频没有字幕时回退 QQ 歌词库。 */
+export function chooseLyricResult({ subtitleLines = [], qq = null } = {}) {
   const sub = (Array.isArray(subtitleLines) ? subtitleLines : []).filter((l) => l && l.s);
-  const subOk = sub.length > 0;
+  // 同视频字幕和音频天然共用一条时间轴：只要 B 站有字幕（含 AI 字幕）就优先使用，
+  // QQ 歌词库只在视频没有字幕时兜底，避免不同版本歌曲的时间轴错位。
+  if (sub.length > 0) return { lines: sub, source: 'bili' };
   const qqLines = qq && Array.isArray(qq.lines) && qq.lines.length ? qq.lines : null;
-  if (!subOk) {
-    return qqLines ? { lines: qqLines, source: 'qq' } : { lines: null, source: 'none' };
-  }
-  if (isAiSubtitle(subtitleLan) && qq && qq.strong && qqLines) {
-    return { lines: qqLines, source: 'qq' };
-  }
-  return { lines: sub, source: 'bili' };
+  if (qqLines) return { lines: qqLines, source: 'qq' };
+  return { lines: null, source: 'none' };
 }

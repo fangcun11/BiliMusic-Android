@@ -115,7 +115,7 @@ describe('Android 原生直连请求链路（mock CapacitorHttp）', () => {
     expect(candidates[2]).toMatchObject({ streamIndex: 0, urlIndex: 0 });
   });
 
-  it('原生歌词：AI 字幕与演唱不符时自动替换为强匹配 QQ 音乐歌词', async () => {
+  it('原生歌词：保留同视频 AI 字幕，不被 QQ 歌词库替换', async () => {
     httpState.responder = (opts) => {
       const u = opts.url;
       if (u.includes('/x/player/v2')) {
@@ -149,8 +149,8 @@ describe('Android 原生直连请求链路（mock CapacitorHttp）', () => {
     const res = await native.getLyrics('BV1ic411u79d', 1156107948, {
       title: '择日飞仙 完整版', artist: '', duration: 202,
     });
-    expect(res.source).toBe('qq');
-    expect(res.lines.map((l) => l.s)).toEqual(['红尘的世界没有岸', '秋天的月色无边']);
+    expect(res.source).toBe('bili');
+    expect(res.lines.map((l) => l.s)).toEqual(['识别错的歌词一', '识别错的歌词二', '识别错的歌词三']);
   });
 
   it('读取 B 站中文字幕并转成歌词行', async () => {

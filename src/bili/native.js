@@ -468,13 +468,12 @@ export async function getLyrics(bvid, cid = null, track = null) {
   }
   if (!useCid) return { lines: null };
 
-  // 旧版玩法：优先同视频字幕；同时查 QQ 音乐歌词库，AI 字幕不靠谱时用强匹配歌词替换
+  // 旧版玩法：优先同视频字幕（AI 中文优先），QQ 歌词库只在无字幕时兜底
   const qqPromise = track?.title
     ? resolveQqLyric(track, { search: oiSearch, getLyric: oiGetLyric })
     : Promise.resolve(null);
 
   let subtitleLines = [];
-  let subtitleLan = '';
   let subtitles = [];
   try {
     const json = await requestJson(`${BILI_API}/x/player/v2?bvid=${encodeURIComponent(safeBvid)}&cid=${useCid}`);
@@ -502,13 +501,12 @@ export async function getLyrics(bvid, cid = null, track = null) {
         if (res && Number(res.status) >= 200 && Number(res.status) < 300) {
           const subJson = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
           subtitleLines = subtitleToLines(subJson);
-          subtitleLan = chosen.lan || '';
         }
       } catch (_) { /* ignore */ }
     }
   }
   const qq = await qqPromise;
-  const picked = chooseLyricResult({ subtitleLines, subtitleLan, qq });
+  const picked = chooseLyricResult({ subtitleLines, qq });
   return picked.lines ? { lines: picked.lines, source: picked.source } : { lines: null };
 }
 
