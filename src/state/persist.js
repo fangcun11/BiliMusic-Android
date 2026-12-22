@@ -2,6 +2,8 @@
  * BiliMusic 本地偏好持久化（收藏、播放模式、音质、显示设置、上次播放位置）。
  * 纯函数 + storage 注入，便于单元测试，不影响无 localStorage 的环境。
  */
+import { RESOLUTION_MODES, DEFAULT_RESOLUTION_MODE } from './resolution.js';
+
 export const PREFS_KEY = 'bilimusic.prefs.v1';
 export const FRAME_RATES = [12, 15, 20, 30, 60];
 export const BRIGHTNESS_STEPS = [0.6, 0.8, 1.0];
@@ -11,6 +13,7 @@ export const DEFAULT_PREFS = Object.freeze({
   mode: 0,
   qualityPref: 2,
   frameRate: 15,
+  resolution: DEFAULT_RESOLUTION_MODE,
   led: Object.freeze({ bloom: true, glass: true, brightness: 1, ghosting: true }),
   last: Object.freeze({ bvid: '', posMs: 0 }),
 });
@@ -25,6 +28,7 @@ export function normalizePrefs(raw) {
     ? r.qualityPref
     : DEFAULT_PREFS.qualityPref;
   const frameRate = FRAME_RATES.includes(r.frameRate) ? r.frameRate : DEFAULT_PREFS.frameRate;
+  const resolution = RESOLUTION_MODES.includes(r.resolution) ? r.resolution : DEFAULT_PREFS.resolution;
 
   const ledRaw = r.led && typeof r.led === 'object' ? r.led : {};
   const led = {
@@ -40,7 +44,7 @@ export function normalizePrefs(raw) {
     posMs: Number.isFinite(lastRaw.posMs) && lastRaw.posMs > 0 ? Math.round(lastRaw.posMs) : 0,
   };
 
-  return { liked, mode, qualityPref, frameRate, led, last };
+  return { liked, mode, qualityPref, frameRate, resolution, led, last };
 }
 
 function defaultStorage() {

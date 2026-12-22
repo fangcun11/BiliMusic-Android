@@ -24,13 +24,15 @@ describe('本地偏好规范化与持久化', () => {
       mode: 0,
       qualityPref: 2,
       frameRate: 15,
+      resolution: 'auto',
       led: { bloom: true, glass: true, brightness: 1, ghosting: true },
       last: { bvid: '', posMs: 0 },
     });
-    const p = normalizePrefs({ mode: 9, qualityPref: -1, frameRate: 99, led: { brightness: 0.5, bloom: 'yes' }, last: { posMs: -50 } });
+    const p = normalizePrefs({ mode: 9, qualityPref: -1, frameRate: 99, resolution: 'bad', led: { brightness: 0.5, bloom: 'yes' }, last: { posMs: -50 } });
     expect(p.mode).toBe(DEFAULT_PREFS.mode);
     expect(p.qualityPref).toBe(2);
     expect(p.frameRate).toBe(15);
+    expect(p.resolution).toBe('auto');
     expect(p.led).toEqual({ bloom: true, glass: true, brightness: 1, ghosting: true });
     expect(p.last).toEqual({ bvid: '', posMs: 0 });
   });
@@ -47,6 +49,7 @@ describe('本地偏好规范化与持久化', () => {
       mode: 2,
       qualityPref: 1,
       frameRate: 30,
+      resolution: '256x544',
       led: { bloom: false, glass: true, brightness: 0.8, ghosting: false },
       last: { bvid: 'BV9', posMs: 12345 },
     };

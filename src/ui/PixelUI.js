@@ -114,6 +114,25 @@ export class PixelUI {
     return { width: this.designWidth, height: this.designHeight, ox: this.ox, oy: this.oy };
   }
 
+  /** 虚拟屏逻辑分辨率变化后，重新计算居中偏移、触摸尺寸和 IME 定位。 */
+  setResolution(width, height) {
+    const w = Math.max(1, Math.round(Number(width) || this.width));
+    const h = Math.max(1, Math.round(Number(height) || this.height));
+    if (w === this.width && h === this.height) return this.design;
+    this.width = w;
+    this.height = h;
+    this.ox = Math.floor((w - this.designWidth) / 2);
+    this.oy = Math.floor((h - this.designHeight) / 2);
+    if (this.touch && typeof this.touch.setResolution === 'function') this.touch.setResolution(w, h);
+    this.hits = [];
+    this._pointer = null;
+    this.pressedId = null;
+    this._transition = null;
+    this.invalidate();
+    this._syncImePosition();
+    return this.design;
+  }
+
   mount({ update = null, draw = null } = {}) {
     this._updateFn = update;
     this._drawFn = draw;

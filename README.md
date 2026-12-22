@@ -5,10 +5,10 @@ BiliMusic 的 Android 版已整体切换为**古早点阵 LED MP3** 界面（2D 
 
 ## 界面与能力
 
-- 虚拟屏：复用 `led-physical-screen` 的 2D 盖板模式（`width: 256`、`height: 512`、`coverMode: '2d'`），像素 UI 画布 240×480，带点阵字体、泛光、玻璃、余辉与亮度设置。
+- 虚拟屏：复用 `led-physical-screen` 1.0.1 的 2D 盖板模式（`coverMode: '2d'`），按手机屏幕比例自动选择 256×512 / 256×544 / 256×576（也可在显示设置里手动切换，或 `?res=` 强制指定），像素 UI 画布固定 240×480 居中，带点阵字体、泛光、玻璃、余辉与亮度设置。
 - 五个页面：播放页 / 首页 / 播放列表 / 搜索 / 显示设置浮层；触摸、拖拽进度、列表惯性滚动、输入法搜索。
 - 音乐源：B 站音乐区榜单（30 首）、WBI 签名搜索、playurl 音质选择（64K / 132K / 192K，自动回退 MP4）、B 站 CC / AI 中文字幕歌词。
-- 本地持久化：收藏、播放模式、音质偏好、刷新帧率、LED 硬件设置、上次曲目与进度（`localStorage`）。
+- 本地持久化：收藏、播放模式、音质偏好、刷新帧率、虚拟屏比例、LED 硬件设置、上次曲目与进度（`localStorage`）。
 - Android 原生：
   - `CapacitorHttp` 直连 B 站 JSON 接口（带 Cookie / Referer / Origin），无需 Node 服务；
   - `MainActivity.WebResourceResponse` 代理 B 站音频流与字幕，支持 Range 206 seek；
@@ -27,7 +27,7 @@ src/bili/native.js         Android 直连实现（WBI 签名、榜单、搜索�
 src/native/mediaBridge.js  Android 通知栏 / 锁屏媒体控制桥
 src/state/persist.js       本地偏好与播放进度持久化
 server/biliApi.mjs         开发/预览环境的 Vite 中间件（WBI、音频 Range 代理）
-vendor/                    led-physical-screen 1.0.0 打包产物
+vendor/                    led-physical-screen 1.0.1 打包产物
 android/                   Capacitor Android 工程（com.hanversion.bilimusic）
 ```
 

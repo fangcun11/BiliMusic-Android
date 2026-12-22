@@ -59,6 +59,30 @@ describe('PixelUI 触摸路由', () => {
     ui.dispose();
   });
 
+  it('运行中切换分辨率后重新计算居中偏移并保持触摸命中', () => {
+    const vc = makeFakeVc(256, 512);
+    const ui = new PixelUI(vc, { designWidth: 240, designHeight: 480 });
+    expect(ui.ox).toBe(8);
+    expect(ui.oy).toBe(16);
+    ui.setResolution(256, 544);
+    expect(ui.width).toBe(256);
+    expect(ui.height).toBe(544);
+    expect(ui.ox).toBe(8);
+    expect(ui.oy).toBe(32);
+    expect(ui.touch.width).toBe(256);
+    expect(ui.touch.height).toBe(544);
+    const calls = [];
+    ui.mount({
+      update: () => false,
+      draw: () => [h.hit({ x: 10, y: 20, w: 100, h: 50, id: 'box', onTap: () => calls.push('tap') })],
+    });
+    ui.render(1000);
+    ui.touch.inject('down', 8 + 50, 32 + 40, { time: 1100 });
+    ui.touch.inject('up', 8 + 50, 32 + 40, { time: 1200 });
+    expect(calls).toEqual(['tap']);
+    ui.dispose();
+  });
+
   it('拖动超过阈值不触发 tap，触发 drag 与 move 标记', () => {
     const vc = makeFakeVc();
     const ui = new PixelUI(vc, { designWidth: 240, designHeight: 480 });

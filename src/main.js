@@ -1,9 +1,11 @@
 import './styles.css';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { VirtualCanvas } from 'led-physical-screen';
+import { VirtualCanvas, parseResolution } from 'led-physical-screen';
 import { initPixelFont } from './ui/index.js';
 import { createMp3App } from './mp3/app.js';
+import { loadPrefs } from './state/persist.js';
+import { pickAppResolution } from './state/resolution.js';
 
 const statusEl = document.getElementById('boot-status');
 const canvas = document.getElementById('screen');
@@ -121,11 +123,16 @@ async function boot() {
     const qualityParam = params.get('quality');
     const quality = ['low', 'medium', 'high'].includes(qualityParam || '') ? qualityParam : 'medium';
 
-    // 256×512：满足 LED 库 32 倍数与 ≤128 模组约束；UI 设计画布 240×480 居中。
-    // 2D 盖板模式，不启用任何 3D PBR / 环境贴图 / 视角拖拽。
+    // 默认按手机屏幕比例自动选择 256×512 / 256×544 / 256×576（均满足 32×32 模组约束），
+    // UI 设计画布固定 240×480 居中；也支持 ?res=256x544 强制指定。2D 盖板，无 3D。
+    const prefs = loadPrefs();
+    const forced = parseResolution(params.get('res') || '');
+    const resolution = forced && forced.width >= 240 && forced.height >= 480
+      ? { key: `${forced.width}x${forced.height}`, width: forced.width, height: forced.height }
+      : pickAppResolution(prefs.resolution);
     const vc = new VirtualCanvas(canvas, {
-      width: 256,
-      height: 512,
+      width: resolution.width,
+      height: resolution.height,
       coverMode: '2d',
       quality,
       autoLayout: false,
@@ -151,7 +158,7 @@ async function boot() {
     await loadPixelFonts();
     initPixelFont();
 
-    const app = createMp3App({ vc });
+    const app = createMp3App({ vc, prefs, onResolutionChange: fitStage });
     window.__biliMp3 = app;
     setupBackButton(app);
   } catch (err) {

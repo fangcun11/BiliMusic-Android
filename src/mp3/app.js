@@ -6,6 +6,7 @@ import { PixelUI, h, measureText } from '../ui/index.js';
 import * as defaultApi from '../bili/client.js';
 import { syncNativeMedia, stopNativeMedia, onNativeMediaCommand, onNativeMediaSeek } from '../native/mediaBridge.js';
 import { FRAME_RATES, BRIGHTNESS_STEPS, loadPrefs, savePrefs, normalizePrefs, restorePlayback } from '../state/persist.js';
+import { RESOLUTION_MODES, pickAppResolution, resolutionDisplay } from '../state/resolution.js';
 
 const W = 240, H = 480;
 const WHITE = '#ffffff';
@@ -132,17 +133,19 @@ export function createInitialState() {
     },
     settingsOpen: false,
     frameRate: 15,
+    resolutionMode: 'auto',
     led: { bloom: true, glass: true, brightness: 1, ghosting: true },
   };
 }
 
-export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true, prefs = null } = {}) {
+export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true, prefs = null, onResolutionChange = null } = {}) {
   const S = createInitialState();
   const saved = normalizePrefs(prefs || loadPrefs());
   S.liked = new Set(saved.liked);
   S.mode = saved.mode;
   S.qualityPref = saved.qualityPref;
   S.frameRate = saved.frameRate;
+  S.resolutionMode = saved.resolution;
   Object.assign(S.led, saved.led);
   let pendingRestore = saved.last;
   const ownsUi = !ui;
@@ -177,6 +180,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       mode: S.mode,
       qualityPref: S.qualityPref,
       frameRate: S.frameRate,
+      resolution: S.resolutionMode,
       led: S.led,
       last: {
         bvid: currentTrack()?.bvid || '',
@@ -533,6 +537,26 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     pixelUi.invalidate();
   }
 
+  function applyResolution(mode) {
+    const nextMode = RESOLUTION_MODES.includes(mode) ? mode : 'auto';
+    S.resolutionMode = nextMode;
+    const next = pickAppResolution(nextMode);
+    if (next.width !== vc.width || next.height !== vc.height) {
+      if (typeof vc.setResolution === 'function') {
+        vc.setResolution(next.width, next.height);
+      }
+      if (pixelUi && typeof pixelUi.setResolution === 'function') {
+        pixelUi.setResolution(vc.width, vc.height);
+      }
+      if (typeof onResolutionChange === 'function') {
+        try { onResolutionChange(next); } catch (_) { /* ignore */ }
+      }
+    }
+    persistNow();
+    pixelUi.invalidate();
+    return next;
+  }
+
   function setFrameRate(fps) {
     if (!FRAME_RATES.includes(fps)) return;
     S.frameRate = fps;
@@ -862,6 +886,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   function settingsRows() {
     return [
       { label: '刷新帧率', value: S.frameRate + ' 帧', action: 'setting-fps' },
+      { label: '虚拟屏比例', value: resolutionDisplay(S.resolutionMode), action: 'setting-resolution' },
       { label: '灯珠泛光', value: S.led.bloom ? '开' : '关', action: 'setting-bloom' },
       { label: '盖板玻璃', value: S.led.glass ? '开' : '关', action: 'setting-glass' },
       { label: '屏幕亮度', value: Math.round(S.led.brightness * 100) + '%', action: 'setting-bright' },
@@ -873,6 +898,9 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     if (action === 'setting-fps') {
       const idx = FRAME_RATES.indexOf(S.frameRate);
       setFrameRate(FRAME_RATES[(idx + 1) % FRAME_RATES.length]);
+    } else if (action === 'setting-resolution') {
+      const idx = RESOLUTION_MODES.indexOf(S.resolutionMode);
+      applyResolution(RESOLUTION_MODES[(idx + 1) % RESOLUTION_MODES.length]);
     } else if (action === 'setting-bloom') {
       applyLedSettings({ bloom: !S.led.bloom });
     } else if (action === 'setting-glass') {
@@ -889,9 +917,9 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   function drawSettingsScene(ui) {
     const scene = [];
     scene.push(h.hit({ x: -1000, y: -1000, w: 2000, h: 3000, id: 'settings-close', onTap: () => { S.settingsOpen = false; pixelUi.invalidate(); } }));
-    scene.push(h.hit({ x: 18, y: 104, w: 204, h: 230 }));
-    scene.push(rr(18, 104, 204, 230, 6, '#2a62d8', '#12328e'));
-    scene.push(ring(18, 104, 204, 230, 6, 1, '#a8d8ff'));
+    scene.push(h.hit({ x: 18, y: 104, w: 204, h: 264 }));
+    scene.push(rr(18, 104, 204, 264, 6, '#2a62d8', '#12328e'));
+    scene.push(ring(18, 104, 204, 264, 6, 1, '#a8d8ff'));
     scene.push(rr(18, 104, 204, 36, 6, '#5a9cf8', '#2f6ee0'));
     scene.push(rr(19, 139, 202, 1, 0, '#0c2a7e'));
     scene.push(...textShadow('显示设置', 120, 129, { size: 24, color: WHITE, align: 'center' }, '#0a2f9e'));
@@ -1303,6 +1331,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       toggleLike,
       setFrameRate,
       applyLedSettings,
+      applyResolution,
       setScreen,
       openSettings,
       clearSearch,
