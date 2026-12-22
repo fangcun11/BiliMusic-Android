@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   PREFS_KEY,
+  LEGACY_PREFS_KEY,
   DEFAULT_PREFS,
   normalizePrefs,
   loadPrefs,
@@ -25,7 +26,7 @@ describe('本地偏好规范化与持久化', () => {
       qualityPref: 2,
       frameRate: 15,
       resolution: 'auto',
-      led: { bloom: true, glass: true, brightness: 1, ghosting: true },
+      led: { bloom: true, glass: true, brightness: 1, ghosting: false },
       last: { bvid: '', posMs: 0 },
     });
     const p = normalizePrefs({ mode: 9, qualityPref: -1, frameRate: 99, resolution: 'bad', led: { brightness: 0.5, bloom: 'yes' }, last: { posMs: -50 } });
@@ -33,7 +34,7 @@ describe('本地偏好规范化与持久化', () => {
     expect(p.qualityPref).toBe(2);
     expect(p.frameRate).toBe(15);
     expect(p.resolution).toBe('auto');
-    expect(p.led).toEqual({ bloom: true, glass: true, brightness: 1, ghosting: true });
+    expect(p.led).toEqual({ bloom: true, glass: true, brightness: 1, ghosting: false });
     expect(p.last).toEqual({ bvid: '', posMs: 0 });
   });
 
@@ -57,6 +58,21 @@ describe('本地偏好规范化与持久化', () => {
     expect(loadPrefs(st)).toEqual(prefs);
     st.setItem(PREFS_KEY, '{bad json');
     expect(loadPrefs(st)).toEqual(normalizePrefs(null));
+  });
+
+  it('从 v1 旧存档迁移时保留其它偏好，但把默认开启的灯珠余辉重置为关', () => {
+    const st = memStorage();
+    st.setItem(LEGACY_PREFS_KEY, JSON.stringify({
+      liked: ['BV1'], mode: 2, frameRate: 30,
+      led: { bloom: false, glass: true, brightness: 0.8, ghosting: true },
+      last: { bvid: 'BV1', posMs: 5000 },
+    }));
+    const p = loadPrefs(st);
+    expect(p.liked).toEqual(['BV1']);
+    expect(p.mode).toBe(2);
+    expect(p.frameRate).toBe(30);
+    expect(p.led).toEqual({ bloom: false, glass: true, brightness: 0.8, ghosting: false });
+    expect(p.last).toEqual({ bvid: 'BV1', posMs: 5000 });
   });
 
   it('storage 不可用时不抛错', () => {

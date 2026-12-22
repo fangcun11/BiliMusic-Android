@@ -154,7 +154,7 @@ export function createInitialState() {
     settingsOpen: false,
     frameRate: 15,
     resolutionMode: 'auto',
-    led: { bloom: true, glass: true, brightness: 1, ghosting: true },
+    led: { bloom: true, glass: true, brightness: 1, ghosting: false },
   };
 }
 
@@ -905,10 +905,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   }
 
   function togglePlay() {
-    if (!S.tracks.length) {
-      if (!S.loadingRanking) loadRanking();
-      return;
-    }
+    if (!S.tracks.length) return;
     if (S.playing) {
       S._wantPlay = false;
       S.playing = false;
@@ -1032,7 +1029,8 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       bloom: S.led.bloom ? 1 : 0,
       glass: S.led.glass ? 1 : 0,
       brightness: S.led.brightness,
-      ghosting: S.led.ghosting ? 1 : 0,
+      ghosting: S.led.ghosting ? 0.35 : 0,
+      responseMs: 16,
     };
     try {
       if (vc?.led && typeof vc.led.setHardware === 'function') vc.led.setHardware(hardware);
@@ -2672,7 +2670,6 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   if (autoStart) {
     pixelUi.start();
     refreshAccount();
-    loadRanking();
   }
 
   const app = {

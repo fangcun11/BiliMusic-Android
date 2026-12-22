@@ -99,6 +99,15 @@ describe('首页账号 / 收藏夹布局', () => {
     app.destroy();
   });
 
+  it('初始播放队列为空，点播放也不会偷偷加载音乐区榜单', () => {
+    const { app, api } = makeApp();
+    expect(app.state.tracks).toEqual([]);
+    app.actions.togglePlay();
+    expect(api.getRanking).not.toHaveBeenCalled();
+    expect(app.state.tracks).toEqual([]);
+    app.destroy();
+  });
+
   it('首页包含账号块、搜索块、收藏块，以及合并后的底部音乐块', () => {
     const { app } = makeApp();
     app.state.screen = 'home';

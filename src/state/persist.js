@@ -4,7 +4,8 @@
  */
 import { RESOLUTION_MODES, DEFAULT_RESOLUTION_MODE } from './resolution.js';
 
-export const PREFS_KEY = 'bilimusic.prefs.v1';
+export const PREFS_KEY = 'bilimusic.prefs.v2';
+export const LEGACY_PREFS_KEY = 'bilimusic.prefs.v1';
 export const FRAME_RATES = [12, 15, 20, 30, 60];
 export const BRIGHTNESS_STEPS = [0.6, 0.8, 1.0];
 
@@ -14,7 +15,7 @@ export const DEFAULT_PREFS = Object.freeze({
   qualityPref: 2,
   frameRate: 15,
   resolution: DEFAULT_RESOLUTION_MODE,
-  led: Object.freeze({ bloom: true, glass: true, brightness: 1, ghosting: true }),
+  led: Object.freeze({ bloom: true, glass: true, brightness: 1, ghosting: false }),
   last: Object.freeze({ bvid: '', posMs: 0 }),
 });
 
@@ -59,7 +60,17 @@ export function loadPrefs(storage = defaultStorage()) {
   if (!storage) return normalizePrefs(null);
   try {
     const raw = storage.getItem(PREFS_KEY);
-    return normalizePrefs(raw ? JSON.parse(raw) : null);
+    if (raw) return normalizePrefs(JSON.parse(raw));
+    // v1 曾把“灯珠余辉”默认设为开；升级时保留其它偏好，但把余辉重置为关，避免旧存档继续拖影。
+    const legacy = storage.getItem(LEGACY_PREFS_KEY);
+    if (legacy) {
+      const old = JSON.parse(legacy);
+      if (old && typeof old === 'object') {
+        old.led = { ...(old.led && typeof old.led === 'object' ? old.led : {}), ghosting: false };
+      }
+      return normalizePrefs(old);
+    }
+    return normalizePrefs(null);
   } catch (_) {
     return normalizePrefs(null);
   }
