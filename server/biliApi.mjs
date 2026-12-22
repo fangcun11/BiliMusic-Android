@@ -405,6 +405,16 @@ async function oiGetLyric(id) {
   return typeof json.message === 'string' && json.message.includes('[') ? json.message : '';
 }
 
+function playerPayloadMatches(json, bvid, cid) {
+  const d = json?.data;
+  if (!d) return false;
+  const gotCid = Number(d.cid) || 0;
+  if (gotCid && gotCid !== Number(cid)) return false;
+  const gotBvid = String(d.bvid || '').trim();
+  if (gotBvid && gotBvid !== String(bvid || '').trim()) return false;
+  return true;
+}
+
 async function fetchLyrics(bvid, cid, track = null) {
   if (!cid) {
     const pages = await pageList(bvid);
@@ -420,7 +430,7 @@ async function fetchLyrics(bvid, cid, track = null) {
   let chosen = null;
   try {
     let json = await fetchJson(`https://api.bilibili.com/x/player/v2?bvid=${encodeURIComponent(bvid)}&cid=${cid}`);
-    let subtitles = json?.data?.subtitle?.subtitles || [];
+    let subtitles = playerPayloadMatches(json, bvid, cid) ? (json?.data?.subtitle?.subtitles || []) : [];
     chosen = pickChineseSubtitle(subtitles);
     if (!chosen) {
       try {
@@ -431,7 +441,7 @@ async function fetchLyrics(bvid, cid, track = null) {
           wts: Math.floor(Date.now() / 1000),
         }, mixinKey(wbi.img, wbi.sub));
         json = await fetchJson('https://api.bilibili.com/x/player/wbi/v2?' + params);
-        subtitles = json?.data?.subtitle?.subtitles || [];
+        subtitles = playerPayloadMatches(json, bvid, cid) ? (json?.data?.subtitle?.subtitles || []) : [];
         chosen = pickChineseSubtitle(subtitles);
       } catch (_) { /* WBI 兜底失败按无字幕处理 */ }
     }
@@ -448,7 +458,7 @@ async function fetchLyrics(bvid, cid, track = null) {
   } catch (_) { /* 字幕接口异常时继续尝试歌词库 */ }
 
   const qq = await qqPromise;
-  const picked = chooseLyricResult({ subtitleLines, qq, track });
+  const picked = chooseLyricResult({ subtitleLines, qq });
   return picked.lines
     ? { lines: picked.lines, source: picked.source, reason: picked.reason || '' }
     : { lines: null };

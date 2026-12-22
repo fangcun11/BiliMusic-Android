@@ -153,62 +153,31 @@ describe('Android 原生直连请求链路（mock CapacitorHttp）', () => {
     expect(res.lines.map((l) => l.s)).toEqual(['识别错的歌词一', '识别错的歌词二', '识别错的歌词三']);
   });
 
-  it('原生歌词：B 站字幕整轨是别的视频文案时，自动回退到强匹配歌词库', async () => {
+  it('原生歌词：被锁定的 zh-Hans 平台 AI 字幕优先于未锁定的 zh-CN 轨', async () => {
     httpState.responder = (opts) => {
       const u = opts.url;
       if (u.includes('/x/player/v2')) {
-        return jsonResponse({ code: 0, data: { subtitle: { subtitles: [
-          { lan: 'ai-zh', subtitle_url: '//aisubtitle.hdslb.com/bfs/subtitle/wrong.json' },
-        ] } } });
+        return jsonResponse({ code: 0, data: {
+          bvid: 'BV1ic411u79d', cid: 1156107948,
+          subtitle: { subtitles: [
+            {
+              lan: 'zh-CN', lan_doc: '中文（中国）', is_lock: false,
+              subtitle_url: '//i0.hdslb.com/bfs/subtitle/quote.json',
+            },
+            {
+              lan: 'zh-Hans', lan_doc: '中文（简体）', is_lock: true, ai_type: 0, ai_status: 0,
+              subtitle_url: '//aisubtitle.hdslb.com/bfs/subtitle/asr.json?auth_key=1',
+            },
+          ] },
+        } });
       }
-      if (u.includes('wrong.json')) {
+      if (u.includes('asr.json')) {
         return { status: 200, data: JSON.stringify({ body: [
-          { from: 1, to: 8, content: '生气的时候' },
-          { from: 20, to: 26, content: '踢石头疼的是自己的脚' },
-          { from: 30, to: 36, content: '有些人有些事只要你不在乎' },
+          { from: 25.74, to: 28, content: '红尘的世界没有岸' },
+          { from: 172.01, to: 175, content: '♪ 择日飞仙 ♪' },
         ] }) };
       }
-      if (u.includes('QQMusicLyric') && u.includes('keyword=')) {
-        return jsonResponse({ code: 1, data: { items: [
-          { id: 415251127, name: '择日飞仙', singer: ['王朝1982'], duration: 200 },
-        ] } });
-      }
-      if (u.includes('QQMusicLyric') && u.includes('id=415251127')) {
-        return jsonResponse({ code: 1, data: { content: [
-          '[00:25.74]红尘的世界没有岸',
-          '[03:12.00]何不择日再飞仙',
-        ].join('\n') } });
-      }
-      throw new Error('unexpected ' + u);
-    };
-    const res = await native.getLyrics('BV1ic411u79d', 1156107948, {
-      title: '择日飞仙 完整版', artist: '', duration: 202,
-    });
-    expect(res.source).toBe('qq');
-    expect(res.reason).toBe('bili_title_mismatch');
-    expect(res.lines.map((l) => l.s)).toEqual(['红尘的世界没有岸', '何不择日再飞仙']);
-  });
-
-  it('原生歌词：多条字幕轨时跳过串轨字幕，继续尝试下一条正确中文字幕', async () => {
-    httpState.responder = (opts) => {
-      const u = opts.url;
-      if (u.includes('/x/player/v2')) {
-        return jsonResponse({ code: 0, data: { subtitle: { subtitles: [
-          { lan: 'ai-zh', subtitle_url: '//aisubtitle.hdslb.com/bfs/subtitle/wrong2.json' },
-          { lan: 'zh-CN', subtitle_url: '//aisubtitle.hdslb.com/bfs/subtitle/right.json' },
-        ] } } });
-      }
-      if (u.includes('wrong2.json')) {
-        return { status: 200, data: JSON.stringify({ body: [
-          { from: 1, to: 30, content: '完全无关的语录字幕' },
-        ] }) };
-      }
-      if (u.includes('right.json')) {
-        return { status: 200, data: JSON.stringify({ body: [
-          { from: 25, to: 28, content: '红尘的世界没有岸' },
-          { from: 190, to: 195, content: '何不择日再飞仙' },
-        ] }) };
-      }
+      if (u.includes('quote.json')) throw new Error('不应请求未锁定的 zh-CN 轨');
       if (u.includes('QQMusicLyric') && u.includes('keyword=')) {
         return jsonResponse({ code: 1, data: { items: [
           { id: 415251127, name: '择日飞仙', singer: ['王朝1982'], duration: 200 },
@@ -224,8 +193,21 @@ describe('Android 原生直连请求链路（mock CapacitorHttp）', () => {
     });
     expect(res.source).toBe('bili');
     expect(res.reason).toBe('bili');
-    expect(res.meta.lang).toBe('zh-CN');
-    expect(res.lines.map((l) => l.s)).toEqual(['红尘的世界没有岸', '何不择日再飞仙']);
+    expect(res.meta.lang).toBe('zh-Hans');
+    expect(res.meta.locked).toBe(true);
+    expect(res.lines).toEqual([
+      { t: 25740, s: '红尘的世界没有岸' },
+      { t: 172010, s: '择日飞仙' },
+    ]);
+    expect(httpState.calls.some((c) => c.url.includes('quote.json'))).toBe(false);
+  });
+
+  it('player/v2 返回的 bvid/cid 与请求不一致时判定为不属于当前视频', () => {
+    expect(native.playerPayloadMatches({ data: { bvid: 'BV1', cid: 2 } }, 'BV1', 2)).toBe(true);
+    expect(native.playerPayloadMatches({ data: { subtitle: {} } }, 'BV1', 2)).toBe(true);
+    expect(native.playerPayloadMatches({ data: { bvid: 'BV1', cid: 3 } }, 'BV1', 2)).toBe(false);
+    expect(native.playerPayloadMatches({ data: { bvid: 'BV9', cid: 2 } }, 'BV1', 2)).toBe(false);
+    expect(native.playerPayloadMatches({}, 'BV1', 2)).toBe(false);
   });
 
   it('读取 B 站中文字幕并转成歌词行', async () => {

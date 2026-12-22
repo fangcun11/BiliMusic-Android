@@ -105,12 +105,25 @@ export function queryCandidates(raw) {
 
 /* ================= B 站字幕 ================= */
 
+/**
+ * B 站字幕轨里 `is_lock` 只表示 UP 主锁定了字幕版本（不允许别人改稿），
+ * 并不表示不能读取；不能把它当成不可用过滤掉。
+ * 平台 AI 字幕（ASR）可能挂在 `ai-zh`，也可能挂在 `zh-Hans` 等中文轨上，
+ * 但文件都在 aisubtitle.hdslb.com；人工投稿的 CC 字幕则通常在 i0.hdslb.com。
+ */
+export function isPlatformAiSubtitle(s) {
+  const url = String(s?.subtitle_url || s?.subtitle_url_v2 || '').toLowerCase();
+  const doc = String(s?.lan_doc || '');
+  return url.includes('aisubtitle.hdslb.com') || /自动生成|AI\s*字幕/i.test(doc);
+}
+
 export function rankChineseSubtitles(subtitles) {
-  const list = (subtitles || []).filter((s) => s && !s.is_lock && (s.subtitle_url || s.subtitle_url_v2));
-  // 沿用旧版优先级：AI 中文字幕 > 人工中文 > 其它中文变体 > 首个可用轨道。
+  const list = (subtitles || []).filter((s) => s && (s.subtitle_url || s.subtitle_url_v2));
+  // 旧版玩法优先级：平台 AI 中文字幕（含被 UP 锁定的版本）> 人工中文 > 其它中文变体。
   const score = (s) => {
     const lan = String(s.lan || '').toLowerCase();
-    if (lan.startsWith('ai-zh')) return 0;
+    const chinese = lan.startsWith('zh') || lan.startsWith('ai-zh');
+    if (chinese && (lan.startsWith('ai-zh') || isPlatformAiSubtitle(s))) return 0;
     if (lan === 'zh-cn' || lan === 'zh-hans' || lan === 'zh') return 1;
     if (lan.startsWith('zh')) return 2;
     return 3;
@@ -145,15 +158,10 @@ export function isSubtitleMarker(text) {
 export function subtitleToLines(subJson) {
   const body = Array.isArray(subJson?.body) ? subJson.body : [];
   return body
-    .map((row) => {
-      const line = {
-        t: Math.round(Number(row?.from || 0) * 1000),
-        s: cleanLyricText(cleanSubtitleLine(row?.content)),
-      };
-      const end = Number(row?.to);
-      if (Number.isFinite(end) && end > 0) line.e = Math.round(end * 1000);
-      return line;
-    })
+    .map((row) => ({
+      t: Math.round(Number(row?.from || 0) * 1000),
+      s: cleanLyricText(cleanSubtitleLine(row?.content)),
+    }))
     .filter((row) => row.s && !isSubtitleMarker(row.s))
     .sort((a, b) => a.t - b.t);
 }
@@ -332,64 +340,13 @@ export async function resolveQqLyric(track, { search, getLyric } = {}) {
   }
 }
 
-function titleShingles(title) {
-  const t = norm(cleanTitle(title));
-  if (!t) return [];
-  if (t.length <= 2) return [t];
-  const out = new Set();
-  for (let i = 0; i < t.length - 1; i++) out.add(t.slice(i, i + 2));
-  return [...out];
-}
-
-/** 歌词文本命中歌名关键词的数量：用于发现“整轨字幕串到别的视频”的异常。 */
-export function titleHitCount(lines, title) {
-  const shingles = titleShingles(title);
-  if (!shingles.length) return 0;
-  const text = norm((Array.isArray(lines) ? lines : []).map((l) => l?.s || '').join(''));
-  if (!text) return 0;
-  return shingles.filter((g) => text.includes(g)).length;
-}
-
-/** 字幕/歌词覆盖到的最晚时间（有 end 优先用 end），用来识别只覆盖几十秒的错轨。 */
-export function lyricCoverage(lines, durationMs) {
-  const dur = Number(durationMs) || 0;
-  if (!(dur > 0)) return 0;
-  let last = 0;
-  for (const line of Array.isArray(lines) ? lines : []) {
-    if (!line) continue;
-    const end = Number(line.e) > 0 ? Number(line.e) : Number(line.t) || 0;
-    if (end > last) last = end;
-  }
-  return Math.max(0, Math.min(1, last / dur));
-}
-
-/** 歌词来源选择：同视频 B 站字幕（含 AI 字幕）优先；字幕明显串轨时改用强匹配歌词库。 */
-export function chooseLyricResult({ subtitleLines = [], qq = null, track = null } = {}) {
+/** 歌词来源选择：同视频 B 站字幕（含 AI 字幕）优先；只有完全无字幕时才用歌词库兜底。 */
+export function chooseLyricResult({ subtitleLines = [], qq = null } = {}) {
   const sub = (Array.isArray(subtitleLines) ? subtitleLines : []).filter((l) => l && l.s);
   const qqLines = qq && Array.isArray(qq.lines) && qq.lines.length ? qq.lines : null;
-  // 同视频字幕和音频天然共用一条时间轴：只要 B 站有字幕（含 AI 字幕）就优先使用。
-  // 但实测有账号拿到过整轨属于其他视频的字幕：字幕文本完全不含歌名关键词，而歌词库强匹配
-  // 同时命中歌名；或字幕只覆盖音频开头一小段而歌词库覆盖完整时长。这两种情况判定为串轨，
-  // 自动回退歌词库，避免整屏显示另一条视频的文案。
-  if (sub.length > 0) {
-    if (qqLines && qq?.strong) {
-      const title = String(track?.title || '');
-      if (title) {
-        const subHits = titleHitCount(sub, title);
-        const qqHits = titleHitCount(qqLines, title);
-        if (qqHits > 0 && subHits === 0) {
-          return { lines: qqLines, source: 'qq', reason: 'bili_title_mismatch' };
-        }
-      }
-      const durationMs = (Number(track?.duration) || 0) * 1000;
-      if (durationMs > 0
-        && lyricCoverage(sub, durationMs) < 0.45
-        && lyricCoverage(qqLines, durationMs) > 0.55) {
-        return { lines: qqLines, source: 'qq', reason: 'bili_coverage_mismatch' };
-      }
-    }
-    return { lines: sub, source: 'bili', reason: 'bili' };
-  }
+  // 同视频字幕和音频天然共用一条时间轴，不再做内容匹配或回退；
+  // 选错字幕轨应从轨道选择本身修正。
+  if (sub.length > 0) return { lines: sub, source: 'bili', reason: 'bili' };
   if (qqLines) return { lines: qqLines, source: 'qq', reason: 'qq_no_subtitle' };
   return { lines: null, source: 'none', reason: 'none' };
 }

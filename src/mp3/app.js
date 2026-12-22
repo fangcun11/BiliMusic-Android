@@ -1654,10 +1654,10 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     let sourceText = '歌词：暂无';
     if (S.lyricSource === 'bili') {
       const lang = meta.lang ? ` ${meta.lang}` : '';
-      sourceText = `歌词：B站字幕${lang}·${meta.subCount || 0}行`;
+      const locked = meta.locked ? '·已锁定' : '';
+      sourceText = `歌词：B站字幕${lang}${locked}·${meta.subCount || 0}行`;
     } else if (S.lyricSource === 'qq') {
-      const fallback = S.lyricReason === 'bili_title_mismatch' || S.lyricReason === 'bili_coverage_mismatch';
-      sourceText = fallback ? '歌词：歌词库（B站字幕异常）' : '歌词：歌词库';
+      sourceText = '歌词：歌词库（无B站字幕）';
     }
     const idText = tr ? `${tr.bvid} / ${meta.cid || tr.cid || '-'}` : '';
     if (!tr && !S.lyricSource) return Box({ w: 'fill', h: 1, fill: '#0c2a7e' });

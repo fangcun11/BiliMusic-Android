@@ -8,8 +8,9 @@ import {
   pickBestCandidate,
   resolveQqLyric,
   chooseLyricResult,
-  titleHitCount,
-  lyricCoverage,
+  pickChineseSubtitle,
+  rankChineseSubtitles,
+  isPlatformAiSubtitle,
 } from '../src/bili/lyrics.js';
 
 describe('歌词解析与歌词库匹配', () => {
@@ -88,11 +89,36 @@ describe('歌词解析与歌词库匹配', () => {
     expect(chooseLyricResult({ subtitleLines: [], qq: null })).toEqual({ lines: null, source: 'none', reason: 'none' });
   });
 
-  it('B 站字幕整轨串到别的视频时，回退到命中歌名的强匹配歌词', () => {
+  it('平台 AI 字幕被 UP 锁定(is_lock)并挂在 zh-Hans 时，仍优先于未锁定的 zh-CN 人工轨', () => {
+    const subtitles = [
+      {
+        lan: 'zh-CN', lan_doc: '中文（中国）', is_lock: false,
+        subtitle_url: '//i0.hdslb.com/bfs/subtitle/quote.json',
+      },
+      {
+        lan: 'zh-Hans', lan_doc: '中文（简体）', is_lock: true, ai_type: 0, ai_status: 0,
+        subtitle_url: '//aisubtitle.hdslb.com/bfs/subtitle/asr.json?auth_key=1',
+      },
+    ];
+    expect(isPlatformAiSubtitle(subtitles[0])).toBe(false);
+    expect(isPlatformAiSubtitle(subtitles[1])).toBe(true);
+    expect(pickChineseSubtitle(subtitles)).toBe(subtitles[1]);
+    expect(rankChineseSubtitles(subtitles).map((s) => s.lan)).toEqual(['zh-Hans', 'zh-CN']);
+  });
+
+  it('is_lock 不参与字幕可用性过滤：被锁定的 ai-zh 轨仍然可选', () => {
+    const subtitles = [
+      { lan: 'zh-CN', subtitle_url: '//i0.hdslb.com/bfs/subtitle/quote.json', is_lock: false },
+      { lan: 'ai-zh', subtitle_url: '//aisubtitle.hdslb.com/bfs/subtitle/ai.json', is_lock: true },
+    ];
+    expect(pickChineseSubtitle(subtitles)).toBe(subtitles[1]);
+  });
+
+  it('来源选择不做内容校验回退：B 站有字幕就原样使用', () => {
     const subtitleLines = [
       { t: 1000, s: '生气的时候' },
       { t: 20000, s: '踢石头疼的是自己的脚' },
-      { t: 32000, s: '有些人有些事只要你不在乎', e: 36000 },
+      { t: 32000, s: '有些人有些事只要你不在乎' },
     ];
     const qq = {
       strong: true,
@@ -101,38 +127,8 @@ describe('歌词解析与歌词库匹配', () => {
         { t: 173000, s: '何不择日再飞仙' },
       ],
     };
-    const track = { title: '择日飞仙 完整版', duration: 202 };
-    const res = chooseLyricResult({ subtitleLines, qq, track });
-    expect(res.source).toBe('qq');
-    expect(res.reason).toBe('bili_title_mismatch');
-    expect(res.lines).toBe(qq.lines);
-  });
-
-  it('字幕只覆盖音频开头一小段而歌词库覆盖完整时长时，判定串轨并回退', () => {
-    const subtitleLines = [
-      { t: 1000, s: '无关文案' }, { t: 20000, s: '另一段无关文案', e: 30000 },
-    ];
-    const qq = {
-      strong: true,
-      lines: [{ t: 10000, s: '第一句' }, { t: 180000, s: '最后一句' }],
-    };
-    const res = chooseLyricResult({
-      subtitleLines, qq, track: { title: '无标题关键词的歌', duration: 202 },
-    });
-    expect(res.source).toBe('qq');
-    expect(res.reason).toBe('bili_coverage_mismatch');
-  });
-
-  it('字幕与歌名匹配且覆盖完整时继续优先 B 站字幕', () => {
-    const subtitleLines = [
-      { t: 25000, s: '♪ 红尘的世界没有岸 ♪', e: 28000 },
-      { t: 59000, s: '♪ 何不择日再飞仙 ♪', e: 61000 },
-      { t: 190000, s: '♪ 择日成仙 ♪', e: 195000 },
-    ];
-    const qq = { strong: true, lines: [{ t: 25740, s: '红尘的世界没有岸' }, { t: 190000, s: '择日成仙' }] };
-    const track = { title: '择日飞仙 完整版', duration: 202 };
-    expect(titleHitCount(subtitleLines, track.title)).toBeGreaterThan(0);
-    expect(lyricCoverage(subtitleLines, 202000)).toBeGreaterThan(0.9);
-    expect(chooseLyricResult({ subtitleLines, qq, track })).toMatchObject({ source: 'bili', reason: 'bili' });
+    const res = chooseLyricResult({ subtitleLines, qq, track: { title: '择日飞仙 完整版', duration: 202 } });
+    expect(res.source).toBe('bili');
+    expect(res.lines).toEqual(subtitleLines);
   });
 });
