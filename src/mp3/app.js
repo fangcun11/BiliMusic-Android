@@ -33,6 +33,14 @@ import {
   formatCacheLimit,
   formatBytes as formatCacheBytes,
 } from '../bili/autoCache.js';
+import {
+  createAudioFx,
+  EQ_PRESETS,
+  flatGains,
+  presetGainList,
+  nextPresetKey,
+  nextBoostDb,
+} from './audioFx.js';
 
 const WHITE = '#ffffff';
 const PINK = '#ff4fd8';
@@ -129,6 +137,12 @@ export function createInitialState() {
     cacheTotal: 0,
     cacheCount: 0,
     cacheBusy: false,
+    fxEnabled: false,
+    loudnessLeveling: true,
+    eqPreset: 'flat',
+    eqBands: flatGains(),
+    boostDb: 0,
+    fxOpen: false,
     liked: new Set(),
     lyricFloat: 0,
     lyrics: null,
@@ -177,6 +191,11 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   S.qualityPref = saved.qualityPref;
   S.autoCache = Boolean(saved.autoCache);
   S.cacheLimitMb = normalizeCacheLimitMb(saved.cacheLimitMb);
+  S.fxEnabled = Boolean(saved.fxEnabled);
+  S.loudnessLeveling = Boolean(saved.loudnessLeveling);
+  S.eqPreset = saved.eqPreset;
+  S.eqBands = presetGainList(S.eqPreset);
+  S.boostDb = saved.boostDb;
   S.frameRate = saved.frameRate;
   S.resolutionMode = saved.resolution;
   Object.assign(S.led, saved.led);
@@ -184,6 +203,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   const ownsUi = !ui;
   const pixelUi = ui || new PixelUI(vc, { fps: S.frameRate });
   const client = api;
+  const fx = createAudioFx();
 
   let audioEl = audio || null;
   let audioOwned = !audio;
@@ -204,6 +224,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   let destroyed = false;
   let sincePersist = 0;
   let lastMediaSec = -1;
+  let fxResumeTimer = 0;
 
   function currentTrack() {
     return S.tracks[S.cur] || null;
@@ -217,6 +238,11 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       qualityPref: S.qualityPref,
       autoCache: S.autoCache,
       cacheLimitMb: S.cacheLimitMb,
+      fxEnabled: S.fxEnabled,
+      loudnessLeveling: S.loudnessLeveling,
+      eqPreset: S.eqPreset,
+      eqBands: S.eqBands,
+      boostDb: S.boostDb,
       frameRate: S.frameRate,
       resolution: S.resolutionMode,
       led: S.led,
@@ -807,6 +833,127 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     pixelUi.invalidate();
   }
 
+  /* ================= 音效与均衡器（重写版） ================= */
+
+  function fxSupported() {
+    try {
+      return typeof fx.supported === 'function' && fx.supported();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function fxAttached() {
+    try {
+      return fxSupported() && typeof fx.isAttached === 'function' && fx.isAttached();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /** Web 预览时远端音频与页面不同源；接上 Web Audio 后必须带 CORS，否则输出静音。 */
+  function needsAudioCors(url) {
+    if (!url || !/^https?:/i.test(String(url))) return false;
+    try {
+      const loc = globalThis.location;
+      if (!loc || !loc.origin) return false;
+      return new URL(String(url), loc.href).origin !== loc.origin;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function stopFxResumeTimer() {
+    if (!fxResumeTimer) return;
+    try { clearInterval(fxResumeTimer); } catch (_) { /* ignore */ }
+    fxResumeTimer = 0;
+  }
+
+  function ensureFxResumeTimer() {
+    if (fxResumeTimer || typeof setInterval !== 'function') return;
+    fxResumeTimer = setInterval(() => {
+      // 一旦接入过 Web Audio，即使后来关掉音效直通，也仍经过 AudioContext；
+      // 后台 WebView 把它挂起时同样需要唤回，否则会出现进度在走但没声。
+      if (!destroyed && S.playing && fxAttached()) fx.resume();
+    }, 1800);
+    if (fxResumeTimer && typeof fxResumeTimer.unref === 'function') fxResumeTimer.unref();
+  }
+
+  /** 把当前状态同步给音效链路；开启时必须确保当前 audioEl 已接入。 */
+  function applyFxSettings() {
+    if (!fxSupported()) return false;
+    if (S.fxEnabled) {
+      if (!audioEl || !fx.attach(audioEl)) return false;
+    }
+    fx.setPreset(S.eqPreset);
+    fx.setLoudnessLeveling(S.loudnessLeveling);
+    fx.setBoost(S.boostDb);
+    fx.setEnabled(S.fxEnabled);
+    if (S.fxEnabled) {
+      fx.resume();
+      ensureFxResumeTimer();
+    }
+    return true;
+  }
+
+  function toggleFxEnabled() {
+    if (!fxSupported()) return;
+    if (S.fxEnabled) {
+      S.fxEnabled = false;
+      fx.setEnabled(false);
+      persistNow();
+      pixelUi.invalidate();
+      return;
+    }
+    if (!audioEl || !fx.attach(audioEl)) return;
+    const currentUrl = audioEl.currentSrc || audioEl.src || '';
+    const reloadForCors = needsAudioCors(currentUrl) && audioEl.crossOrigin !== 'anonymous';
+    S.fxEnabled = true;
+    fx.resetTrack();
+    applyFxSettings();
+    if (reloadForCors) {
+      // 已经用非 CORS 方式加载过的远端音源只能重新载入一次，否则 Web Audio 拿到的是静音。
+      try { audioEl.crossOrigin = 'anonymous'; } catch (_) { /* ignore */ }
+      S._pendingSeekMs = Math.max(0, Math.round((audioEl.currentTime || S.pos / 1000 || 0) * 1000));
+      attachAudioCandidate(loadToken, Boolean(S._wantPlay)).catch(() => {});
+    }
+    persistNow();
+    pixelUi.invalidate();
+  }
+
+  function toggleLoudnessLeveling() {
+    S.loudnessLeveling = !S.loudnessLeveling;
+    applyFxSettings();
+    persistNow();
+    pixelUi.invalidate();
+  }
+
+  function cycleEqPreset() {
+    S.eqPreset = nextPresetKey(S.eqPreset);
+    S.eqBands = presetGainList(S.eqPreset);
+    applyFxSettings();
+    persistNow();
+    pixelUi.invalidate();
+  }
+
+  function cycleFxBoost() {
+    S.boostDb = nextBoostDb(S.boostDb);
+    applyFxSettings();
+    persistNow();
+    pixelUi.invalidate();
+  }
+
+  function resetFx() {
+    S.eqPreset = 'flat';
+    S.eqBands = presetGainList('flat');
+    S.boostDb = 0;
+    S.loudnessLeveling = true;
+    applyFxSettings();
+    if (fxSupported() && fx.isAttached()) fx.resetTrack();
+    persistNow();
+    pixelUi.invalidate();
+  }
+
   /* ================= 音频播放 ================= */
 
   function updateDurationFromAudio() {
@@ -859,6 +1006,10 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     if (S._pendingSeekMs != null) audioEl.dataset.pendingSeek = String(S._pendingSeekMs);
     else delete audioEl.dataset.pendingSeek;
     audioEl.dataset.candidate = String(audioCandidateIdx);
+    try {
+      if ((S.fxEnabled || fxAttached()) && needsAudioCors(candidate.url)) audioEl.crossOrigin = 'anonymous';
+      else if (audioEl.crossOrigin) audioEl.crossOrigin = null;
+    } catch (_) { /* ignore */ }
     audioEl.src = candidate.url;
     try { audioEl.load(); } catch (_) { /* ignore */ }
     if (autoplay) return playAudioNow(attempt, token);
@@ -872,6 +1023,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     S._wantPlay = true;
     S.playing = true;
     pixelUi.invalidate();
+    if (fxAttached()) fx.resume();
     let p;
     try {
       p = audioEl.play();
@@ -947,6 +1099,13 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     updateMediaMetadata(track);
     updateMediaPlaybackState();
 
+    if (fxAttached()) {
+      fx.resume();
+      fx.resetTrack();
+    } else if (S.fxEnabled && fxSupported() && audioEl && fx.attach(audioEl)) {
+      fx.resume();
+      fx.resetTrack();
+    }
     if (audioEl) {
       try { audioEl.pause(); } catch (_) { /* ignore */ }
     }
@@ -1193,6 +1352,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     pixelUi.beginTransition();
     S.screen = sc;
     S.settingsOpen = false;
+    S.fxOpen = false;
     if (sc !== 'search') {
       S.searchFocused = false;
       pixelUi.blurIme();
@@ -1202,13 +1362,15 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
 
   function openSettings() {
     S.settingsOpen = true;
+    S.fxOpen = false;
     if (cacheSupported()) void refreshCacheStats();
     pixelUi.invalidate();
   }
 
   function handleBack() {
     if (S.settingsOpen) {
-      S.settingsOpen = false;
+      if (S.fxOpen) S.fxOpen = false;
+      else S.settingsOpen = false;
       pixelUi.invalidate();
       return true;
     }
@@ -1739,6 +1901,14 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       { label: '屏幕亮度', value: Math.round(S.led.brightness * 100) + '%', action: 'setting-bright' },
       { label: '灯珠余辉', value: S.led.ghosting ? '开' : '关', action: 'setting-ghost' },
     ];
+    if (fxSupported()) {
+      const presetLabel = EQ_PRESETS[S.eqPreset]?.label || '默认';
+      rows.push({
+        label: '声场均衡',
+        value: S.fxEnabled ? `开·${presetLabel}` : '关',
+        action: 'setting-fx',
+      });
+    }
     if (cacheSupported()) {
       rows.push({ label: '自动缓存', value: S.autoCache ? '开' : '关', action: 'setting-autocache' });
       if (S.autoCache) {
@@ -1770,6 +1940,20 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       applyLedSettings({ brightness: BRIGHTNESS_STEPS[(idx + 1) % BRIGHTNESS_STEPS.length] });
     } else if (action === 'setting-ghost') {
       applyLedSettings({ ghosting: !S.led.ghosting });
+    } else if (action === 'setting-fx') {
+      S.fxOpen = true;
+    } else if (action === 'fx-enabled') {
+      toggleFxEnabled();
+    } else if (action === 'fx-loudness') {
+      toggleLoudnessLeveling();
+    } else if (action === 'fx-preset') {
+      cycleEqPreset();
+    } else if (action === 'fx-boost') {
+      cycleFxBoost();
+    } else if (action === 'fx-reset') {
+      resetFx();
+    } else if (action === 'fx-back') {
+      S.fxOpen = false;
     } else if (action === 'setting-autocache') {
       toggleAutoCache();
     } else if (action === 'setting-cache-limit') {
@@ -1855,6 +2039,92 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
                   children: rowNodes,
                 }),
                 lyricDiagNode(),
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
+  }
+
+  /* ---------- 音效与均衡器面板 ---------- */
+
+  function fxRows() {
+    const rows = [
+      { label: '音效开关', value: S.fxEnabled ? '开' : '关', action: 'fx-enabled' },
+    ];
+    if (S.fxEnabled) {
+      rows.push({ label: '自动响度均衡', value: S.loudnessLeveling ? '开' : '关', action: 'fx-loudness' });
+      rows.push({ label: '均衡预设', value: EQ_PRESETS[S.eqPreset]?.label || '默认', action: 'fx-preset' });
+      rows.push({ label: '音量增强', value: S.boostDb > 0 ? `+${S.boostDb} dB` : '关闭', action: 'fx-boost' });
+      rows.push({ label: '恢复默认', value: '重置', action: 'fx-reset' });
+    }
+    rows.push({ label: '返回设置', value: '设置', action: 'fx-back' });
+    return rows;
+  }
+
+  function fxView(ui) {
+    const rows = fxRows();
+    const rowNodes = [];
+    rows.forEach((r, idx) => {
+      rowNodes.push(Pressable({
+        id: r.action, w: 'fill', h: 32, r: 4, pressFill: WHITE,
+        padding: { l: 6, r: 6 },
+        onTap: () => activateSetting(r.action),
+        children: ({ pressed }) => Row({
+          w: 'fill', h: 'fill', align: 'center',
+          children: [
+            Text({ text: r.label, size: 12, color: pressed ? INV : WHITE, flex: 1 }),
+            Text({ text: r.value, size: 12, color: pressed ? INV : CYAN, align: 'right' }),
+          ],
+        }),
+      }));
+      if (idx < rows.length - 1) {
+        rowNodes.push(Box({ w: 'fill', h: 1, fill: '#2f63cc' }));
+      }
+    });
+    const note = !S.fxEnabled
+      ? '开启后可调均衡预设、响度均衡与音量增强'
+      : (S.loudnessLeveling ? '自动响度均衡已开启，会平滑拉平歌曲大小声' : '自动响度均衡已关闭，按原始响度播放');
+    const width = (pixelUi && pixelUi.width) || (vc && vc.width) || 256;
+    return Stack({
+      w: 'fill', h: 'fill',
+      children: [
+        Pressable({
+          id: 'fx-close', x: 0, y: 0, w: 'fill', h: 'fill',
+          onTap: () => { S.fxOpen = false; S.settingsOpen = false; pixelUi.invalidate(); },
+        }),
+        Pressable({
+          id: 'fx-panel', x: 12, right: 12, w: 'fill', alignY: 'center',
+          r: 6, fill: '#2a62d8', fill2: '#12328e', stroke: '#a8d8ff', strokeWidth: 1,
+          children: [
+            Column({
+              w: 'fill',
+              children: [
+                Stack({
+                  w: 'fill', h: 36, fill: '#5a9cf8', fill2: '#2f6ee0', r: 5,
+                  children: [
+                    Text({
+                      text: '声场均衡', size: 24, color: WHITE, align: 'center', shadow: '#0a2f9e',
+                      x: 0, right: 0, w: 'fill', alignY: 'center',
+                    }),
+                  ],
+                }),
+                Box({ w: 'fill', h: 1, fill: '#0c2a7e' }),
+                Column({
+                  w: 'fill', padding: { l: 6, r: 6, t: 2, b: 2 }, gap: 0,
+                  children: rowNodes,
+                }),
+                Box({ w: 'fill', h: 1, fill: '#2f63cc' }),
+                Column({
+                  w: 'fill', padding: { l: 6, r: 6, t: 4, b: 6 },
+                  children: [
+                    Text({
+                      text: fitText(note, 10, Math.max(60, width - 48)),
+                      size: 10, color: TXT2, align: 'center',
+                    }),
+                  ],
+                }),
               ],
             }),
           ],
@@ -2599,7 +2869,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     else if (S.screen === 'favSongs') page = withHookScope('page:favSongs', () => favSongsView(ui, now));
     else page = withHookScope('page:home', () => homeView(ui, now));
     const children = [page];
-    if (S.settingsOpen) children.push(withHookScope('overlay:settings', () => settingsView(ui)));
+    if (S.settingsOpen) children.push(withHookScope('overlay:settings', () => (S.fxOpen ? fxView(ui) : settingsView(ui))));
     return RootCanvas({ background: palette, children });
   }
 
@@ -2612,6 +2882,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
 
   function update(dt) {
     let active = false;
+    if (S.playing && S.fxEnabled && fxSupported()) fx.tick(dt);
     if (audioEl && !progressDragging && S.playing && !audioEl.paused && audioEl.readyState >= 2) {
       const p = Math.round(audioEl.currentTime * 1000);
       if (Math.abs(p - S.pos) >= 1) {
@@ -2699,7 +2970,15 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       }
     }
   };
-  const onAudioPlay = () => { S.playing = true; updateMediaPlaybackState(); pixelUi.invalidate(); };
+  const onAudioPlay = () => {
+    S.playing = true;
+    if (fxAttached()) {
+      fx.resume();
+      ensureFxResumeTimer();
+    }
+    updateMediaPlaybackState();
+    pixelUi.invalidate();
+  };
   const onAudioPlaying = () => {
     S.audioStatus = 'ready';
     S.audioError = '';
@@ -2766,6 +3045,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   const onPageHide = () => { persistNow(); };
   const onVisibilityChange = () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') persistNow();
+    if (fxAttached()) fx.resume();
   };
 
   const onKeyDown = (e) => {
@@ -2773,7 +3053,8 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     if (!e || !e.code) return;
     if (S.settingsOpen) {
       if (e.code === 'Escape' || e.code === 'ArrowLeft') {
-        S.settingsOpen = false;
+        if (S.fxOpen) S.fxOpen = false;
+        else S.settingsOpen = false;
         pixelUi.invalidate();
         return;
       }
@@ -2801,6 +3082,13 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
 
   /* ================= 启动 ================= */
 
+  if (S.fxEnabled && fxSupported()) {
+    if (!applyFxSettings()) {
+      S.fxEnabled = false;
+      persistNow();
+    }
+  }
+  if (fxAttached()) ensureFxResumeTimer();
   pixelUi.mount({ update, view: buildView });
   applyLedSettings({}, { persist: false });
   if (autoStart) {
@@ -2851,6 +3139,11 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       clearAudioCacheAction,
       refreshCacheStats,
       initAutoCache,
+      toggleFxEnabled,
+      toggleLoudnessLeveling,
+      cycleEqPreset,
+      cycleFxBoost,
+      resetFx,
     },
     update,
     view: buildView,
@@ -2858,6 +3151,8 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      stopFxResumeTimer();
+      fx.dispose();
       cancelLogin();
       loadToken++;
       searchToken++;

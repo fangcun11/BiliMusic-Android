@@ -29,6 +29,7 @@ Vite dev/preview 通过 `createBiliMiddleware()` 挂载接口，包含榜单、W
 - `MainActivity`：WebView 代理（`api.bilibili.com`、`*.hdslb.com`、`*.bilivideo.*`、`*.akamized.net`、`*.biliapi.net`、`*.szbdyd.com`、`*.nexitech.cn`）、edge-to-edge、Cookie 持久化。
 - `MediaBridge` / `MediaPlaybackService`：`src/mp3/app.js` 通过 `src/native/mediaBridge.js` 同步曲目、播放态、进度、时长，监听 `bilimusic:media-command`、`bilimusic:media-seek`。
 - `AutoCachePlugin`：`MainActivity` 注册 `AutoCachePlugin.class`；`src/bili/autoCache.js`、`src/mp3/app.js` 已按原系统玩法接入设置开关、上限档位、缓存优先播放、边听边存、超限淘汰、已用缓存查看与清除。
+- 声场均衡：`src/mp3/audioFx.js` 为 LED 版重写链路（`MediaElementSource → 前置余量 → 10 段 peaking EQ → 自动响度均衡 → 音量增强 → 限幅器 → 输出`）；设置页提供子面板，含音效开关、7 个均衡预设、自动响度均衡、0–10 dB 音量增强和恢复默认。`AudioContext` 仅在开启音效时创建；开启后即使关闭音效，链路仍经过 Web Audio，播放期间与回到前台时持续 `resume()` 防止 WebView 挂起导致无声。
 - `DownloadsPlugin` / `WebdavPlugin`：仍在 `MainActivity` 注册，但新 LED 界面暂未使用。
 
 ## 构建

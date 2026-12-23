@@ -26,6 +26,11 @@ describe('本地偏好规范化与持久化', () => {
       qualityPref: 2,
       autoCache: false,
       cacheLimitMb: 1024,
+      fxEnabled: false,
+      loudnessLeveling: true,
+      eqPreset: 'flat',
+      eqBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      boostDb: 0,
       frameRate: 15,
       resolution: 'auto',
       led: { bloom: true, glass: true, brightness: 1, ghosting: false },
@@ -33,12 +38,18 @@ describe('本地偏好规范化与持久化', () => {
     });
     const p = normalizePrefs({
       mode: 9, qualityPref: -1, autoCache: 'yes', cacheLimitMb: 123,
+      fxEnabled: 'yes', loudnessLeveling: 'no', eqPreset: 'unknown', boostDb: 99,
       frameRate: 99, resolution: 'bad', led: { brightness: 0.5, bloom: 'yes' }, last: { posMs: -50 },
     });
     expect(p.mode).toBe(DEFAULT_PREFS.mode);
     expect(p.qualityPref).toBe(2);
     expect(p.autoCache).toBe(false);
     expect(p.cacheLimitMb).toBe(1024);
+    expect(p.fxEnabled).toBe(false);
+    expect(p.loudnessLeveling).toBe(true);
+    expect(p.eqPreset).toBe('flat');
+    expect(p.eqBands).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(p.boostDb).toBe(10);
     expect(p.frameRate).toBe(15);
     expect(p.resolution).toBe('auto');
     expect(p.led).toEqual({ bloom: true, glass: true, brightness: 1, ghosting: false });
@@ -58,6 +69,11 @@ describe('本地偏好规范化与持久化', () => {
       qualityPref: 1,
       autoCache: true,
       cacheLimitMb: 2048,
+      fxEnabled: true,
+      loudnessLeveling: false,
+      eqPreset: 'rock',
+      eqBands: [3, 3, 2, 0, -1, 0, 1, 2, 3, 3],
+      boostDb: 6,
       frameRate: 30,
       resolution: '256x544',
       led: { bloom: false, glass: true, brightness: 0.8, ghosting: false },
@@ -81,6 +97,10 @@ describe('本地偏好规范化与持久化', () => {
     expect(p.mode).toBe(2);
     expect(p.autoCache).toBe(false);
     expect(p.cacheLimitMb).toBe(1024);
+    expect(p.fxEnabled).toBe(false);
+    expect(p.loudnessLeveling).toBe(true);
+    expect(p.eqPreset).toBe('flat');
+    expect(p.boostDb).toBe(0);
     expect(p.frameRate).toBe(30);
     expect(p.led).toEqual({ bloom: false, glass: true, brightness: 0.8, ghosting: false });
     expect(p.last).toEqual({ bvid: 'BV1', posMs: 5000 });
