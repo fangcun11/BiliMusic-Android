@@ -27,6 +27,12 @@ import * as defaultApi from '../bili/client.js';
 import { syncNativeMedia, stopNativeMedia, onNativeMediaCommand, onNativeMediaSeek } from '../native/mediaBridge.js';
 import { FRAME_RATES, BRIGHTNESS_STEPS, loadPrefs, savePrefs, normalizePrefs, restorePlayback } from '../state/persist.js';
 import { RESOLUTION_MODES, pickAppResolution, resolutionDisplay } from '../state/resolution.js';
+import {
+  CACHE_LIMIT_OPTIONS_MB,
+  normalizeCacheLimitMb,
+  formatCacheLimit,
+  formatBytes as formatCacheBytes,
+} from '../bili/autoCache.js';
 
 const WHITE = '#ffffff';
 const PINK = '#ff4fd8';
@@ -118,6 +124,11 @@ export function createInitialState() {
     quality: 2,
     qualityLabel: '',
     streams: [],
+    autoCache: false,
+    cacheLimitMb: 1024,
+    cacheTotal: 0,
+    cacheCount: 0,
+    cacheBusy: false,
     liked: new Set(),
     lyricFloat: 0,
     lyrics: null,
@@ -164,6 +175,8 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   S.liked = new Set(saved.liked);
   S.mode = saved.mode;
   S.qualityPref = saved.qualityPref;
+  S.autoCache = Boolean(saved.autoCache);
+  S.cacheLimitMb = normalizeCacheLimitMb(saved.cacheLimitMb);
   S.frameRate = saved.frameRate;
   S.resolutionMode = saved.resolution;
   Object.assign(S.led, saved.led);
@@ -202,6 +215,8 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       liked: [...S.liked],
       mode: S.mode,
       qualityPref: S.qualityPref,
+      autoCache: S.autoCache,
+      cacheLimitMb: S.cacheLimitMb,
       frameRate: S.frameRate,
       resolution: S.resolutionMode,
       led: S.led,
@@ -724,6 +739,74 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     return sc;
   }
 
+  /* ================= 自动缓存（原系统 AutoCache） ================= */
+
+  let cacheStatsToken = 0;
+
+  function cacheSupported() {
+    try {
+      return typeof client.audioCacheAvailable === 'function' && Boolean(client.audioCacheAvailable());
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function refreshCacheStats() {
+    if (!cacheSupported() || typeof client.audioCacheStats !== 'function') {
+      S.cacheTotal = 0;
+      S.cacheCount = 0;
+      return;
+    }
+    const token = ++cacheStatsToken;
+    try {
+      const stat = await client.audioCacheStats();
+      if (destroyed || token !== cacheStatsToken) return;
+      S.cacheTotal = Math.max(0, Number(stat?.total) || 0);
+      S.cacheCount = Math.max(0, Number(stat?.count) || 0);
+      pixelUi.invalidate();
+    } catch (_) { /* 统计失败不影响播放 */ }
+  }
+
+  /** 启动时按当前上限裁剪一次，避免上次退出前缓存已超出后来调小的容量。 */
+  async function initAutoCache() {
+    if (!cacheSupported()) return;
+    try {
+      if (typeof client.trimAudioCache === 'function') await client.trimAudioCache(S.cacheLimitMb);
+    } catch (_) { /* ignore */ }
+    if (!destroyed) refreshCacheStats();
+  }
+
+  function toggleAutoCache() {
+    if (!cacheSupported()) return;
+    S.autoCache = !S.autoCache;
+    persistNow();
+    if (S.autoCache) refreshCacheStats();
+    pixelUi.invalidate();
+  }
+
+  async function cycleCacheLimit() {
+    const idx = CACHE_LIMIT_OPTIONS_MB.indexOf(S.cacheLimitMb);
+    S.cacheLimitMb = CACHE_LIMIT_OPTIONS_MB[(idx + 1) % CACHE_LIMIT_OPTIONS_MB.length];
+    persistNow();
+    pixelUi.invalidate();
+    try {
+      if (typeof client.trimAudioCache === 'function') await client.trimAudioCache(S.cacheLimitMb);
+    } catch (_) { /* ignore */ }
+    await refreshCacheStats();
+  }
+
+  async function clearAudioCacheAction() {
+    if (!cacheSupported() || S.cacheBusy) return;
+    S.cacheBusy = true;
+    pixelUi.invalidate();
+    try {
+      if (typeof client.clearAudioCache === 'function') await client.clearAudioCache();
+    } catch (_) { /* ignore */ }
+    S.cacheBusy = false;
+    await refreshCacheStats();
+    pixelUi.invalidate();
+  }
+
   /* ================= 音频播放 ================= */
 
   function updateDurationFromAudio() {
@@ -735,6 +818,11 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
 
   function failCurrentAudio(token, attempt, message) {
     if (destroyed || token !== loadToken || attempt !== audioAttempt) return false;
+    // 缓存文件损坏/被清理时移除坏条目，随后按候选列表回退到在线音源
+    const failedCandidate = audioCandidates[audioCandidateIdx];
+    if (failedCandidate?.cached && failedCandidate.cacheId && typeof client.removeAudioCache === 'function') {
+      Promise.resolve(client.removeAudioCache(failedCandidate.cacheId)).catch(() => {});
+    }
     // 优先切换同一首歌的备用 CDN 地址，再降级到相邻音质；全部失败才展示错误
     if (audioCandidateIdx + 1 < audioCandidates.length) {
       audioCandidateIdx += 1;
@@ -880,15 +968,41 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       const stream = S.streams[streamIndex];
       S.quality = streamIndex;
       S.qualityLabel = client.qualityLabel(stream);
-      audioCandidates = typeof client.buildAudioCandidates === 'function'
+      const cacheId = String(resolved.cid);
+      let cacheHit = false;
+      if (cacheSupported() && typeof client.cachedAudioIds === 'function') {
+        try {
+          const ids = await client.cachedAudioIds();
+          if (token !== loadToken || destroyed) return;
+          if (ids && typeof ids.has === 'function' && ids.has(cacheId)) {
+            cacheHit = true;
+            if (typeof client.touchAudioCache === 'function') {
+              Promise.resolve(client.touchAudioCache(cacheId)).catch(() => {});
+            }
+          }
+        } catch (_) { /* 缓存查询失败按未缓存继续 */ }
+      }
+      let onlineCandidates = typeof client.buildAudioCandidates === 'function'
         ? client.buildAudioCandidates(track.bvid, resolved.cid, streamIndex, S.streams)
         : [{ url: client.buildAudioUrl(track.bvid, resolved.cid, streamIndex, stream), streamIndex, urlIndex: 0 }];
-      audioCandidates = (audioCandidates || []).filter((c) => c && c.url);
-      if (!audioCandidates.length) throw new Error('该视频没有可用的音频流');
+      onlineCandidates = (onlineCandidates || []).filter((c) => c && c.url);
+      if (!onlineCandidates.length) throw new Error('该视频没有可用的音频流');
+      audioCandidates = cacheHit && typeof client.audioCacheUrl === 'function'
+        ? [{ url: client.audioCacheUrl(cacheId), streamIndex, urlIndex: 0, cached: true, cacheId }, ...onlineCandidates]
+        : onlineCandidates;
       audioCandidateIdx = 0;
       if (audioEl) {
         await attachAudioCandidate(token, autoplay);
         if (token !== loadToken || destroyed) return;
+      }
+      // 边听边存：只缓存远端原始音轨，已命中缓存时不重复入队
+      const rawAudioUrl = stream?.urls?.[0] || '';
+      if (S.autoCache && !cacheHit && rawAudioUrl && typeof client.enqueueAudioCache === 'function') {
+        Promise.resolve(client.enqueueAudioCache(
+          cacheId, rawAudioUrl, stream?.mimeType || 'audio/mp4', S.cacheLimitMb,
+        )).then((ok) => {
+          if (ok && !destroyed) refreshCacheStats();
+        }).catch(() => {});
       }
       persistNow();
       loadLyrics(track.bvid, resolved.cid, token, track);
@@ -1088,6 +1202,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
 
   function openSettings() {
     S.settingsOpen = true;
+    if (cacheSupported()) void refreshCacheStats();
     pixelUi.invalidate();
   }
 
@@ -1616,7 +1731,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   /* ---------- 设置浮层 ---------- */
 
   function settingsRows() {
-    return [
+    const rows = [
       { label: '刷新帧率', value: S.frameRate + ' 帧', action: 'setting-fps' },
       { label: '虚拟屏比例', value: resolutionDisplay(S.resolutionMode), action: 'setting-resolution' },
       { label: '灯珠泛光', value: S.led.bloom ? '开' : '关', action: 'setting-bloom' },
@@ -1624,6 +1739,19 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       { label: '屏幕亮度', value: Math.round(S.led.brightness * 100) + '%', action: 'setting-bright' },
       { label: '灯珠余辉', value: S.led.ghosting ? '开' : '关', action: 'setting-ghost' },
     ];
+    if (cacheSupported()) {
+      rows.push({ label: '自动缓存', value: S.autoCache ? '开' : '关', action: 'setting-autocache' });
+      if (S.autoCache) {
+        rows.push({ label: '缓存上限', value: formatCacheLimit(S.cacheLimitMb), action: 'setting-cache-limit' });
+        rows.push({
+          label: '已用缓存',
+          value: `${formatCacheBytes(S.cacheTotal)}·${S.cacheCount}首`,
+          action: 'setting-cache-refresh',
+        });
+        rows.push({ label: '清除缓存', value: S.cacheBusy ? '处理中…' : '清除', action: 'setting-clear-cache' });
+      }
+    }
+    return rows;
   }
 
   function activateSetting(action) {
@@ -1642,6 +1770,14 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       applyLedSettings({ brightness: BRIGHTNESS_STEPS[(idx + 1) % BRIGHTNESS_STEPS.length] });
     } else if (action === 'setting-ghost') {
       applyLedSettings({ ghosting: !S.led.ghosting });
+    } else if (action === 'setting-autocache') {
+      toggleAutoCache();
+    } else if (action === 'setting-cache-limit') {
+      void cycleCacheLimit();
+    } else if (action === 'setting-cache-refresh') {
+      void refreshCacheStats();
+    } else if (action === 'setting-clear-cache') {
+      void clearAudioCacheAction();
     }
     pixelUi.invalidate();
   }
@@ -1708,7 +1844,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
                   w: 'fill', h: 36, fill: '#5a9cf8', fill2: '#2f6ee0', r: 5,
                   children: [
                     Text({
-                      text: '显示设置', size: 24, color: WHITE, align: 'center', shadow: '#0a2f9e',
+                      text: '设置', size: 24, color: WHITE, align: 'center', shadow: '#0a2f9e',
                       x: 0, right: 0, w: 'fill', alignY: 'center',
                     }),
                   ],
@@ -2670,6 +2806,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   if (autoStart) {
     pixelUi.start();
     refreshAccount();
+    initAutoCache();
   }
 
   const app = {
@@ -2709,6 +2846,11 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       selectSearchResult,
       loadRanking,
       activateSetting,
+      toggleAutoCache,
+      cycleCacheLimit,
+      clearAudioCacheAction,
+      refreshCacheStats,
+      initAutoCache,
     },
     update,
     view: buildView,

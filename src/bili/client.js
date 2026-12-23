@@ -4,6 +4,7 @@
  * - Android Capacitor：走 native.js 直连 B 站（CapacitorHttp + 原生 WebView 代理）。
  */
 import * as native from './native.js';
+import * as autoCache from './autoCache.js';
 
 async function requestJson(path, params = {}) {
   const qs = new URLSearchParams();
@@ -145,6 +146,64 @@ export function buildAudioCandidates(bvid, cid, streamIndex, streams = []) {
     });
   }
   return out;
+}
+
+/* ================= 自动缓存（原系统 AutoCache 插件） ================= */
+
+export function audioCacheAvailable() {
+  return autoCache.cacheAvailable();
+}
+
+export function cacheLimitOptions() {
+  return autoCache.CACHE_LIMIT_OPTIONS_MB;
+}
+
+export function normalizeCacheLimitMb(mb) {
+  return autoCache.normalizeCacheLimitMb(mb);
+}
+
+export function cacheLimitLabel(mb) {
+  return autoCache.formatCacheLimit(mb);
+}
+
+export function cacheLimitBytes(mb) {
+  return autoCache.cacheLimitBytes(mb);
+}
+
+export function audioCacheUrl(id) {
+  return autoCache.cacheUrl(id);
+}
+
+export function cachedAudioIds(force = false) {
+  return autoCache.cachedIds(force);
+}
+
+export function touchAudioCache(id) {
+  return autoCache.touchCached(id);
+}
+
+export function removeAudioCache(id) {
+  return autoCache.removeCached(id);
+}
+
+export function enqueueAudioCache(id, url, mimeType, limitMb) {
+  return autoCache.enqueueCache(id, url, mimeType, autoCache.cacheLimitBytes(limitMb));
+}
+
+export function trimAudioCache(limitMb) {
+  return autoCache.trimCache(limitMb);
+}
+
+export function audioCacheStats() {
+  return autoCache.cacheStats();
+}
+
+export function clearAudioCache() {
+  return autoCache.clearCache();
+}
+
+export function formatCacheBytes(bytes) {
+  return autoCache.formatBytes(bytes);
 }
 
 export function qualityLabel(stream) {

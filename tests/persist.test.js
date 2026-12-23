@@ -24,14 +24,21 @@ describe('本地偏好规范化与持久化', () => {
       liked: [],
       mode: 0,
       qualityPref: 2,
+      autoCache: false,
+      cacheLimitMb: 1024,
       frameRate: 15,
       resolution: 'auto',
       led: { bloom: true, glass: true, brightness: 1, ghosting: false },
       last: { bvid: '', posMs: 0 },
     });
-    const p = normalizePrefs({ mode: 9, qualityPref: -1, frameRate: 99, resolution: 'bad', led: { brightness: 0.5, bloom: 'yes' }, last: { posMs: -50 } });
+    const p = normalizePrefs({
+      mode: 9, qualityPref: -1, autoCache: 'yes', cacheLimitMb: 123,
+      frameRate: 99, resolution: 'bad', led: { brightness: 0.5, bloom: 'yes' }, last: { posMs: -50 },
+    });
     expect(p.mode).toBe(DEFAULT_PREFS.mode);
     expect(p.qualityPref).toBe(2);
+    expect(p.autoCache).toBe(false);
+    expect(p.cacheLimitMb).toBe(1024);
     expect(p.frameRate).toBe(15);
     expect(p.resolution).toBe('auto');
     expect(p.led).toEqual({ bloom: true, glass: true, brightness: 1, ghosting: false });
@@ -49,6 +56,8 @@ describe('本地偏好规范化与持久化', () => {
       liked: ['BV1', 'BV9'],
       mode: 2,
       qualityPref: 1,
+      autoCache: true,
+      cacheLimitMb: 2048,
       frameRate: 30,
       resolution: '256x544',
       led: { bloom: false, glass: true, brightness: 0.8, ghosting: false },
@@ -70,6 +79,8 @@ describe('本地偏好规范化与持久化', () => {
     const p = loadPrefs(st);
     expect(p.liked).toEqual(['BV1']);
     expect(p.mode).toBe(2);
+    expect(p.autoCache).toBe(false);
+    expect(p.cacheLimitMb).toBe(1024);
     expect(p.frameRate).toBe(30);
     expect(p.led).toEqual({ bloom: false, glass: true, brightness: 0.8, ghosting: false });
     expect(p.last).toEqual({ bvid: 'BV1', posMs: 5000 });

@@ -28,7 +28,8 @@ Vite dev/preview 通过 `createBiliMiddleware()` 挂载接口，包含榜单、W
 
 - `MainActivity`：WebView 代理（`api.bilibili.com`、`*.hdslb.com`、`*.bilivideo.*`、`*.akamized.net`、`*.biliapi.net`、`*.szbdyd.com`、`*.nexitech.cn`）、edge-to-edge、Cookie 持久化。
 - `MediaBridge` / `MediaPlaybackService`：`src/mp3/app.js` 通过 `src/native/mediaBridge.js` 同步曲目、播放态、进度、时长，监听 `bilimusic:media-command`、`bilimusic:media-seek`。
-- `DownloadsPlugin` / `AutoCachePlugin` / `WebdavPlugin`：仍在 `MainActivity` 注册，但新 LED 界面暂未使用。
+- `AutoCachePlugin`：`MainActivity` 注册 `AutoCachePlugin.class`；`src/bili/autoCache.js`、`src/mp3/app.js` 已按原系统玩法接入设置开关、上限档位、缓存优先播放、边听边存、超限淘汰、已用缓存查看与清除。
+- `DownloadsPlugin` / `WebdavPlugin`：仍在 `MainActivity` 注册，但新 LED 界面暂未使用。
 
 ## 构建
 

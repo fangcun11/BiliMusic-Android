@@ -3,6 +3,7 @@
  * 纯函数 + storage 注入，便于单元测试，不影响无 localStorage 的环境。
  */
 import { RESOLUTION_MODES, DEFAULT_RESOLUTION_MODE } from './resolution.js';
+import { DEFAULT_CACHE_LIMIT_MB, normalizeCacheLimitMb } from '../bili/autoCache.js';
 
 export const PREFS_KEY = 'bilimusic.prefs.v2';
 export const LEGACY_PREFS_KEY = 'bilimusic.prefs.v1';
@@ -13,6 +14,8 @@ export const DEFAULT_PREFS = Object.freeze({
   liked: [],
   mode: 0,
   qualityPref: 2,
+  autoCache: false,
+  cacheLimitMb: DEFAULT_CACHE_LIMIT_MB,
   frameRate: 15,
   resolution: DEFAULT_RESOLUTION_MODE,
   led: Object.freeze({ bloom: true, glass: true, brightness: 1, ghosting: false }),
@@ -28,6 +31,8 @@ export function normalizePrefs(raw) {
   const qualityPref = Number.isInteger(r.qualityPref) && r.qualityPref >= 0 && r.qualityPref <= 2
     ? r.qualityPref
     : DEFAULT_PREFS.qualityPref;
+  const autoCache = typeof r.autoCache === 'boolean' ? r.autoCache : DEFAULT_PREFS.autoCache;
+  const cacheLimitMb = normalizeCacheLimitMb(r.cacheLimitMb);
   const frameRate = FRAME_RATES.includes(r.frameRate) ? r.frameRate : DEFAULT_PREFS.frameRate;
   const resolution = RESOLUTION_MODES.includes(r.resolution) ? r.resolution : DEFAULT_PREFS.resolution;
 
@@ -45,7 +50,7 @@ export function normalizePrefs(raw) {
     posMs: Number.isFinite(lastRaw.posMs) && lastRaw.posMs > 0 ? Math.round(lastRaw.posMs) : 0,
   };
 
-  return { liked, mode, qualityPref, frameRate, resolution, led, last };
+  return { liked, mode, qualityPref, autoCache, cacheLimitMb, frameRate, resolution, led, last };
 }
 
 function defaultStorage() {
