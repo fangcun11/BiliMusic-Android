@@ -1,204 +1,150 @@
 /**
- * ArkPixel 像素字体 1-bit 渲染缓存。
- * 字形先按原字号栅格化并阈值化为硬边位图，再按颜色缓存 tinted canvas；
- * 24px / 36px 大标题用 12px 字形整数倍最近邻放大，复刻原型的点阵感。
+ * 平滑字体测量与绘制。
+ *
+ * 锤子风格界面使用 Inter + 系统中文字体，字体绘制交给 Canvas 原生抗锯齿。
+ * 布局测量使用按字符类别估算的宽度（中文 1em、拉丁字母约 0.52–0.62em），
+ * 在 Node 测试环境也能稳定得到结果，不依赖 DOM。
  */
-export const FONT_FAMILY = 'ArkPixel';
-export const FONT_FAMILY_10 = 'ArkPixel10';
+export const FONT_FAMILY = "Inter, 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif";
+export const FONT_FAMILY_10 = FONT_FAMILY;
 
-const METRICS = {
-  12: { font: `12px ${FONT_FAMILY}, monospace`, asc: 9, desc: 3, inited: false },
-  10: { font: `10px ${FONT_FAMILY_10}, monospace`, asc: 8, desc: 2, inited: false },
-};
-
-let measureCanvas = null;
-let measureCtx = null;
 const advanceCache = new Map();
-const glyphCanvasCache = new Map();
-const MAX_GLYPH_CACHE = 2400;
 
-function ensureMeasure() {
-  if (measureCtx) return;
-  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
-  measureCanvas = document.createElement('canvas');
-  measureCanvas.width = 8;
-  measureCanvas.height = 8;
-  measureCtx = measureCanvas.getContext('2d');
-}
-
-/** 字体加载完成后调用：测量 '国' 的真实 ascent / descent。 */
+/** 字体加载完成后调用：触发 Inter 各字重就绪；保留旧导出名兼容。 */
 export function initPixelFont() {
-  ensureMeasure();
-  if (!measureCtx) return;
-  measureCtx.textBaseline = 'alphabetic';
-  for (const px of [12, 10]) {
-    const m = METRICS[px];
-    m.font = `${px}px ${px === 10 ? FONT_FAMILY_10 : FONT_FAMILY}, monospace`;
-    measureCtx.font = m.font;
-    const tm = measureCtx.measureText('国');
-    m.asc = Math.round(tm.actualBoundingBoxAscent || (px === 10 ? 8 : 9));
-    m.desc = Math.round(tm.actualBoundingBoxDescent || (px === 10 ? 2 : 3));
-    m.inited = true;
-  }
+  if (typeof document === 'undefined' || !document.fonts || typeof document.fonts.load !== 'function') return;
+  try {
+    document.fonts.load('500 12px Inter', 'BiliMusic 0123');
+    document.fonts.load('600 12px Inter', 'BiliMusic 0123');
+    document.fonts.load('700 24px Inter', 'BiliMusic 0123');
+  } catch (_) { /* ignore */ }
 }
 
-export function fontSpec(size = 12) {
-  if (size <= 10) return { px: 10, k: 1, m: METRICS[10] };
-  if (size >= 24) return { px: 12, k: Math.max(1, Math.round(size / 12)), m: METRICS[12] };
-  return { px: 12, k: 1, m: METRICS[12] };
+export const initSmoothFont = initPixelFont;
+
+export function fontWeightFor(size = 12, weight) {
+  if (weight !== undefined && weight !== null) return Number(weight) || 500;
+  if (size >= 24) return 700;
+  if (size >= 14) return 600;
+  return 500;
 }
 
-function getAdvance(ch, px) {
-  const key = `${px}|${ch}`;
-  if (advanceCache.has(key)) return advanceCache.get(key);
-  ensureMeasure();
-  if (!measureCtx) return px === 12 ? 12 : 10;
-  const m = METRICS[px];
-  if (!m.inited) initPixelFont();
-  measureCtx.font = m.font;
-  const adv = Math.max(0, Math.round(measureCtx.measureText(ch).width));
-  advanceCache.set(key, adv);
-  return adv;
+export function fontSpec(size = 12, weight) {
+  const px = Math.max(1, Number(size) || 12);
+  const w = fontWeightFor(px, weight);
+  return {
+    px,
+    size: px,
+    weight: w,
+    k: 1,
+    font: `${w} ${px}px ${FONT_FAMILY}`,
+    m: { asc: px * 0.78, desc: px * 0.22 },
+  };
 }
 
-export function measureText(str, size = 12) {
-  if (!str) return 0;
-  const f = fontSpec(size);
-  let w = 0;
-  for (const ch of String(str)) w += getAdvance(ch, f.px) * f.k;
+function isWideChar(code) {
+  return (
+    (code >= 0x2e80 && code <= 0x9fff) ||
+    (code >= 0xf900 && code <= 0xfaff) ||
+    (code >= 0xff00 && code <= 0xffef) ||
+    (code >= 0x3000 && code <= 0x303f) ||
+    (code >= 0x1f300 && code <= 0x1faff) ||
+    code === 0x2014 || code === 0x2026
+  );
+}
+
+function charAdvance(ch, px, weight) {
+  const key = `${px}|${weight >= 600 ? 1 : 0}|${ch}`;
+  const cached = advanceCache.get(key);
+  if (cached !== undefined) return cached;
+  const code = ch.codePointAt(0);
+  let ratio;
+  if (ch === ' ') ratio = 0.28;
+  else if (isWideChar(code)) ratio = 1;
+  else if ("ilI.,:;'!|".includes(ch)) ratio = 0.3;
+  else if (ch === '·' || ch === '•') ratio = 0.5;
+  else if (ch >= '0' && ch <= '9') ratio = 0.6;
+  else if (ch >= 'A' && ch <= 'Z') ratio = (ch === 'W' || ch === 'M' ? 0.82 : 0.66);
+  else if (ch >= 'a' && ch <= 'z') ratio = 0.54;
+  else if ('%@&'.includes(ch)) ratio = 0.78;
+  else ratio = 0.58;
+  if (weight >= 600) ratio *= 1.02;
+  const w = px * ratio;
+  if (advanceCache.size > 4000) advanceCache.clear();
+  advanceCache.set(key, w);
   return w;
 }
 
-export function fitText(str, size = 12, maxW = 0) {
+export function measureText(str, size = 12, weight) {
+  if (!str) return 0;
+  const px = Math.max(1, Number(size) || 12);
+  const w = fontWeightFor(px, weight);
+  let total = 0;
+  for (const ch of String(str)) total += charAdvance(ch, px, w);
+  return Math.round(total * 10) / 10;
+}
+
+export function fitText(str, size = 12, maxW = 0, weight) {
   const s = String(str ?? '');
-  if (!maxW || measureText(s, size) <= maxW) return s;
+  if (!maxW || measureText(s, size, weight) <= maxW) return s;
   let out = '';
   for (const ch of s) {
-    if (measureText(out + ch + '…', size) > maxW) break;
+    if (measureText(out + ch + '…', size, weight) > maxW) break;
     out += ch;
   }
   return out + '…';
 }
 
-function parseHexColor(color) {
-  let h = String(color || '#ffffff').trim();
-  if (h[0] !== '#') return [255, 255, 255];
-  h = h.slice(1);
-  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
-  if (h.length !== 6) return [255, 255, 255];
-  const n = Number.parseInt(h, 16);
-  if (!Number.isFinite(n)) return [255, 255, 255];
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-function getGlyphCanvas(ch, px, color) {
-  const key = `${px}|${ch}|${color}`;
-  const cached = glyphCanvasCache.get(key);
-  if (cached !== undefined) return cached;
-
-  ensureMeasure();
-  if (!measureCtx || typeof document === 'undefined') return null;
-  const m = METRICS[px];
-  if (!m.inited) initPixelFont();
-  const adv = getAdvance(ch, px);
-  if (ch === ' ' || adv <= 0 || adv > 96) {
-    glyphCanvasCache.set(key, null);
-    return null;
-  }
-  const w = adv + 2;
-  const h = m.asc + m.desc + 2;
-  const mask = document.createElement('canvas');
-  mask.width = w;
-  mask.height = h;
-  const mctx = mask.getContext('2d', { willReadFrequently: true });
-  if (!mctx) return null;
-  mctx.font = m.font;
-  mctx.textBaseline = 'alphabetic';
-  mctx.fillStyle = '#ffffff';
-  mctx.fillText(ch, 1, 1 + m.asc);
-
-  const img = mctx.getImageData(0, 0, w, h);
-  const data = img.data;
-  const [r, g, b] = parseHexColor(color);
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] > 110) {
-      data[i] = r;
-      data[i + 1] = g;
-      data[i + 2] = b;
-      data[i + 3] = 255;
-    } else {
-      data[i] = 0;
-      data[i + 1] = 0;
-      data[i + 2] = 0;
-      data[i + 3] = 0;
-    }
-  }
-  const out = document.createElement('canvas');
-  out.width = w;
-  out.height = h;
-  const octx = out.getContext('2d');
-  if (!octx) return null;
-  octx.putImageData(img, 0, 0);
-
-  if (glyphCanvasCache.size >= MAX_GLYPH_CACHE) {
-    const first = glyphCanvasCache.keys().next().value;
-    glyphCanvasCache.delete(first);
-  }
-  glyphCanvasCache.set(key, out);
-  return out;
-}
-
-/** 绘制一行像素文字；y 为字母基线（与原型 drawText 一致）。返回文字宽度。 */
+/**
+ * 绘制一行平滑文字；y 为字母基线。返回文字宽度。
+ * options: { size, weight, color, align, maxWidth, shadow, alpha }
+ */
 export function drawPixelText(ctx, text, x, baseline, options = {}) {
   if (text === null || text === undefined) return 0;
   let str = String(text);
   if (!str) return 0;
   const size = options.size || 12;
-  const f = fontSpec(size);
-  const k = f.k;
-  const color = options.color || '#ffffff';
-  const shadow = options.shadow || null;
-  if (options.maxWidth) str = fitText(str, size, options.maxWidth);
-  const total = measureText(str, size);
-  let cx = Math.round(x);
-  if (options.align === 'center') cx = Math.round(x - total / 2);
-  else if (options.align === 'right') cx = Math.round(x - total);
-  const by = Math.round(baseline);
+  const weight = fontWeightFor(size, options.weight);
+  const color = options.color || '#2b2118';
+  const align = options.align || 'left';
+  const alpha = options.alpha === undefined ? 1 : options.alpha;
+  if (options.maxWidth) str = fitText(str, size, options.maxWidth, weight);
+  const total = measureText(str, size, weight);
 
-  const prevSmoothing = ctx.imageSmoothingEnabled;
-  ctx.imageSmoothingEnabled = false;
-
-  const paint = (offsetX, offsetY, paintColor) => {
-    let pxCursor = cx + offsetX;
-    for (const ch of str) {
-      const adv = getAdvance(ch, f.px);
-      if (ch !== ' ' && adv > 0) {
-        const glyph = getGlyphCanvas(ch, f.px, paintColor);
-        if (glyph) {
-          ctx.drawImage(
-            glyph,
-            pxCursor - k,
-            by + offsetY - (1 + f.m.asc) * k,
-            glyph.width * k,
-            glyph.height * k,
-          );
-        }
-      }
-      pxCursor += adv * k;
+  const paint = (fill, dx = 0, dy = 0) => {
+    try {
+      ctx.font = options.font || `${weight} ${size}px ${FONT_FAMILY}`;
+      ctx.textAlign = align;
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = fill;
+      ctx.fillText(str, x + dx, baseline + dy, options.maxWidth || undefined);
+    } catch (_) {
+      try {
+        ctx.font = options.font || `${weight} ${size}px ${FONT_FAMILY}`;
+        ctx.textAlign = align;
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = fill;
+        ctx.fillText(str, x + dx, baseline + dy);
+      } catch (__) { /* 测试替身无文本能力时忽略 */ }
     }
   };
 
-  if (shadow) paint(1, 1, shadow);
-  paint(0, 0, color);
-  ctx.imageSmoothingEnabled = prevSmoothing;
+  ctx.save();
+  if (alpha < 1) ctx.globalAlpha = (ctx.globalAlpha ?? 1) * alpha;
+  if (options.shadow) {
+    const sc = String(options.shadow);
+    const shadowFill = sc.startsWith('#') ? sc : 'rgba(20,10,4,0.35)';
+    ctx.save();
+    ctx.globalAlpha = (ctx.globalAlpha ?? 1) * (options.shadowAlpha ?? 0.55);
+    paint(shadowFill, Math.max(0.8, size * 0.055), Math.max(0.8, size * 0.075));
+    ctx.restore();
+  }
+  paint(color);
+  ctx.restore();
   return total;
 }
 
-/** 测试辅助：清空字形缓存。 */
+/** 测试辅助：清空文字宽度缓存。 */
 export function clearFontCache() {
   advanceCache.clear();
-  glyphCanvasCache.clear();
-  for (const px of [12, 10]) METRICS[px].inited = false;
-  measureCanvas = null;
-  measureCtx = null;
 }

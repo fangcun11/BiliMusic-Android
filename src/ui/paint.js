@@ -1,10 +1,15 @@
 /**
- * 布局树绘制后端：把 layoutTree 生成的布局树画到 2D Canvas，
+ * 布局树绘制后端：把 layoutTree 生成的布局树画到平滑 2D Canvas，
  * 同时收集 Pressable / ScrollView 的命中区域、IME 目标矩形。
+ *
+ * 视觉层采用锤子 Smartisan OS 拟物语言：
+ * - 暖纸/木纹/皮革背景与柔和落影
+ * - 圆角实体卡片、顶部高光与底部压暗、缝线描边
+ * - 平滑无衬线文字与矢量图标
  */
-import { fillRoundRect, strokeRoundRect, drawBackdrop } from './draw.js';
-import { drawPixelText, fitText, fontSpec } from './font.js';
-import { getIconRuns } from './icons.js';
+import { fillRoundRect, strokeRoundRect, drawBackdrop, roundRectPath, getTexturePattern } from './draw.js';
+import { drawPixelText, fitText } from './font.js';
+import { drawSmartIcon } from './smartIcons.js';
 
 function padOf(node) {
   const p = node && node.padding !== undefined ? node.padding : 0;
@@ -23,16 +28,102 @@ function intersection(a, b) {
   return { x, y, w: Math.max(0, r - x), h: Math.max(0, btm - y) };
 }
 
+function applyGrain(ctx, node, x, y, w, h, r) {
+  const kind = node.grain;
+  if (!kind) return;
+  const pat = getTexturePattern(ctx, typeof kind === 'string' ? kind : 'leather');
+  if (!pat) return;
+  const strength = typeof node.grainAlpha === 'number' ? node.grainAlpha : 0.9;
+  ctx.save();
+  roundRectPath(ctx, x, y, w, h, r);
+  ctx.clip();
+  ctx.globalAlpha = (ctx.globalAlpha ?? 1) * strength;
+  ctx.fillStyle = pat;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+}
+
+function applyBevel(ctx, x, y, w, h, r, strength = 1) {
+  ctx.save();
+  roundRectPath(ctx, x, y, w, h, r);
+  ctx.clip();
+  const grad = ctx.createLinearGradient(0, y, 0, y + h);
+  grad.addColorStop(0, `rgba(255,248,232,${0.24 * strength})`);
+  grad.addColorStop(0.18, `rgba(255,248,232,${0.08 * strength})`);
+  grad.addColorStop(0.55, 'rgba(255,248,232,0)');
+  grad.addColorStop(0.86, 'rgba(20,10,4,0)');
+  grad.addColorStop(1, `rgba(20,10,4,${0.20 * strength})`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+}
+
 function paintDecoration(ctx, node, x, y, w, h, pressed) {
-  const fill = pressed && node.pressFill ? node.pressFill : node.fill;
+  const radius = Math.max(0, Math.min(Number(node.r) || 0, w / 2, h / 2));
+  const alpha = node.alpha ?? 1;
+  const fill = pressed && node.pressFill ? node.pressFill : (node.fill || node.fill2 || null);
   const fill2 = pressed && node.pressFill ? null : node.fill2;
   const stroke = pressed && node.pressStroke ? node.pressStroke : node.stroke;
-  const alpha = node.alpha ?? 1;
-  if (fill || fill2) {
-    fillRoundRect(ctx, x, y, w, h, node.r || 0, fill || fill2, fill2, alpha);
+  const rounded = radius >= 2.5;
+  const big = rounded && w >= 40 && h >= 28;
+  const isCard = rounded && w < 250 && h < 300 && h > 12;
+
+  if ((fill || fill2) && alpha > 0) {
+    const wantShadow = node.shadow !== false && isCard && node.shadow !== null;
+    if (wantShadow) {
+      ctx.save();
+      ctx.shadowColor = node.shadowColor || 'rgba(48,25,8,0.32)';
+      ctx.shadowBlur = node.shadowBlur ?? (big ? 5.5 : 3);
+      ctx.shadowOffsetX = node.shadowX ?? 0;
+      ctx.shadowOffsetY = node.shadowY ?? (big ? 2.4 : 1.4);
+      fillRoundRect(ctx, x, y, w, h, radius, fill, fill2, alpha);
+      ctx.restore();
+    } else {
+      fillRoundRect(ctx, x, y, w, h, radius, fill, fill2, alpha);
+    }
+
+    if (rounded && (big || node.bevel)) {
+      ctx.save();
+      if (alpha < 1) ctx.globalAlpha = (ctx.globalAlpha ?? 1) * alpha;
+      applyBevel(ctx, x, y, w, h, radius, node.bevel === false ? 0 : (node.bevelStrength ?? 1));
+      ctx.restore();
+    }
+    if (node.grain) applyGrain(ctx, node, x, y, w, h, radius);
+    if (pressed && !node.pressFill) {
+      ctx.save();
+      roundRectPath(ctx, x, y, w, h, radius);
+      ctx.fillStyle = 'rgba(18,9,3,0.16)';
+      ctx.fill();
+      ctx.restore();
+    }
   }
-  if (stroke) {
-    strokeRoundRect(ctx, x, y, w, h, node.r || 0, node.strokeWidth || 1, stroke, alpha);
+
+  if (stroke && alpha > 0) {
+    strokeRoundRect(ctx, x, y, w, h, radius, node.strokeWidth || 1, stroke, alpha);
+  }
+
+  if (node.stitch && rounded && w > 24 && h > 16) {
+    ctx.save();
+    if (alpha < 1) ctx.globalAlpha = (ctx.globalAlpha ?? 1) * alpha;
+    ctx.strokeStyle = node.stitch;
+    ctx.lineWidth = node.stitchWidth || 0.8;
+    ctx.setLineDash(node.stitchDash || [2.4, 2.0]);
+    const inset = node.stitchInset ?? 3.2;
+    roundRectPath(ctx, x + inset, y + inset, Math.max(0, w - inset * 2), Math.max(0, h - inset * 2), Math.max(0, radius - inset * 0.7));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  if (node.innerTop) {
+    ctx.save();
+    ctx.strokeStyle = node.innerTop;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x + radius + 2, y + 1.2);
+    ctx.lineTo(x + w - radius - 2, y + 1.2);
+    ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -61,6 +152,10 @@ function wrapHitCallbacks(node, originX, originY, w, h, clip) {
     onTap: wrap(node.onTap),
     onWheel: wrap(node.onWheel),
   };
+}
+
+function isLegacyVc(ui) {
+  return !ui || !ui.vc || !ui.vc.smooth;
 }
 
 /**
@@ -140,7 +235,7 @@ export function paintTree(ctx, root, env = {}) {
           const clamped = Math.max(0, Math.min(offset, max));
           const th = Math.max(24, Math.round((vh * vh) / content.h));
           const ty = vy + Math.round((clamped / max) * Math.max(0, vh - th));
-          fillRoundRect(ctx, vx + vw - 2, ty, 2, Math.min(vh, th), 0, node.scrollbarColor || '#8ec2ff', null, 1);
+          fillRoundRect(ctx, vx + vw - 2.2, ty, 2.2, Math.min(vh, th), 1.1, node.scrollbarColor || '#a98b66', null, 0.85);
         }
         break;
       }
@@ -152,46 +247,48 @@ export function paintTree(ctx, root, env = {}) {
         const text = node.text ?? '';
         if (!text) break;
         const size = node.size ?? 12;
-        const f = fontSpec(size);
-        const asc = Math.round(f.m.asc * f.k);
-        const lineH = size >= 24 ? 24 : (size <= 10 ? 10 : 12);
-        const baseline = y + Math.round((h - lineH) / 2) + asc;
+        // 平滑文字以视觉中心对齐：基线约在中心下方 0.35em。
+        const baseline = y + h / 2 + size * 0.35;
         let anchorX = x;
-        if (node.align === 'center') anchorX = x + Math.floor(w / 2);
+        if (node.align === 'center') anchorX = x + w / 2;
         else if (node.align === 'right') anchorX = x + w;
         ctx.save();
         if (node.alpha !== undefined && node.alpha < 1) ctx.globalAlpha = (ctx.globalAlpha ?? 1) * node.alpha;
         drawPixelText(ctx, text, anchorX, baseline, {
           size,
-          color: node.color || '#ffffff',
+          weight: node.weight,
+          color: node.color || '#2b2118',
           align: node.align || 'left',
           maxWidth: node.maxWidth || 0,
           shadow: node.shadow || null,
+          shadowAlpha: node.shadowAlpha,
+          letterSpacing: node.letterSpacing,
         });
         ctx.restore();
         break;
       }
       case 'icon': {
-        const runs = getIconRuns(node.name, node.size ?? 16);
-        if (!runs) break;
-        const ix = Math.round(x + w / 2 - runs.w / 2);
-        const iy = Math.round(y + h / 2 - runs.h / 2);
+        const size = node.size ?? 16;
+        const cx = x + w / 2;
+        const cy = y + h / 2;
         ctx.save();
         if (node.alpha !== undefined && node.alpha < 1) ctx.globalAlpha = (ctx.globalAlpha ?? 1) * node.alpha;
-        ctx.fillStyle = node.color || '#ffffff';
-        for (const [row, start, len] of runs.runs) ctx.fillRect(ix + start, iy + row, len, 1);
+        drawSmartIcon(ctx, node.name, cx, cy, size, node.color || '#2b2118', {
+          shadow: node.shadow === undefined ? true : node.shadow,
+          shadowColor: node.shadowColor,
+        });
         ctx.restore();
         break;
       }
       case 'levels': {
         const hs = node.heights || [4, 9, 6];
-        ctx.save();
-        ctx.fillStyle = node.color || '#3fe7ff';
+        const bw = 2.2, gap = 1.5;
+        const totalW = bw * 3 + gap * 2;
+        const sx = x + (w - totalW) / 2;
         for (let i = 0; i < 3; i++) {
-          const bh = Math.max(1, Math.round(hs[i] || 1));
-          ctx.fillRect(Math.round(x + i * 3), Math.round(y + h - bh), 2, bh);
+          const bh = Math.max(2, Math.min(h, hs[i] || 2));
+          fillRoundRect(ctx, sx + i * (bw + gap), y + h - bh, bw, bh, 1.1, node.color || '#b0733a');
         }
-        ctx.restore();
         break;
       }
       case 'custom': {
@@ -214,10 +311,7 @@ export function paintTree(ctx, root, env = {}) {
 
 /** 供组件/测试导出：按盒子高度计算单行文字应在的基线。 */
 export function baselineForBox(box, size = 12) {
-  const f = fontSpec(size);
-  const asc = Math.round(f.m.asc * f.k);
-  const lineH = size >= 24 ? 24 : (size <= 10 ? 10 : 12);
-  return box.y + Math.round((box.h - lineH) / 2) + asc;
+  return box.y + box.h / 2 + size * 0.35;
 }
 
 export { fitText };

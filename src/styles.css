@@ -1,13 +1,9 @@
 @font-face {
-  font-family: 'ArkPixel';
-  src: url('./assets/fonts/ark-pixel-12px.woff2') format('woff2');
-  font-display: block;
-}
-
-@font-face {
-  font-family: 'ArkPixel10';
-  src: url('./assets/fonts/ark-pixel-10px.woff2') format('woff2');
-  font-display: block;
+  font-family: 'Inter';
+  src: url('./assets/fonts/inter-variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
 }
 
 * { box-sizing: border-box; }
@@ -18,8 +14,11 @@ html, body {
   height: 100dvh;
   margin: 0;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 36%, #10131a 0%, #07080c 55%, #020203 100%);
-  background-color: #07080c;
+  background:
+    radial-gradient(ellipse at 50% 34%, rgba(150, 103, 63, 0.34) 0%, rgba(72, 44, 26, 0.18) 34%, rgba(18, 12, 8, 0) 68%),
+    repeating-linear-gradient(90deg, rgba(255, 220, 170, 0.012) 0 2px, rgba(0, 0, 0, 0.02) 2px 7px, rgba(255, 220, 170, 0.008) 7px 11px),
+    radial-gradient(circle at 50% 40%, #362519 0%, #21160f 48%, #0e0906 100%);
+  background-color: #1b120c;
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -50,19 +49,26 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 10px 8px;
 }
 
+/* 深胡桃木机身 + 黄铜内倒角，让平滑画布像嵌在实体设备中 */
 #screen {
   display: block;
   flex: 0 0 auto;
   max-width: none;
   max-height: none;
   touch-action: none;
-  border-radius: 14px;
+  border-radius: 26px;
+  background: #f2eadb;
   box-shadow:
-    0 30px 80px rgba(0, 0, 0, 0.78),
-    0 0 0 1px rgba(255, 255, 255, 0.07),
-    0 0 34px rgba(0, 0, 0, 0.45);
+    0 0 0 1px rgba(255, 232, 196, 0.20),
+    0 0 0 4px #2d1d13,
+    0 0 0 5px rgba(201, 154, 96, 0.42),
+    0 0 0 11px #3a2619,
+    0 28px 56px rgba(0, 0, 0, 0.62),
+    0 10px 20px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
   outline: none;
 }
 
@@ -73,11 +79,12 @@ html, body {
   transform: translate(-50%, -50%);
   max-width: min(520px, 88vw);
   padding: 16px 20px;
-  border-radius: 10px;
-  background: rgba(17, 18, 21, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #e4e4e6;
-  font: 14px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  border-radius: 12px;
+  background: rgba(43, 30, 20, 0.95);
+  border: 1px solid rgba(226, 188, 138, 0.35);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  color: #f5ead8;
+  font: 14px/1.6 Inter, system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   text-align: center;
   white-space: pre-wrap;
 }

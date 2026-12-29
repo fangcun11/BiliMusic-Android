@@ -34,9 +34,8 @@ function gapOf(node) {
 }
 
 function lineHeight(size) {
-  if (size >= 24) return 24;
-  if (size <= 10) return 10;
-  return 12;
+  // 平滑字体按真实字号占位，避免大字号文本与相邻行重叠。
+  return Math.max(11, Math.ceil(size * 1.28));
 }
 
 export function flattenChildren(value) {

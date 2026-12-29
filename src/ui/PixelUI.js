@@ -52,7 +52,11 @@ export class PixelUI {
     this.ctx = options.ctx || vc.getContext('2d');
     this.width = vc.width;
     this.height = vc.height;
-    this.fps = options.fps ?? 15;
+    this.smooth = !!vc.smooth;
+    this.fps = options.fps ?? (this.smooth ? 30 : 15);
+    if (this.smooth && typeof vc === 'object') {
+      vc._onLayout = () => this.invalidate();
+    }
 
     this.pressedId = null;
     this.hits = [];
@@ -194,7 +198,7 @@ export class PixelUI {
 
   /** 换页前抓取当前帧，下一次渲染开始 160ms Bayer 溶解转场（旧原型效果）。 */
   beginTransition() {
-    if (this._disposed || this._transition) return false;
+    if (this._disposed || this._transition || this.smooth) return false;
     const w = this.width, h = this.height;
     let prev = null;
     try {
@@ -212,13 +216,16 @@ export class PixelUI {
     const ctx = this.ctx;
     this._dirty = false;
     this._lastDraw = now;
+    const sx = this.smooth ? (this.vc._scaleX || 1) : 1;
+    const sy = this.smooth ? (this.vc._scaleY || 1) : 1;
     ctx.save();
-    if (typeof ctx.setTransform === 'function') ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (typeof ctx.setTransform === 'function') {
+      if (this.smooth) ctx.setTransform(sx, 0, 0, sy, 0, 0);
+      else ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
     ctx.globalAlpha = 1;
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = this.smooth;
     ctx.clearRect(0, 0, this.width, this.height);
-    ctx.restore();
-
     let hits = [];
     let imeRect = null;
     if (this._viewFn) {
@@ -231,9 +238,10 @@ export class PixelUI {
         imeRect = painted.imeRect || null;
       }
     }
+    ctx.restore();
     this.hits = hits;
     this._imeRect = imeRect;
-    this._compositeTransition(now);
+    if (!this.smooth) this._compositeTransition(now);
     this._syncImePosition();
   }
 

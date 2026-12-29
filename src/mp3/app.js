@@ -20,12 +20,14 @@ import {
   withHookScope,
   measureText,
   fitText,
-  getIconRuns,
+  drawSmartIcon,
+  drawPixelText,
   fillRoundRect,
+  roundRectPath,
 } from '../ui/index.js';
 import * as defaultApi from '../bili/client.js';
 import { syncNativeMedia, stopNativeMedia, onNativeMediaCommand, onNativeMediaSeek } from '../native/mediaBridge.js';
-import { FRAME_RATES, BRIGHTNESS_STEPS, loadPrefs, savePrefs, normalizePrefs, restorePlayback } from '../state/persist.js';
+import { FRAME_RATES, loadPrefs, savePrefs, normalizePrefs, restorePlayback } from '../state/persist.js';
 import { RESOLUTION_MODES, pickAppResolution, resolutionDisplay } from '../state/resolution.js';
 import {
   CACHE_LIMIT_OPTIONS_MB,
@@ -42,28 +44,40 @@ import {
   nextBoostDb,
 } from './audioFx.js';
 
-const WHITE = '#ffffff';
-const PINK = '#ff4fd8';
-const CYAN = '#3fe7ff';
-const GREEN = '#34f0b0';
-const INV = '#1a60e8';
-const TXT2 = '#b8dcff';
-const TXT3 = '#8fc3ff';
-const TRACK_OFF = '#cfe6ff';
-const SB_COLOR = '#8ec2ff';
+/* 锤子 Smartisan OS 拟物主题：暖纸、深胡桃木、黄铜与砖橘色。 */
+const WHITE = '#2b2118'; // 纸面主文字（深墨棕）
+const PINK = '#c2532f'; // 砖橘强调色
+const CYAN = '#a76b36'; // 黄铜/铜棕强调色
+const GREEN = '#64734c'; // 苔绿
+const INV = '#f8f1e3'; // 深色底上的米白反色文字
+const TXT2 = '#6f6153';
+const TXT3 = '#918273';
+const TRACK_OFF = '#1b110b';
+const SB_COLOR = '#a6855e';
+
+const CREAM = '#f8f1e3';
+const INK = '#2b2118';
+const BRASS = '#b88752';
+const BRASS_LIGHT = '#e0b981';
+const PAPER_CARD = '#f7f0e2';
+const PAPER_CARD2 = '#ecdfc9';
+const PAPER_EDGE = '#d3bf9f';
+const PAPER_KNOB = { fill: '#f6eddd', fill2: '#dcc8ab', stroke: '#bfa687' };
+const DARK_KNOB = { fill: '#5a4030', fill2: '#342016', stroke: '#7c5b41' };
+const ORANGE_KNOB = { fill: '#dd8d50', fill2: '#a55327', stroke: '#edba84' };
 
 const MODE_LABELS = ['顺序', '单曲', '随机'];
-/* 声明式布局常量：各页统一使用 8px 页边距与 6px 区块间距。 */
-const PAGE_PAD = 8;
-const HEADER_H = 28;
-const PAGE_GAP = 6;
-const SEARCH_BAR_H = 28;
-const ROW_H = 38;
-const ROW_GAP = 2;
+/* 声明式布局常量：锤子风格用更舒展的 10px 页边距与 8px 区块间距。 */
+const PAGE_PAD = 10;
+const HEADER_H = 32;
+const PAGE_GAP = 8;
+const SEARCH_BAR_H = 34;
+const ROW_H = 42;
+const ROW_GAP = 4;
 const ROW_PITCH = ROW_H + ROW_GAP;
-const FOLDER_H = 44;
+const FOLDER_H = 48;
 const FOLDER_PITCH = FOLDER_H + ROW_GAP;
-const FAV_FOOTER_H = 30;
+const FAV_FOOTER_H = 34;
 const LOGIN_POLL_MS = 2000;
 const LOGIN_TTL_SEC = 180;
 const LEVEL_PATTERN = [
@@ -71,12 +85,19 @@ const LEVEL_PATTERN = [
 ];
 const PAL = {
   blue: {
-    top: '#1a263f', mid: '#101a2e', bot: '#070b15',
-    glow: '#6f8fff', glowA: 0.18, glowR: 0.72, gx: 0.32, gy: 0.16, vig: 0.34,
+    top: '#f8f2e5', mid: '#eee3d0', bot: '#e1d2ba',
+    glow: '#fffaf0', glowA: 0.6, glowR: 0.85, gx: 0.28, gy: 0.04, vig: 0.2,
+    texture: 'paper', textureAlpha: 0.9,
   },
   home: {
-    top: '#19203a', mid: '#0f1528', bot: '#060913',
-    glow: '#8b7cff', glowA: 0.14, glowR: 0.74, gx: 0.2, gy: 0.06, vig: 0.34,
+    top: '#f6eedf', mid: '#ecdfca', bot: '#decbb0',
+    glow: '#fff8e8', glowA: 0.55, glowR: 0.84, gx: 0.24, gy: 0.03, vig: 0.22,
+    texture: 'paper', textureAlpha: 0.95,
+  },
+  player: {
+    top: '#443022', mid: '#2a1b13', bot: '#130c08',
+    glow: '#dd9a5c', glowA: 0.24, glowR: 0.76, gx: 0.5, gy: 0.1, vig: 0.44,
+    texture: 'wood', textureAlpha: 0.95,
   },
 };
 
@@ -185,6 +206,7 @@ export function createInitialState() {
 
 export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true, prefs = null, onResolutionChange = null } = {}) {
   const S = createInitialState();
+  const smoothMode = Boolean(vc && vc.smooth);
   const saved = normalizePrefs(prefs || loadPrefs());
   S.liked = new Set(saved.liked);
   S.mode = saved.mode;
@@ -197,11 +219,12 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   S.eqBands = presetGainList(S.eqPreset);
   S.boostDb = saved.boostDb;
   S.frameRate = saved.frameRate;
+  if (smoothMode && S.frameRate < 30) S.frameRate = 30;
   S.resolutionMode = saved.resolution;
   Object.assign(S.led, saved.led);
   let pendingRestore = saved.last;
   const ownsUi = !ui;
-  const pixelUi = ui || new PixelUI(vc, { fps: S.frameRate });
+  const pixelUi = ui || new PixelUI(vc, { fps: smoothMode ? Math.max(30, S.frameRate) : S.frameRate });
   const client = api;
   const fx = createAudioFx();
 
@@ -294,23 +317,40 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     const cy = box.y + box.h / 2;
     const r = Math.min(box.w, box.h) / 2;
     ctx.save();
+    // 黄铜细环 + 内侧投影
+    let ringGrad = null;
+    try { ringGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r); } catch (_) { ringGrad = null; }
+    if (ringGrad && typeof ringGrad.addColorStop === 'function') {
+      ringGrad.addColorStop(0, '#f0d3a2');
+      ringGrad.addColorStop(0.48, '#c18d54');
+      ringGrad.addColorStop(1, '#7a5633');
+      ctx.fillStyle = ringGrad;
+    } else {
+      ctx.fillStyle = '#c18d54';
+    }
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(48,28,12,0.35)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+
+    const innerR = Math.max(1, r - 2.2);
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
     ctx.clip();
     const img = ensureAvatarImage(src);
     if (img) {
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(img, box.x, box.y, box.w, box.h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, cx - innerR, cy - innerR, innerR * 2, innerR * 2);
     } else {
-      ctx.fillStyle = '#ffd76a';
+      const bg = ctx.createRadialGradient(cx - innerR * 0.25, cy - innerR * 0.3, 1, cx, cy, innerR * 1.25);
+      bg.addColorStop(0, '#f7e7cd');
+      bg.addColorStop(1, '#cfae7f');
+      ctx.fillStyle = bg;
       ctx.fillRect(box.x, box.y, box.w, box.h);
-      const runs = getIconRuns('user', Math.max(12, Math.round(box.w * 0.64)));
-      if (runs) {
-        const ix = Math.round(cx - runs.w / 2);
-        const iy = Math.round(cy - runs.h / 2);
-        ctx.fillStyle = '#1c46b8';
-        for (const [row, start, len] of runs.runs) ctx.fillRect(ix + start, iy + row, len, 1);
-      }
+      drawSmartIcon(ctx, 'user', cx, cy + innerR * 0.08, innerR * 1.42, '#75512f', { shadow: false });
     }
     ctx.restore();
   }
@@ -351,7 +391,10 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     const size = cell * total;
     const ox = Math.round(box.x + (box.w - size) / 2);
     const oy = Math.round(box.y + (box.h - size) / 2);
-    ctx.fillStyle = '#0b1633';
+    ctx.save();
+    ctx.fillStyle = '#fbf5e8';
+    ctx.fillRect(ox, oy, size, size);
+    ctx.fillStyle = '#2b2118';
     for (let y = 0; y < matrix.count; y++) {
       const row = matrix.rows[y];
       for (let x = 0; x < matrix.count; x++) {
@@ -360,6 +403,92 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
         }
       }
     }
+    // 细铜色四角，像一张纸质二维码卡片
+    ctx.strokeStyle = 'rgba(170,118,64,0.55)';
+    ctx.lineWidth = 1;
+    const c = 8;
+    const x0 = ox + 2, y0 = oy + 2, x1 = ox + size - 2, y1 = oy + size - 2;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0 + c); ctx.lineTo(x0, y0); ctx.lineTo(x0 + c, y0);
+    ctx.moveTo(x1 - c, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + c);
+    ctx.moveTo(x0, y1 - c); ctx.lineTo(x0, y1); ctx.lineTo(x0 + c, y1);
+    ctx.moveTo(x1 - c, y1); ctx.lineTo(x1, y1); ctx.lineTo(x1, y1 - c);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** 首页/播放器使用的黑胶唱片小图。 */
+  function vinylNode(size, withShadow = true) {
+    return Custom({
+      w: size, h: size,
+      draw: (ctx, _ui, box) => {
+        const cx = box.x + box.w / 2;
+        const cy = box.y + box.h / 2;
+        const R = Math.min(box.w, box.h) / 2 - (withShadow ? 1.5 : 0);
+        ctx.save();
+        if (withShadow) {
+          ctx.shadowColor = 'rgba(10,5,2,0.55)';
+          ctx.shadowBlur = Math.max(3, size * 0.1);
+          ctx.shadowOffsetY = Math.max(1, size * 0.05);
+        }
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        let discGrad = null;
+        try { discGrad = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.1, cx, cy, R); } catch (_) { discGrad = null; }
+        if (discGrad && typeof discGrad.addColorStop === 'function') {
+          discGrad.addColorStop(0, '#3a2e28');
+          discGrad.addColorStop(0.55, '#1e1714');
+          discGrad.addColorStop(1, '#0f0b09');
+          ctx.fillStyle = discGrad;
+        } else {
+          ctx.fillStyle = '#1c1512';
+        }
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,236,208,0.16)';
+        ctx.lineWidth = 0.6;
+        for (const k of [0.83, 0.74, 0.65, 0.56]) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, R * k, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        // 唱针反光弧
+        ctx.strokeStyle = 'rgba(255,245,230,0.34)';
+        ctx.lineWidth = Math.max(1, R * 0.08);
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * 0.72, -2.35, -1.65);
+        ctx.stroke();
+        // 中心纸标
+        const lr = R * 0.4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, lr, 0, Math.PI * 2);
+        let labelGrad = null;
+        try { labelGrad = ctx.createLinearGradient(cx, cy - lr, cx, cy + lr); } catch (_) { labelGrad = null; }
+        if (labelGrad && typeof labelGrad.addColorStop === 'function') {
+          labelGrad.addColorStop(0, '#e29a58');
+          labelGrad.addColorStop(1, '#b55b2d');
+          ctx.fillStyle = labelGrad;
+        } else {
+          ctx.fillStyle = '#c87440';
+        }
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,238,208,0.4)';
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+        ctx.fillStyle = '#2b1a10';
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.max(1.3, R * 0.09), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,246,230,0.88)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.max(0.7, R * 0.04), 0, Math.PI * 2);
+        ctx.fill();
+        drawSmartIcon(ctx, 'note', cx, cy - lr * 0.02, lr * 0.95, 'rgba(255,246,230,0.72)', { shadow: false });
+        ctx.restore();
+      },
+    });
   }
 
   function accountErrorText(err, fallback = '操作失败，请检查网络后重试') {
@@ -1336,12 +1465,24 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     return next;
   }
 
+  function frameRateOptions() {
+    return smoothMode ? FRAME_RATES.filter((f) => f >= 30) : FRAME_RATES;
+  }
+
   function setFrameRate(fps) {
-    if (!FRAME_RATES.includes(fps)) return;
-    S.frameRate = fps;
-    pixelUi.setFps(fps);
+    const options = frameRateOptions();
+    const next = options.includes(fps) ? fps : (smoothMode ? 30 : fps);
+    if (!options.includes(next)) return;
+    S.frameRate = next;
+    pixelUi.setFps(next);
     persistNow();
     pixelUi.invalidate();
+  }
+
+  function cycleFrameRate() {
+    const options = frameRateOptions();
+    const idx = options.indexOf(S.frameRate);
+    setFrameRate(options[(idx + 1) % options.length]);
   }
 
   /* ================= 页面导航 ================= */
@@ -1476,11 +1617,21 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
 
   /* ================= 声明式页面视图 ================= */
 
-  function pressIconButton({ id, name, size, color, pressedColor = INV, w, h, r, onTap, pressFill = WHITE }) {
+  function pressIconButton({
+    id, name, size = 18, color = INK, pressedColor = INV,
+    w = 30, h = 30, r, onTap,
+    fill = null, fill2 = null, stroke = null, strokeWidth = 1,
+    pressFill = null, pressStroke = null,
+    shadow = true, shadowColor, shadowBlur, shadowY, grain = null,
+    iconShadow = true,
+  }) {
     return Pressable({
-      id, w, h, r, pressFill, onTap,
+      id, w, h, r: r ?? Math.min(w, h) / 2,
+      fill, fill2, stroke, strokeWidth: stroke ? strokeWidth : undefined,
+      pressFill, pressStroke, shadow, shadowColor, shadowBlur, shadowY, grain,
+      onTap,
       children: ({ pressed }) => Icon({
-        name, size, color: pressed ? pressedColor : color, align: 'center',
+        name, size, color: pressed ? pressedColor : color, align: 'center', shadow: iconShadow,
       }),
     });
   }
@@ -1488,17 +1639,18 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   function pageHeader(ui, title, right = '', backTo = 'home') {
     const children = [
       pressIconButton({
-        id: 'home', name: 'back', size: 18, color: CYAN, pressedColor: INV,
-        w: 28, h: 28, r: 14, onTap: () => setScreen(backTo),
+        id: 'home', name: 'back', size: 15, color: '#5a4634', pressedColor: INK,
+        w: 28, h: 28, onTap: () => setScreen(backTo),
+        ...PAPER_KNOB, shadowBlur: 3, shadowY: 1.4, iconShadow: false,
       }),
       Text({
-        text: title, size: 24, color: WHITE, align: 'center', shadow: '#0a2f9e',
-        x: 0, right: 0, w: 'fill', alignY: 'center',
+        text: title, size: 20, weight: 700, color: INK, align: 'center',
+        x: 0, right: 0, w: 'fill', alignY: 'center', maxWidth: Math.max(80, ((pixelUi && pixelUi.width) || 256) - 100),
       }),
     ];
     if (right) {
       children.push(Text({
-        text: right, size: 10, color: TXT2, align: 'right', right: 0, alignY: 'center',
+        text: right, size: 9, weight: 500, color: TXT2, align: 'right', right: 0, alignY: 'center',
       }));
     }
     return Stack({ w: 'fill', h: HEADER_H, children });
@@ -1511,22 +1663,23 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     const wd = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
     const clock = wd + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     const tr = currentTrack();
-    let title = '加载中…';
+    let title = '暂无歌曲';
     let artist = '哔哩哔哩音乐源';
     if (tr) {
       title = tr.title;
       artist = tr.artist;
+    } else if (S.loadingRanking) {
+      title = '加载中…';
+      artist = '哔哩哔哩音乐源';
     } else if (!S.loadingRanking && S.rankingError) {
       title = '加载失败';
       artist = '轻点重试';
-    } else if (!S.loadingRanking) {
-      title = '暂无歌曲';
     }
     const w = (pixelUi && pixelUi.width) || vc.width || 256;
     const cardW = w - PAGE_PAD * 2;
-    const titleMax = Math.max(64, cardW - 20 - 44 - 30 - 16);
-    const homeTitleSize = measureText(title, 24) <= titleMax ? 24 : 12;
-    const shownTitle = fitText(title, homeTitleSize, titleMax);
+    const titleMax = Math.max(64, cardW - 18 - 46 - 8 - 32 - 8);
+    const homeTitleSize = measureText(title, 20, 700) <= titleMax ? 20 : 12;
+    const shownTitle = fitText(title, homeTitleSize, titleMax, homeTitleSize >= 20 ? 700 : 600);
     const shownArtist = fitText(artist, 10, titleMax);
     const qualityText = S.qualityLabel || ['64K', '132K', '192K'][S.qualityPref];
     const liked = tr ? S.liked.has(tr.bvid) : false;
@@ -1534,8 +1687,8 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     const loggedIn = !!S.account.isLogin;
     const accountW = Math.floor((cardW - PAGE_GAP) * 2 / 3);
     const accountTextMax = Math.max(48, accountW - 16);
-    const unameShown = fitText(loggedIn ? (S.account.uname || 'B站用户') : '未登录', 12, accountTextMax);
-    const accountSub = loggedIn ? 'B站账号' : '点击登录 B 站';
+    const unameShown = fitText(loggedIn ? (S.account.uname || 'B站用户') : '未登录', 12, accountTextMax, 600);
+    const accountSub = loggedIn ? 'B站账号' : '点击登录';
     const accountTap = loggedIn ? () => setScreen('account') : () => goLogin('home');
     const favSub = loggedIn
       ? (S.fav.folders.length ? `${S.fav.folders.length} 个收藏夹` : 'B站收藏夹')
@@ -1550,21 +1703,25 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       w: 'fill', h: 'fill', padding: PAGE_PAD, gap: PAGE_GAP,
       children: [
         Row({
-          w: 'fill', h: 26, align: 'center', gap: 6,
+          w: 'fill', h: 24, align: 'center', gap: 6,
           children: [
-            Icon({ name: 'ring13', size: 13, color: GREEN }),
-            Icon({ name: 'speaker', size: 14, color: WHITE }),
+            Icon({ name: 'signal', size: 13, color: '#7a634c', shadow: false }),
+            Text({ text: 'BiliMusic', size: 10, weight: 700, color: '#5d4937' }),
             Spacer({ flex: 1 }),
             Pressable({
-              id: 'settings', w: 36, h: 22, r: 5,
-              stroke: '#a8d8ff', strokeWidth: 1,
-              pressFill: WHITE, pressStroke: '#ffffff',
+              id: 'settings', w: 50, h: 24, r: 12,
+              fill: '#f2e6d4', fill2: '#dcc9ad', stroke: '#c2aa89',
+              pressFill: '#d8c4a6', pressStroke: '#b19877', shadowBlur: 2.5, shadowY: 1.2,
               onTap: openSettings,
-              children: ({ pressed }) => Text({
-                text: '设置', size: 10, color: pressed ? INV : WHITE, align: 'center',
+              children: ({ pressed }) => Row({
+                w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 3,
+                children: [
+                  Icon({ name: 'settings', size: 11, color: pressed ? INK : '#5d4937', shadow: false }),
+                  Text({ text: '设置', size: 9, weight: 600, color: pressed ? INK : '#5d4937' }),
+                ],
               }),
             }),
-            Text({ text: clock, size: 10, color: WHITE, align: 'right' }),
+            Text({ text: clock, size: 9, weight: 600, color: '#5d4937', align: 'right' }),
           ],
         }),
         Column({
@@ -1574,14 +1731,17 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
               flex: 11, w: 'fill', gap: PAGE_GAP,
               children: [
                 Pressable({
-                  id: 'account', flex: 2, r: 10, fill: '#5c8dff', fill2: '#254fc9',
+                  id: 'account', flex: 2, r: 14,
+                  fill: '#536f63', fill2: '#30493f', stroke: 'rgba(255,240,214,0.34)',
+                  grain: 'leather', grainAlpha: 0.55, stitch: 'rgba(240,216,176,0.34)', stitchInset: 4,
+                  shadowBlur: 5, shadowY: 2.4,
                   onTap: accountTap,
                   children: () => Column({
-                    w: 'fill', h: 'fill', padding: 8, align: 'center', justify: 'center', gap: 6,
+                    w: 'fill', h: 'fill', padding: 8, align: 'center', justify: 'center', gap: 5,
                     children: [
-                      avatarNode(48, loggedIn ? S.account.faceData : ''),
-                      Text({ text: unameShown, size: 12, color: WHITE, align: 'center' }),
-                      Text({ text: accountSub, size: 10, color: '#d7e6ff', align: 'center', maxWidth: accountTextMax }),
+                      avatarNode(46, loggedIn ? S.account.faceData : ''),
+                      Text({ text: unameShown, size: 12, weight: 600, color: CREAM, align: 'center', maxWidth: accountTextMax, shadow: '#1e2d26' }),
+                      Text({ text: accountSub, size: 9, weight: 500, color: '#d5dfd6', align: 'center', maxWidth: accountTextMax }),
                     ],
                   }),
                 }),
@@ -1589,25 +1749,31 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
                   flex: 1, gap: PAGE_GAP,
                   children: [
                     Pressable({
-                      id: 'search', flex: 1, r: 10, fill: '#f4fbff', fill2: '#cbe8ff',
+                      id: 'search', flex: 1, r: 14,
+                      fill: '#f9f2e3', fill2: '#e8d8bd', stroke: '#c8b08e',
+                      grain: 'paper', shadowBlur: 4, shadowY: 2,
                       onTap: () => setScreen('search'),
                       children: () => Column({
-                        w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 4,
+                        w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 3,
                         children: [
-                          Icon({ name: 'search', size: 26, color: '#1a6fe0' }),
-                          Text({ text: '搜索歌曲', size: 12, color: '#1a6fe0', align: 'center' }),
+                          Icon({ name: 'search', size: 22, color: '#a45e30', shadow: false }),
+                          Text({ text: '搜索歌曲', size: 11, weight: 600, color: '#4d3b2a', align: 'center' }),
+                          Text({ text: 'B站曲库', size: 8, weight: 500, color: '#8d7861', align: 'center' }),
                         ],
                       }),
                     }),
                     Pressable({
-                      id: 'favorites', flex: 1, r: 10, fill: '#ffa3c0', fill2: '#ff5c88',
+                      id: 'favorites', flex: 1, r: 14,
+                      fill: '#aa564a', fill2: '#7a2f28', stroke: 'rgba(255,234,204,0.34)',
+                      grain: 'leather', grainAlpha: 0.55, stitch: 'rgba(245,214,172,0.26)', stitchInset: 3.5,
+                      shadowBlur: 4, shadowY: 2,
                       onTap: openFavorites,
                       children: () => Column({
-                        w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 3,
+                        w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 2,
                         children: [
-                          Icon({ name: 'star', size: 24, color: WHITE }),
-                          Text({ text: '收藏夹', size: 12, color: WHITE, align: 'center' }),
-                          Text({ text: favSub, size: 10, color: '#fff0f5', align: 'center', maxWidth: 66 }),
+                          Icon({ name: 'star', size: 20, color: '#f2d499', align: 'center', shadowColor: 'rgba(40,16,8,0.45)' }),
+                          Text({ text: '收藏夹', size: 11, weight: 600, color: CREAM, align: 'center', shadow: '#5c211b' }),
+                          Text({ text: favSub, size: 8, weight: 500, color: '#f0d9c7', align: 'center', maxWidth: 68 }),
                         ],
                       }),
                     }),
@@ -1619,13 +1785,16 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
               flex: 10, w: 'fill', gap: PAGE_GAP,
               children: [
                 Pressable({
-                  flex: 2, r: 10, fill: '#2fe4ff', fill2: '#00b4f2',
+                  flex: 2, r: 14,
+                  fill: '#465e70', fill2: '#273848', stroke: 'rgba(255,240,214,0.30)',
+                  grain: 'leather', grainAlpha: 0.55, stitch: 'rgba(232,210,176,0.28)', stitchInset: 4,
+                  shadowBlur: 5, shadowY: 2.4,
                   onTap: () => setScreen('list'),
                   children: () => Column({
-                    w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 8,
+                    w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 6,
                     children: [
-                      Icon({ name: 'listCircle', size: 48, color: WHITE }),
-                      Text({ text: '播放列表', size: 12, color: WHITE, align: 'center' }),
+                      Icon({ name: 'listCircle', size: 42, color: '#f6e7d0', align: 'center', shadowColor: 'rgba(16,24,32,0.5)' }),
+                      Text({ text: '播放列表', size: 12, weight: 600, color: CREAM, align: 'center', shadow: '#1a2732' }),
                     ],
                   }),
                 }),
@@ -1633,22 +1802,28 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
                   flex: 1, gap: PAGE_GAP,
                   children: [
                     Pressable({
-                      flex: 1, r: 10, fill: '#ffe46e', fill2: '#f2c23a', onTap: cycleMode,
+                      flex: 1, r: 14,
+                      fill: '#d4a96d', fill2: '#a47640', stroke: '#ebc690',
+                      grain: 'leather', shadowBlur: 4, shadowY: 2,
+                      onTap: cycleMode,
                       children: () => Column({
-                        w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 4,
+                        w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 5,
                         children: [
-                          Text({ text: '播放模式', size: 10, color: '#6b4500', align: 'center' }),
-                          Text({ text: MODE_LABELS[S.mode], size: 12, color: '#3a2500', align: 'center' }),
+                          Text({ text: '播放模式', size: 9, weight: 600, color: '#52391f', align: 'center' }),
+                          Text({ text: MODE_LABELS[S.mode], size: 12, weight: 700, color: '#352312', align: 'center' }),
                         ],
                       }),
                     }),
                     Pressable({
-                      flex: 1, r: 10, fill: '#a6d6ff', fill2: '#6aa8f6', onTap: cycleQuality,
+                      flex: 1, r: 14,
+                      fill: '#cabfae', fill2: '#998b79', stroke: '#e2d6c4',
+                      grain: 'linen', shadowBlur: 4, shadowY: 2,
+                      onTap: cycleQuality,
                       children: () => Column({
-                        w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 4,
+                        w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 5,
                         children: [
-                          Text({ text: '音质', size: 10, color: '#154a9c', align: 'center' }),
-                          Text({ text: qualityText, size: 12, color: '#0a2f6e', align: 'center' }),
+                          Text({ text: '音质', size: 9, weight: 600, color: '#3f3529', align: 'center' }),
+                          Text({ text: qualityText, size: 12, weight: 700, color: '#2c241b', align: 'center' }),
                         ],
                       }),
                     }),
@@ -1659,48 +1834,55 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
           ],
         }),
         Pressable({
-          id: 'now-playing', w: 'fill', h: 118, r: 10, fill: '#ffb448', fill2: '#ff8417', onTap: nowTap,
+          id: 'now-playing', w: 'fill', h: 122, r: 14,
+          fill: '#4d3527', fill2: '#2a1a12', stroke: '#7d5a3e', strokeWidth: 1.1,
+          grain: 'leather', grainAlpha: 0.55, stitch: 'rgba(220,178,120,0.30)', stitchInset: 4,
+          shadowColor: 'rgba(18,8,3,0.52)', shadowBlur: 8, shadowY: 3.5,
+          onTap: nowTap,
           children: () => Column({
-            w: 'fill', h: 'fill', padding: { l: 10, r: 10, t: 8, b: 6 }, gap: 4,
+            w: 'fill', h: 'fill', padding: { l: 12, r: 10, t: 9, b: 7 }, gap: 4,
             children: [
               Row({
                 flex: 1, w: 'fill', align: 'center', gap: 8,
                 children: [
-                  Stack({
-                    w: 44, h: 44, fill: '#ffcb78', r: 22,
-                    children: [Icon({ name: 'note', size: 26, color: WHITE, align: 'center' })],
-                  }),
+                  vinylNode(46),
                   Column({
-                    flex: 1, gap: 1,
+                    flex: 1, gap: 2,
                     children: [
-                      Text({ text: '正在播放', size: 10, color: '#6e3400' }),
-                      Text({ text: shownTitle, size: homeTitleSize, color: WHITE, maxWidth: titleMax, shadow: '#b84e00' }),
-                      Text({ text: shownArtist, size: 10, color: '#6e3400', maxWidth: titleMax }),
+                      Text({ text: '正在播放', size: 9, weight: 600, color: '#c9a77d' }),
+                      Text({ text: shownTitle, size: homeTitleSize, weight: homeTitleSize >= 20 ? 700 : 600, color: CREAM, maxWidth: titleMax, shadow: '#170c06' }),
+                      Text({ text: shownArtist, size: 9, weight: 500, color: '#d2b99d', maxWidth: titleMax }),
                     ],
                   }),
                   Pressable({
-                    id: 'like', w: 30, h: 30, r: 15, pressFill: WHITE, onTap: toggleLike,
-                    children: ({ pressed }) => Icon({
-                      name: liked ? 'heart_fill' : 'heart', size: 20,
-                      color: pressed ? '#ff9a2e' : WHITE, align: 'center',
+                    id: 'like', w: 32, h: 32, r: 16,
+                    fill: 'rgba(255,244,226,0.10)', fill2: 'rgba(255,244,226,0.04)',
+                    stroke: 'rgba(230,194,146,0.42)', shadow: false,
+                    onTap: toggleLike,
+                    children: () => Icon({
+                      name: liked ? 'heart_fill' : 'heart', size: 17,
+                      color: liked ? '#e9a064' : '#f3e3cb', align: 'center', shadow: false,
                     }),
                   }),
                 ],
               }),
               Row({
-                w: 'fill', h: 34, align: 'center', justify: 'center', gap: 14,
+                w: 'fill', h: 36, align: 'center', justify: 'center', gap: 18,
                 children: [
                   pressIconButton({
-                    id: 'prev', name: 'prev', size: 23, color: WHITE, pressedColor: '#ff8417',
-                    w: 30, h: 30, r: 15, onTap: prevTrack,
+                    id: 'prev', name: 'prev', size: 17, color: CREAM,
+                    w: 32, h: 32, onTap: prevTrack,
+                    ...DARK_KNOB, shadowBlur: 3, shadowY: 1.5,
                   }),
                   pressIconButton({
-                    id: 'toggle', name: S.playing ? 'pause' : 'play', size: 30, color: WHITE, pressedColor: '#ff8417',
-                    w: 34, h: 34, r: 17, onTap: togglePlay,
+                    id: 'toggle', name: S.playing ? 'pause' : 'play', size: 20, color: '#fff4e2',
+                    w: 38, h: 38, onTap: togglePlay,
+                    ...ORANGE_KNOB, shadowBlur: 4, shadowY: 2,
                   }),
                   pressIconButton({
-                    id: 'next', name: 'next', size: 23, color: WHITE, pressedColor: '#ff8417',
-                    w: 30, h: 30, r: 15, onTap: () => nextTrack(false),
+                    id: 'next', name: 'next', size: 17, color: CREAM,
+                    w: 32, h: 32, onTap: () => nextTrack(false),
+                    ...DARK_KNOB, shadowBlur: 3, shadowY: 1.5,
                   }),
                 ],
               }),
@@ -1719,34 +1901,53 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     const dur = hasTrack ? Math.max(0, S.durationMs || Number(tr.duration || 0) * 1000) : 0;
     const pos = Math.min(Math.max(0, S.pos), dur || 0);
     const title = tr ? tr.title : (S.loadingRanking ? '加载中…' : (S.rankingError ? '加载失败' : '暂无歌曲'));
+    const artist = tr ? (tr.artist || '哔哩哔哩音乐源') : 'BiliMusic';
     const w = (pixelUi && pixelUi.width) || vc.width || 256;
-    const lyricMax = Math.max(120, w - PAGE_PAD * 2 - 16);
+    const lyricMax = Math.max(120, w - PAGE_PAD * 2 - 34);
     const titleMax = Math.max(80, w - PAGE_PAD * 2 - 32 - 16 - 8);
-    const titleSize = measureText(title, 24) <= titleMax ? 24 : 12;
+    const titleSize = measureText(title, 18, 700) <= titleMax ? 18 : 12;
     const counter = hasTrack
       ? String(S.cur + 1).padStart(4, '0') + '/' + String(S.tracks.length).padStart(4, '0')
       : '----/----';
     const pct = dur > 0 ? clamp(pos / dur, 0, 1) : 0;
     const liked = tr ? S.liked.has(tr.bvid) : false;
 
-    /* 歌词区：按当前歌词索引做平滑浮动，居中偏移量由 Stack 的 dy 控制 */
-    const lyricChildren = [];
+    const lyricChildren = [
+      Custom({
+        x: 0, y: 0, w: 'fill', h: 'fill',
+        draw: (ctx, _ui, box) => {
+          // 锤子便签式纸卡：左侧砖橘装订线与淡色装饰引号
+          ctx.save();
+          ctx.strokeStyle = 'rgba(197,83,47,0.18)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(box.x + 15.5, box.y + 8);
+          ctx.lineTo(box.x + 15.5, box.y + box.h - 8);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(167,107,54,0.13)';
+          ctx.font = "700 42px Georgia, 'Times New Roman', serif";
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText('“', box.x + 8, box.y + 48);
+          ctx.restore();
+        },
+      }),
+    ];
     if (S.audioStatus === 'error' && hasTrack) {
       const lines = wrapLines(S.audioError || '音频加载失败', 12, 3);
       const mid = Math.floor(lines.length / 2);
       lines.forEach((line, i) => {
         const first = i === 0;
         lyricChildren.push(Text({
-          text: line, size: first ? 12 : 10, color: first ? PINK : WHITE,
+          text: line, size: first ? 12 : 10, weight: first ? 600 : 500,
+          color: first ? PINK : '#7b6a58',
           align: 'center', maxWidth: lyricMax,
-          shadow: first ? '#5a1170' : null,
           alignX: 'center', alignY: 'center', dy: (i - mid) * 18,
         }));
       });
     } else if (S.audioStatus === 'loading' && hasTrack) {
       lyricChildren.push(Text({
         text: S.playing || S._wantPlay ? '正在连接哔哩哔哩音源…' : '正在准备音频…',
-        size: 10, color: WHITE, align: 'center', alignX: 'center', alignY: 'center',
+        size: 11, weight: 500, color: '#7b6a58', align: 'center', alignX: 'center', alignY: 'center',
       }));
     } else if (S.lyrics && S.lyrics.length) {
       const hi = Math.round(S.lyricFloat);
@@ -1754,9 +1955,9 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
         if (i < 0 || i >= S.lyrics.length) continue;
         const cur = i === hi;
         lyricChildren.push(Text({
-          text: S.lyrics[i].s, size: 12, color: cur ? PINK : WHITE,
+          text: S.lyrics[i].s, size: cur ? 13 : 12, weight: cur ? 700 : 500,
+          color: cur ? PINK : '#7b6a58',
           align: 'center', maxWidth: lyricMax,
-          shadow: cur ? '#5a1170' : null,
           alignX: 'center', alignY: 'center',
           dy: Math.round((i - S.lyricFloat) * 62),
         }));
@@ -1764,22 +1965,22 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     } else if (!hasTrack) {
       const msg = S.loadingRanking ? '正在加载音乐区榜单…' : (S.rankingError ? '音乐源连接失败' : '暂无歌曲');
       lyricChildren.push(Text({
-        text: msg, size: 12, color: WHITE, align: 'center', maxWidth: lyricMax,
+        text: msg, size: 12, weight: 600, color: INK, align: 'center', maxWidth: lyricMax,
         alignX: 'center', alignY: 'center', dy: -8,
       }));
       if (S.rankingError) {
         lyricChildren.push(Text({
-          text: '轻点播放键重试', size: 10, color: TXT2, align: 'center',
+          text: '轻点播放键重试', size: 9, weight: 500, color: TXT2, align: 'center',
           alignX: 'center', alignY: 'center', dy: 12,
         }));
       }
     } else {
       lyricChildren.push(Text({
-        text: '暂无歌词', size: 12, color: PINK, align: 'center', shadow: '#5a1170',
-        alignX: 'center', alignY: 'center', dy: -8,
+        text: '暂无歌词', size: 13, weight: 700, color: PINK,
+        align: 'center', alignX: 'center', alignY: 'center', dy: -8,
       }));
       lyricChildren.push(Text({
-        text: 'B 站视频未提供字幕', size: 10, color: WHITE, align: 'center',
+        text: 'B 站视频未提供字幕', size: 10, weight: 500, color: '#7b6a58', align: 'center',
         alignX: 'center', alignY: 'center', dy: 12,
       }));
     }
@@ -1788,61 +1989,110 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       w: 'fill', h: 'fill', padding: PAGE_PAD, gap: PAGE_GAP,
       children: [
         Stack({
-          w: 'fill', h: HEADER_H,
+          w: 'fill', h: 30,
           children: [
             pressIconButton({
-              id: 'home', name: 'back', size: 18, color: CYAN, pressedColor: INV,
-              w: 28, h: 28, r: 14, onTap: () => setScreen('home'),
+              id: 'home', name: 'back', size: 14, color: CREAM, pressedColor: CREAM,
+              w: 28, h: 28, onTap: () => setScreen('home'),
+              ...DARK_KNOB, shadowBlur: 3, shadowY: 1.5, shadowColor: 'rgba(0,0,0,0.45)',
             }),
             Text({
-              text: counter, size: 10, color: WHITE, align: 'center',
+              text: counter, size: 9, weight: 600, color: '#d8bfa2', align: 'center',
               x: 0, right: 0, w: 'fill', alignY: 'center',
             }),
-            Icon({ name: 'battery', size: 17, color: WHITE, right: 0, alignY: 'center' }),
-          ],
-        }),
-        Stack({ flex: 1, w: 'fill', children: lyricChildren }),
-        Row({
-          w: 'fill', h: 36, align: 'center', gap: 4,
-          children: [
-            pressIconButton({
-              id: 'like', name: liked ? 'heart_fill' : 'heart', size: 22, color: WHITE, pressedColor: INV,
-              w: 32, h: 32, r: 16, onTap: toggleLike,
-            }),
-            Text({
-              text: title, size: titleSize, color: WHITE, align: 'center',
-              maxWidth: titleMax, shadow: '#0a2f9e', flex: 1,
-            }),
-            Text({ text: 'AB', size: 10, color: WHITE, align: 'right', w: 16 }),
+            Icon({ name: 'battery', size: 16, color: BRASS_LIGHT, right: 0, alignY: 'center', shadow: false }),
           ],
         }),
         Stack({
-          w: 'fill', h: 42,
+          flex: 1, w: 'fill',
+          fill: '#f5edde', fill2: '#eadbc2', stroke: '#b99e7a', strokeWidth: 1,
+          r: 13, grain: 'paper', shadowColor: 'rgba(0,0,0,0.5)', shadowBlur: 8, shadowY: 4,
+          children: lyricChildren,
+        }),
+        Row({
+          w: 'fill', h: 40, align: 'center', gap: 4,
+          children: [
+            pressIconButton({
+              id: 'like', name: liked ? 'heart_fill' : 'heart', size: 17,
+              color: liked ? '#eba064' : CREAM, pressedColor: CREAM,
+              w: 32, h: 32, onTap: toggleLike,
+              ...DARK_KNOB, shadowBlur: 3, shadowY: 1.5, shadowColor: 'rgba(0,0,0,0.45)',
+            }),
+            Column({
+              flex: 1, gap: 1,
+              children: [
+                Text({
+                  text: title, size: titleSize, weight: 700, color: CREAM, align: 'center',
+                  maxWidth: titleMax, shadow: '#170c06',
+                }),
+                Text({
+                  text: fitText(artist, 9, titleMax), size: 9, weight: 500,
+                  color: '#c9ad90', align: 'center', maxWidth: titleMax,
+                }),
+              ],
+            }),
+            Text({ text: 'AB', size: 9, weight: 700, color: '#b49370', align: 'right', w: 18 }),
+          ],
+        }),
+        Stack({
+          w: 'fill', h: 44,
           children: [
             Column({
-              w: 'fill', h: 'fill', justify: 'center', gap: 4,
+              w: 'fill', h: 'fill', justify: 'center', gap: 2,
               children: [
                 Row({
                   w: 'fill', h: 12, align: 'center', justify: 'between',
                   children: [
-                    Text({ text: fmtHMS(pos), size: 10, color: WHITE }),
-                    Text({ text: fmtHMS(dur), size: 10, color: WHITE, align: 'right' }),
+                    Text({ text: fmtHMS(pos), size: 9, weight: 500, color: '#e3ceb4' }),
+                    Text({ text: fmtHMS(dur), size: 9, weight: 500, color: '#bba084', align: 'right' }),
                   ],
                 }),
                 Custom({
-                  w: 'fill', h: 18,
+                  w: 'fill', h: 22,
                   draw: (ctx, _ui, box) => {
-                    const cy = Math.round(box.y + box.h / 2);
-                    fillRoundRect(ctx, box.x, cy - 1, box.w, 2, 0, TRACK_OFF);
-                    const tx = Math.round(box.x + box.w * pct);
-                    if (tx > box.x + 1) fillRoundRect(ctx, box.x, cy - 1, tx - box.x, 2, 0, CYAN);
-                    const runs = getIconRuns('knob9', 9);
-                    if (runs) {
-                      const ix = Math.round(tx - runs.w / 2);
-                      const iy = Math.round(cy - runs.h / 2);
-                      ctx.fillStyle = WHITE;
-                      for (const [row, start, len] of runs.runs) ctx.fillRect(ix + start, iy + row, len, 1);
+                    const cy = box.y + box.h / 2;
+                    const tx = box.x + box.w * pct;
+                    // 凹槽轨道
+                    fillRoundRect(ctx, box.x, cy - 2.2, box.w, 4.4, 2.2, '#1b110b', '#2b1b12');
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(255,236,208,0.10)';
+                    ctx.lineWidth = 0.8;
+                    roundRectPath(ctx, box.x + 0.4, cy - 2.2, box.w - 0.8, 4.4, 2.2);
+                    ctx.stroke();
+                    ctx.restore();
+                    if (tx > box.x + 2) {
+                      fillRoundRect(ctx, box.x, cy - 2.2, Math.max(4.4, tx - box.x), 4.4, 2.2, '#e7a35f', '#b45f30');
                     }
+                    // 黄铜滑块
+                    ctx.save();
+                    ctx.shadowColor = 'rgba(0,0,0,0.55)';
+                    ctx.shadowBlur = 4;
+                    ctx.shadowOffsetY = 1.6;
+                    ctx.beginPath();
+                    ctx.arc(tx, cy, 6.2, 0, Math.PI * 2);
+                    let g = null;
+                    try { g = ctx.createRadialGradient(tx - 2, cy - 2.2, 0.5, tx, cy, 7); } catch (_) { g = null; }
+                    if (g && typeof g.addColorStop === 'function') {
+                      g.addColorStop(0, '#fff1d6');
+                      g.addColorStop(0.45, '#dfba86');
+                      g.addColorStop(1, '#956c42');
+                      ctx.fillStyle = g;
+                    } else {
+                      ctx.fillStyle = '#dfba86';
+                    }
+                    ctx.fill();
+                    ctx.restore();
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(46,28,12,0.55)';
+                    ctx.lineWidth = 0.8;
+                    ctx.beginPath();
+                    ctx.arc(tx, cy, 6.2, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.fillStyle = 'rgba(255,248,232,0.85)';
+                    ctx.beginPath();
+                    ctx.arc(tx - 1.7, cy - 1.8, 1.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
                   },
                 }),
               ],
@@ -1862,27 +2112,33 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
           ],
         }),
         Row({
-          w: 'fill', h: 54, align: 'center', justify: 'center', gap: 4,
+          w: 'fill', h: 56, align: 'center', justify: 'center', gap: 4,
           children: [
             pressIconButton({
-              id: 'shuffle', name: 'shuffle', size: 20, color: S.mode === 2 ? CYAN : WHITE,
-              w: 36, h: 36, r: 18, onTap: cycleMode,
+              id: 'shuffle', name: 'shuffle', size: 16, color: S.mode === 2 ? '#efab6d' : '#d6bda1',
+              w: 34, h: 34, onTap: cycleMode,
+              ...DARK_KNOB, stroke: S.mode === 2 ? '#c58a52' : '#705239',
+              shadowBlur: 3, shadowY: 1.5, shadowColor: 'rgba(0,0,0,0.42)',
             }),
             pressIconButton({
-              id: 'prev', name: 'prev', size: 30, color: WHITE, pressedColor: INV,
-              w: 44, h: 44, r: 22, onTap: prevTrack,
+              id: 'prev', name: 'prev', size: 22, color: CREAM, pressedColor: CREAM,
+              w: 42, h: 42, onTap: prevTrack,
+              ...DARK_KNOB, shadowBlur: 3.5, shadowY: 1.8, shadowColor: 'rgba(0,0,0,0.45)',
             }),
             pressIconButton({
-              id: 'toggle', name: S.playing ? 'pause' : 'play', size: 44, color: WHITE, pressedColor: INV,
-              w: 54, h: 54, r: 27, onTap: togglePlay,
+              id: 'toggle', name: S.playing ? 'pause' : 'play', size: 26, color: '#fff4e2', pressedColor: '#fff4e2',
+              w: 54, h: 54, onTap: togglePlay,
+              ...ORANGE_KNOB, shadowBlur: 6, shadowY: 2.8, shadowColor: 'rgba(0,0,0,0.5)',
             }),
             pressIconButton({
-              id: 'next', name: 'next', size: 30, color: WHITE, pressedColor: INV,
-              w: 44, h: 44, r: 22, onTap: () => nextTrack(false),
+              id: 'next', name: 'next', size: 22, color: CREAM, pressedColor: CREAM,
+              w: 42, h: 42, onTap: () => nextTrack(false),
+              ...DARK_KNOB, shadowBlur: 3.5, shadowY: 1.8, shadowColor: 'rgba(0,0,0,0.45)',
             }),
             pressIconButton({
-              id: 'playlist', name: 'playlist', size: 20, color: WHITE, pressedColor: INV,
-              w: 36, h: 36, r: 18, onTap: () => setScreen('list'),
+              id: 'playlist', name: 'playlist', size: 16, color: '#d6bda1', pressedColor: CREAM,
+              w: 34, h: 34, onTap: () => setScreen('list'),
+              ...DARK_KNOB, shadowBlur: 3, shadowY: 1.5, shadowColor: 'rgba(0,0,0,0.42)',
             }),
           ],
         }),
@@ -1894,12 +2150,8 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
 
   function settingsRows() {
     const rows = [
-      { label: '刷新帧率', value: S.frameRate + ' 帧', action: 'setting-fps' },
-      { label: '虚拟屏比例', value: resolutionDisplay(S.resolutionMode), action: 'setting-resolution' },
-      { label: '灯珠泛光', value: S.led.bloom ? '开' : '关', action: 'setting-bloom' },
-      { label: '盖板玻璃', value: S.led.glass ? '开' : '关', action: 'setting-glass' },
-      { label: '屏幕亮度', value: Math.round(S.led.brightness * 100) + '%', action: 'setting-bright' },
-      { label: '灯珠余辉', value: S.led.ghosting ? '开' : '关', action: 'setting-ghost' },
+      { label: '界面刷新率', value: S.frameRate + ' 帧', action: 'setting-fps' },
+      { label: '屏幕比例', value: resolutionDisplay(S.resolutionMode), action: 'setting-resolution' },
     ];
     if (fxSupported()) {
       const presetLabel = EQ_PRESETS[S.eqPreset]?.label || '默认';
@@ -1926,20 +2178,10 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
 
   function activateSetting(action) {
     if (action === 'setting-fps') {
-      const idx = FRAME_RATES.indexOf(S.frameRate);
-      setFrameRate(FRAME_RATES[(idx + 1) % FRAME_RATES.length]);
+      cycleFrameRate();
     } else if (action === 'setting-resolution') {
       const idx = RESOLUTION_MODES.indexOf(S.resolutionMode);
       applyResolution(RESOLUTION_MODES[(idx + 1) % RESOLUTION_MODES.length]);
-    } else if (action === 'setting-bloom') {
-      applyLedSettings({ bloom: !S.led.bloom });
-    } else if (action === 'setting-glass') {
-      applyLedSettings({ glass: !S.led.glass });
-    } else if (action === 'setting-bright') {
-      const idx = BRIGHTNESS_STEPS.indexOf(S.led.brightness);
-      applyLedSettings({ brightness: BRIGHTNESS_STEPS[(idx + 1) % BRIGHTNESS_STEPS.length] });
-    } else if (action === 'setting-ghost') {
-      applyLedSettings({ ghosting: !S.led.ghosting });
     } else if (action === 'setting-fx') {
       S.fxOpen = true;
     } else if (action === 'fx-enabled') {
@@ -1966,7 +2208,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     pixelUi.invalidate();
   }
 
-  function lyricDiagNode() {
+  function lyricDiagNode(width) {
     const tr = currentTrack();
     const meta = S.lyricMeta || {};
     let sourceText = '歌词：暂无';
@@ -1978,72 +2220,104 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       sourceText = '歌词：歌词库（无B站字幕）';
     }
     const idText = tr ? `${tr.bvid} / ${meta.cid || tr.cid || '-'}` : '';
-    if (!tr && !S.lyricSource) return Box({ w: 'fill', h: 1, fill: '#0c2a7e' });
+    if (!tr && !S.lyricSource) return Box({ w: 'fill', h: 1, fill: '#ddccb2' });
+    const maxW = Math.max(80, width - 36);
     return Column({
-      w: 'fill', padding: { l: 6, r: 6, t: 4, b: 5 }, gap: 1,
+      w: 'fill', padding: { l: 12, r: 12, t: 6, b: 10 }, gap: 2,
       children: [
-        Box({ w: 'fill', h: 1, fill: '#0c2a7e' }),
-        Text({ text: fitText(sourceText, 10, Math.max(60, ((pixelUi && pixelUi.width) || 256) - 36)), size: 10, color: CYAN }),
-        Text({ text: fitText(idText, 10, Math.max(60, ((pixelUi && pixelUi.width) || 256) - 36)), size: 10, color: TXT2 }),
+        Text({ text: fitText(sourceText, 9, maxW), size: 9, weight: 500, color: '#8a7762' }),
+        Text({ text: fitText(idText, 9, maxW), size: 9, weight: 500, color: '#a4917a' }),
       ],
     });
   }
 
-  function settingsView(ui) {
-    const rows = settingsRows();
-    const rowNodes = [];
+  function settingRowsNodes(rows) {
+    const nodes = [];
     rows.forEach((r, idx) => {
-      rowNodes.push(Pressable({
-        id: r.action, w: 'fill', h: 32, r: 4, pressFill: WHITE,
-        padding: { l: 6, r: 6 },
+      nodes.push(Pressable({
+        id: r.action, w: 'fill', h: 36, r: 8,
+        fill: null, pressFill: '#e8d7be', shadow: false, bevel: false,
+        padding: { l: 10, r: 8 },
         onTap: () => activateSetting(r.action),
         children: ({ pressed }) => Row({
-          w: 'fill', h: 'fill', align: 'center',
+          w: 'fill', h: 'fill', align: 'center', gap: 4,
           children: [
-            Text({ text: r.label, size: 12, color: pressed ? INV : WHITE, flex: 1 }),
-            Text({ text: r.value, size: 12, color: pressed ? INV : CYAN, align: 'right' }),
+            Text({ text: r.label, size: 12, weight: pressed ? 600 : 500, color: INK, flex: 1 }),
+            Text({ text: r.value, size: 11, weight: 600, color: pressed ? '#7b4a26' : CYAN, align: 'right' }),
+            Icon({ name: 'chevron', size: 9, color: '#a28c74', shadow: false }),
           ],
         }),
       }));
       if (idx < rows.length - 1) {
-        rowNodes.push(Box({ w: 'fill', h: 1, fill: '#2f63cc' }));
+        nodes.push(Box({ w: 'fill', h: 1, fill: '#dccab0' }));
       }
     });
+    return nodes;
+  }
+
+  function overlayPanel({ panelId, closeId, title, rows, note = '', withDiag = false, width }) {
+    const panelChildren = [
+      Stack({
+        w: 'fill', h: 48,
+        children: [
+          Text({
+            text: title, size: 20, weight: 700, color: INK, align: 'center',
+            x: 0, right: 0, w: 'fill', alignY: 'center',
+          }),
+          Box({ x: 18, y: 12, w: 3, h: 24, r: 1.5, fill: PINK, shadow: false }),
+          Box({ right: 18, y: 12, w: 3, h: 24, r: 1.5, fill: PINK, shadow: false }),
+        ],
+      }),
+      Box({ w: 'fill', h: 1, fill: '#d5c2a7' }),
+      Column({
+        w: 'fill', padding: { l: 8, r: 8, t: 4, b: 4 }, gap: 0,
+        children: settingRowsNodes(rows),
+      }),
+    ];
+    if (note) {
+      panelChildren.push(Box({ w: 'fill', h: 1, fill: '#dccab0' }));
+      panelChildren.push(Column({
+        w: 'fill', padding: { l: 14, r: 14, t: 6, b: 8 },
+        children: [
+          Text({
+            text: fitText(note, 9, Math.max(80, width - 44)),
+            size: 9, weight: 500, color: TXT2, align: 'center',
+          }),
+        ],
+      }));
+    }
+    if (withDiag) panelChildren.push(lyricDiagNode(width));
 
     return Stack({
       w: 'fill', h: 'fill',
       children: [
         Pressable({
-          id: 'settings-close', x: 0, y: 0, w: 'fill', h: 'fill',
-          onTap: () => { S.settingsOpen = false; pixelUi.invalidate(); },
+          id: closeId, x: 0, y: 0, w: 'fill', h: 'fill',
+          fill: 'rgba(22,13,7,0.56)', shadow: false,
+          onTap: () => {
+            if (panelId === 'fx-panel') S.fxOpen = false;
+            S.settingsOpen = false;
+            pixelUi.invalidate();
+          },
         }),
         Pressable({
-          id: 'settings-panel', x: 12, right: 12, w: 'fill', alignY: 'center',
-          r: 6, fill: '#2a62d8', fill2: '#12328e', stroke: '#a8d8ff', strokeWidth: 1,
+          id: panelId, x: 14, right: 14, w: 'fill', alignY: 'center',
+          r: 16, fill: '#f8f2e5', fill2: '#ecdfc9', stroke: '#c3aa86', strokeWidth: 1,
+          grain: 'paper', stitch: 'rgba(167,107,54,0.20)', stitchInset: 5,
+          shadowColor: 'rgba(8,4,2,0.55)', shadowBlur: 16, shadowY: 8,
           children: [
-            Column({
-              w: 'fill',
-              children: [
-                Stack({
-                  w: 'fill', h: 36, fill: '#5a9cf8', fill2: '#2f6ee0', r: 5,
-                  children: [
-                    Text({
-                      text: '设置', size: 24, color: WHITE, align: 'center', shadow: '#0a2f9e',
-                      x: 0, right: 0, w: 'fill', alignY: 'center',
-                    }),
-                  ],
-                }),
-                Box({ w: 'fill', h: 1, fill: '#0c2a7e' }),
-                Column({
-                  w: 'fill', padding: { l: 6, r: 6, t: 2, b: 6 }, gap: 0,
-                  children: rowNodes,
-                }),
-                lyricDiagNode(),
-              ],
-            }),
+            Column({ w: 'fill', children: panelChildren }),
           ],
         }),
       ],
+    });
+  }
+
+  function settingsView(ui) {
+    const width = (pixelUi && pixelUi.width) || (vc && vc.width) || 256;
+    return overlayPanel({
+      panelId: 'settings-panel', closeId: 'settings-close', title: '设置',
+      rows: settingsRows(), width, withDiag: true,
     });
   }
 
@@ -2064,72 +2338,13 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   }
 
   function fxView(ui) {
-    const rows = fxRows();
-    const rowNodes = [];
-    rows.forEach((r, idx) => {
-      rowNodes.push(Pressable({
-        id: r.action, w: 'fill', h: 32, r: 4, pressFill: WHITE,
-        padding: { l: 6, r: 6 },
-        onTap: () => activateSetting(r.action),
-        children: ({ pressed }) => Row({
-          w: 'fill', h: 'fill', align: 'center',
-          children: [
-            Text({ text: r.label, size: 12, color: pressed ? INV : WHITE, flex: 1 }),
-            Text({ text: r.value, size: 12, color: pressed ? INV : CYAN, align: 'right' }),
-          ],
-        }),
-      }));
-      if (idx < rows.length - 1) {
-        rowNodes.push(Box({ w: 'fill', h: 1, fill: '#2f63cc' }));
-      }
-    });
     const note = !S.fxEnabled
       ? '开启后可调均衡预设、响度均衡与音量增强'
       : (S.loudnessLeveling ? '自动响度均衡已开启，会平滑拉平歌曲大小声' : '自动响度均衡已关闭，按原始响度播放');
     const width = (pixelUi && pixelUi.width) || (vc && vc.width) || 256;
-    return Stack({
-      w: 'fill', h: 'fill',
-      children: [
-        Pressable({
-          id: 'fx-close', x: 0, y: 0, w: 'fill', h: 'fill',
-          onTap: () => { S.fxOpen = false; S.settingsOpen = false; pixelUi.invalidate(); },
-        }),
-        Pressable({
-          id: 'fx-panel', x: 12, right: 12, w: 'fill', alignY: 'center',
-          r: 6, fill: '#2a62d8', fill2: '#12328e', stroke: '#a8d8ff', strokeWidth: 1,
-          children: [
-            Column({
-              w: 'fill',
-              children: [
-                Stack({
-                  w: 'fill', h: 36, fill: '#5a9cf8', fill2: '#2f6ee0', r: 5,
-                  children: [
-                    Text({
-                      text: '声场均衡', size: 24, color: WHITE, align: 'center', shadow: '#0a2f9e',
-                      x: 0, right: 0, w: 'fill', alignY: 'center',
-                    }),
-                  ],
-                }),
-                Box({ w: 'fill', h: 1, fill: '#0c2a7e' }),
-                Column({
-                  w: 'fill', padding: { l: 6, r: 6, t: 2, b: 2 }, gap: 0,
-                  children: rowNodes,
-                }),
-                Box({ w: 'fill', h: 1, fill: '#2f63cc' }),
-                Column({
-                  w: 'fill', padding: { l: 6, r: 6, t: 4, b: 6 },
-                  children: [
-                    Text({
-                      text: fitText(note, 10, Math.max(60, width - 48)),
-                      size: 10, color: TXT2, align: 'center',
-                    }),
-                  ],
-                }),
-              ],
-            }),
-          ],
-        }),
-      ],
+    return overlayPanel({
+      panelId: 'fx-panel', closeId: 'fx-close', title: '声场均衡',
+      rows: fxRows(), note, width,
     });
   }
 
@@ -2177,29 +2392,33 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     const showLevels = playing && S.playing;
     const f = Math.floor(now / 150) % LEVEL_PATTERN.length;
     return Row({
-      w: 'fill', h: ROW_H, align: 'center', padding: { l: 4, r: 6 }, gap: 4, r: 6,
-      fill: playing ? '#3f8cff' : null,
-      fill2: playing ? '#2c74f0' : null,
+      w: 'fill', h: ROW_H, align: 'center', padding: { l: 6, r: 8 }, gap: 6, r: 10,
+      fill: playing ? '#5b3d2b' : '#f7f0e2',
+      fill2: playing ? '#37231a' : '#eddfc8',
+      stroke: playing ? '#7e5a3e' : '#d9c6aa', strokeWidth: 0.9,
+      grain: playing ? 'leather' : 'paper',
+      shadowColor: playing ? 'rgba(25,12,5,0.35)' : 'rgba(55,32,12,0.18)',
+      shadowBlur: 2.2, shadowY: 1.1,
       children: [
         Stack({
-          w: 20, h: ROW_H,
+          w: 22, h: ROW_H,
           children: [
             showLevels
-              ? Levels({ heights: LEVEL_PATTERN[f], color: CYAN, align: 'center' })
+              ? Levels({ heights: LEVEL_PATTERN[f], color: playing ? '#f2bd80' : CYAN, w: 8, h: 12 })
               : Text({
-                text: String(i + 1).padStart(2, '0'), size: 10,
-                color: playing ? CYAN : TXT2, align: 'center',
+                text: String(i + 1).padStart(2, '0'), size: 9, weight: 600,
+                color: playing ? '#e7c08e' : TXT3, align: 'center',
               }),
           ],
         }),
         Column({
           flex: 1, gap: 1,
           children: [
-            Text({ text: tr.title, size: 12, color: WHITE, maxWidth: Math.max(40, colW) }),
-            Text({ text: tr.artist, size: 10, color: TXT2, maxWidth: Math.max(40, colW - 20) }),
+            Text({ text: tr.title, size: 12, weight: 600, color: playing ? CREAM : INK, maxWidth: Math.max(40, colW) }),
+            Text({ text: tr.artist, size: 9, weight: 500, color: playing ? '#d8bf9f' : TXT2, maxWidth: Math.max(40, colW - 20) }),
           ],
         }),
-        Text({ text: fmtMS((tr.duration || 0) * 1000), size: 10, color: '#d9edff', align: 'right', w: 32 }),
+        Text({ text: fmtMS((tr.duration || 0) * 1000), size: 9, weight: 500, color: playing ? '#e1bf94' : '#8f7d68', align: 'right', w: 30 }),
       ],
     });
   }
@@ -2210,10 +2429,10 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     if (!S.tracks.length) {
       const msg = S.loadingRanking ? '正在加载音乐区榜单…' : (S.rankingError ? '音乐源连接失败' : '还没有歌曲');
       const emptyChildren = [
-        Text({ text: msg, size: 12, color: WHITE, align: 'center', maxWidth: Math.max(120, (pixelUi.width || vc.width) - 32), alignX: 'center', alignY: 'center', dy: -8 }),
+        Text({ text: msg, size: 12, weight: 600, color: INK, align: 'center', maxWidth: Math.max(120, (pixelUi.width || vc.width) - 40), alignX: 'center', alignY: 'center', dy: -8 }),
       ];
       if (S.rankingError) {
-        emptyChildren.push(Text({ text: '轻点返回首页重试', size: 10, color: TXT2, align: 'center', alignX: 'center', alignY: 'center', dy: 12 }));
+        emptyChildren.push(Text({ text: '轻点返回首页重试', size: 9, weight: 500, color: TXT2, align: 'center', alignX: 'center', alignY: 'center', dy: 12 }));
       }
       return Column({
         w: 'fill', h: 'fill', padding: PAGE_PAD, gap: PAGE_GAP,
@@ -2222,7 +2441,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     }
     const sc = S.scroll.list;
     const w = (pixelUi && pixelUi.width) || vc.width || 256;
-    const colW = Math.max(60, w - PAGE_PAD * 2 - 8 - 10 - 20 - 8 - 32);
+    const colW = Math.max(60, w - PAGE_PAD * 2 - 6 - 8 - 22 - 6 - 30 - 6 - 4);
     const rows = S.tracks.map((tr, i) => listRowNode(tr, i, now, i === S.cur, colW));
     const onTapRow = (y) => {
       const sc2 = clampScroll('list');
@@ -2237,7 +2456,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       children: [
         header,
         ScrollView({
-          flex: 1, w: 'fill', padding: { l: 4, r: 4 }, gap: ROW_GAP,
+          flex: 1, w: 'fill', padding: { l: 3, r: 3 }, gap: ROW_GAP,
           offset: Math.round(sc.offset), showScrollbar: true, scrollbarColor: SB_COLOR,
           ...scrollCallbacks('list', onTapRow),
           children: rows,
@@ -2254,8 +2473,8 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       right = S.searching ? '搜索中' : (S.searchError ? '搜索失败' : '找到' + S.searchResults.length + '首');
     }
     const w = (pixelUi && pixelUi.width) || vc.width || 256;
-    const fieldInnerW = w - PAGE_PAD * 2 - 12;
-    const textMax = Math.max(80, fieldInnerW - 14 - 24 - 18);
+    const fieldInnerW = w - PAGE_PAD * 2 - 16;
+    const textMax = Math.max(80, fieldInnerW - 16 - 24 - 18);
     const q = S.query;
     const blink = S.searchFocused && (now % 1100) < 620;
     const shownQ = q ? fitText(q, 12, textMax) : '';
@@ -2263,67 +2482,74 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
 
     const inputChildren = [];
     if (q) {
-      inputChildren.push(Text({ text: q, size: 12, color: WHITE, maxWidth: textMax }));
-      if (showCursor) inputChildren.push(Box({ w: 1, h: 16, fill: WHITE }));
+      inputChildren.push(Text({ text: q, size: 12, weight: 500, color: INK, maxWidth: textMax }));
+      if (showCursor) inputChildren.push(Box({ w: 1.4, h: 16, r: 0.7, fill: PINK, shadow: false }));
     } else {
-      if (showCursor) inputChildren.push(Box({ w: 1, h: 16, fill: WHITE }));
-      inputChildren.push(Text({ text: '搜索歌名或歌手', size: 12, color: '#9cc9ff' }));
+      inputChildren.push(Text({ text: '搜索歌名或歌手', size: 12, weight: 500, color: '#9a866d' }));
+      if (showCursor) inputChildren.push(Box({ w: 1.4, h: 16, r: 0.7, fill: PINK, shadow: false }));
     }
 
     const fieldChildren = [
-      Icon({ name: 'search', size: 14, color: WHITE }),
+      Icon({ name: 'search', size: 15, color: CYAN, shadow: false }),
       Pressable({
         id: 'search-input', ime: true, flex: 1, h: 'fill',
         onTap: () => pixelUi.focusIme(),
         children: () => Row({
-          w: 'fill', h: 'fill', align: 'center', gap: 1,
+          w: 'fill', h: 'fill', align: 'center', gap: 2,
           children: inputChildren,
         }),
       }),
     ];
     if (q) {
       fieldChildren.push(Pressable({
-        id: 'clear', w: 24, h: 28, r: 12, onTap: clearSearch,
+        id: 'clear', w: 24, h: 24, r: 12,
+        fill: '#ecdcc3', fill2: '#f2e6d4', stroke: '#cbb79b', shadow: false,
+        onTap: clearSearch,
         children: ({ pressed }) => Icon({
-          name: 'close', size: 14, color: pressed ? CYAN : WHITE, align: 'center',
+          name: 'close', size: 11, color: pressed ? INK : '#6f5b47', align: 'center', shadow: false,
         }),
       }));
     }
 
     const field = Pressable({
-      id: 'search-field', w: 'fill', h: SEARCH_BAR_H, r: 14,
-      fill: '#154dd2', fill2: '#1a5be2', stroke: '#9fd4ff', strokeWidth: 1,
-      padding: { l: 8, r: 4 },
+      id: 'search-field', w: 'fill', h: SEARCH_BAR_H, r: 17,
+      fill: '#eadbc4', fill2: '#f9f2e4',
+      stroke: S.searchFocused ? '#b77740' : '#c1a888', strokeWidth: 1.1,
+      grain: 'paper', shadowColor: 'rgba(55,32,12,0.20)', shadowBlur: 3, shadowY: 1.2,
+      padding: { l: 10, r: 6 },
       onTap: () => pixelUi.focusIme(),
       children: () => Row({ w: 'fill', h: 'fill', align: 'center', gap: 6, children: fieldChildren }),
     });
 
     const body = [];
     if (!q || !q.trim()) {
-      body.push(Text({ text: '输入歌名或歌手名', size: 10, color: TXT2, align: 'center', alignX: 'center', alignY: 'center', dy: -8 }));
-      body.push(Text({ text: '从哔哩哔哩音乐源搜索', size: 10, color: TXT3, align: 'center', alignX: 'center', alignY: 'center', dy: 10 }));
+      body.push(Text({ text: '输入歌名或歌手名', size: 12, weight: 600, color: INK, align: 'center', alignX: 'center', alignY: 'center', dy: -8 }));
+      body.push(Text({ text: '从哔哩哔哩音乐源搜索', size: 9, weight: 500, color: TXT2, align: 'center', alignX: 'center', alignY: 'center', dy: 12 }));
     } else if (S.searching) {
-      body.push(Text({ text: '正在搜索哔哩哔哩音乐…', size: 10, color: TXT2, align: 'center', alignX: 'center', alignY: 'center' }));
+      body.push(Text({ text: '正在搜索哔哩哔哩音乐…', size: 10, weight: 500, color: TXT2, align: 'center', alignX: 'center', alignY: 'center' }));
     } else if (S.searchError) {
       const msgMax = Math.max(120, w - PAGE_PAD * 2 - 16);
-      body.push(Text({ text: '搜索失败，请检查网络后重试', size: 10, color: PINK, align: 'center', maxWidth: msgMax, alignX: 'center', alignY: 'center', dy: -8 }));
-      body.push(Text({ text: S.searchError, size: 10, color: TXT3, align: 'center', maxWidth: msgMax, alignX: 'center', alignY: 'center', dy: 10 }));
+      body.push(Text({ text: '搜索失败，请检查网络后重试', size: 10, weight: 600, color: PINK, align: 'center', maxWidth: msgMax, alignX: 'center', alignY: 'center', dy: -8 }));
+      body.push(Text({ text: S.searchError, size: 9, weight: 500, color: TXT3, align: 'center', maxWidth: msgMax, alignX: 'center', alignY: 'center', dy: 10 }));
     } else if (!S.searchResults.length) {
-      body.push(Text({ text: '没有找到相关歌曲', size: 10, color: TXT2, align: 'center', alignX: 'center', alignY: 'center' }));
+      body.push(Text({ text: '没有找到相关歌曲', size: 12, weight: 600, color: INK, align: 'center', alignX: 'center', alignY: 'center' }));
     } else {
       const sc = clampScroll('search');
-      const colW = Math.max(60, w - PAGE_PAD * 2 - 8 - 10 - 4 - 32);
+      const colW = Math.max(60, w - PAGE_PAD * 2 - 6 - 8 - 18 - 6 - 30 - 6 - 4);
       const rows = S.searchResults.map((tr) => Row({
-        w: 'fill', h: ROW_H, align: 'center', padding: { l: 4, r: 6 }, gap: 4,
+        w: 'fill', h: ROW_H, align: 'center', padding: { l: 8, r: 8 }, gap: 6, r: 10,
+        fill: '#f7f0e2', fill2: '#eddfc8', stroke: '#d9c6aa', strokeWidth: 0.9,
+        grain: 'paper', shadowColor: 'rgba(55,32,12,0.18)', shadowBlur: 2.2, shadowY: 1.1,
         children: [
+          Icon({ name: 'note', size: 14, color: '#b38556', shadow: false }),
           Column({
             flex: 1, gap: 1,
             children: [
-              Text({ text: tr.title, size: 12, color: WHITE, maxWidth: Math.max(40, colW) }),
-              Text({ text: tr.artist, size: 10, color: TXT2, maxWidth: Math.max(40, colW - 20) }),
+              Text({ text: tr.title, size: 12, weight: 600, color: INK, maxWidth: Math.max(40, colW) }),
+              Text({ text: tr.artist, size: 9, weight: 500, color: TXT2, maxWidth: Math.max(40, colW - 20) }),
             ],
           }),
-          Text({ text: fmtMS((tr.duration || 0) * 1000), size: 10, color: '#d9edff', align: 'right', w: 32 }),
+          Text({ text: fmtMS((tr.duration || 0) * 1000), size: 9, weight: 500, color: '#8f7d68', align: 'right', w: 30 }),
         ],
       }));
       const onTapRow = (y) => {
@@ -2332,7 +2558,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
         if (idx >= 0 && idx < S.searchResults.length) selectSearchResult(idx);
       };
       body.push(ScrollView({
-        flex: 1, w: 'fill', padding: { l: 4, r: 4 }, gap: ROW_GAP,
+        flex: 1, w: 'fill', padding: { l: 3, r: 3 }, gap: ROW_GAP,
         offset: Math.round(sc.offset), showScrollbar: true, scrollbarColor: SB_COLOR,
         ...scrollCallbacks('search', onTapRow),
         children: rows,
@@ -2354,8 +2580,8 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   function loginView(ui) {
     const st = S.login;
     const w = (pixelUi && pixelUi.width) || vc.width || 256;
-    const qrSize = Math.max(120, Math.min(200, w - 56));
-    const msgMax = Math.max(120, w - PAGE_PAD * 2 - 24);
+    const qrSize = Math.max(124, Math.min(188, w - 68));
+    const msgMax = Math.max(120, w - PAGE_PAD * 2 - 32);
     const mm = String(Math.floor((st.countdown || 0) / 60)).padStart(1, '0');
     const ss = String((st.countdown || 0) % 60).padStart(2, '0');
 
@@ -2372,31 +2598,37 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
         }));
       } else {
         stackChildren.push(Text({
-          text: '二维码渲染失败', size: 10, color: '#12327a', align: 'center',
+          text: '二维码渲染失败', size: 10, weight: 600, color: TXT2, align: 'center',
           alignX: 'center', alignY: 'center',
         }));
       }
       if (st.status === 'scanned') {
-        stackChildren.push(Box({ x: 0, y: 0, w: qrSize, h: qrSize, r: 6, fill: '#071226', alpha: 0.78 }));
+        stackChildren.push(Box({ x: 0, y: 0, w: qrSize, h: qrSize, r: 8, fill: 'rgba(35,22,13,0.78)', shadow: false }));
         stackChildren.push(Text({
-          text: '已扫码', size: 12, color: WHITE, align: 'center',
-          alignX: 'center', alignY: 'center', dy: -8,
+          text: '已扫码', size: 13, weight: 700, color: CREAM, align: 'center',
+          alignX: 'center', alignY: 'center', dy: -9,
         }));
         stackChildren.push(Text({
-          text: '请在手机上确认', size: 10, color: CYAN, align: 'center',
-          alignX: 'center', alignY: 'center', dy: 10,
+          text: '请在手机上确认', size: 9, weight: 500, color: BRASS_LIGHT, align: 'center',
+          alignX: 'center', alignY: 'center', dy: 11,
         }));
       }
-      area = Stack({ w: qrSize, h: qrSize, fill: '#f7fbff', r: 6, children: stackChildren });
+      area = Stack({
+        w: qrSize, h: qrSize, fill: '#fbf5e8', r: 8, stroke: '#d7c4a6', strokeWidth: 1,
+        shadowColor: 'rgba(50,28,10,0.25)', shadowBlur: 4, shadowY: 2,
+        children: stackChildren,
+      });
       statusText = st.status === 'scanned' ? '已扫码，请在手机上确认' : '请使用 B站 App 扫码登录';
       subText = st.status === 'scanned' ? '确认后自动登录' : `B站 App → 我的 → 扫一扫 · 有效期 ${mm}:${ss}`;
     } else if (st.status === 'success') {
       area = Stack({
-        w: qrSize, h: qrSize, fill: '#e6fff4', r: 6,
+        w: qrSize, h: qrSize, fill: '#e8efdd', r: 10, stroke: '#b9c7a2', strokeWidth: 1,
         children: [
           Stack({
-            w: 56, h: 56, fill: '#22b978', r: 28, alignX: 'center', alignY: 'center',
-            children: [Icon({ name: 'user', size: 30, color: WHITE, align: 'center' })],
+            w: 58, h: 58, fill: '#6e8b57', fill2: '#4d673c', stroke: '#94ad7c', r: 29,
+            alignX: 'center', alignY: 'center',
+            shadowColor: 'rgba(40,60,25,0.3)', shadowBlur: 5, shadowY: 2.5,
+            children: [Icon({ name: 'user', size: 28, color: CREAM, align: 'center', shadow: false })],
           }),
         ],
       });
@@ -2404,13 +2636,13 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       subText = '正在同步账号信息…';
     } else if (st.status === 'loading') {
       area = Stack({
-        w: qrSize, h: qrSize, fill: '#e4f0ff', r: 6,
+        w: qrSize, h: qrSize, fill: '#f2e6d3', r: 10, stroke: '#d2bfa2', strokeWidth: 1,
         children: [
           Column({
             w: 'fill', align: 'center', alignX: 'center', alignY: 'center', gap: 8,
             children: [
-              Icon({ name: 'refresh', size: 30, color: '#1a6fe0' }),
-              Text({ text: '正在获取二维码…', size: 10, color: '#12327a', align: 'center' }),
+              Icon({ name: 'refresh', size: 30, color: CYAN, shadow: false }),
+              Text({ text: '正在获取二维码…', size: 10, weight: 500, color: TXT2, align: 'center' }),
             ],
           }),
         ],
@@ -2419,14 +2651,14 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       subText = '请稍候';
     } else if (st.status === 'expired') {
       area = Stack({
-        w: qrSize, h: qrSize, fill: '#fff1e0', r: 6,
+        w: qrSize, h: qrSize, fill: '#f7e6d0', r: 10, stroke: '#d8b791', strokeWidth: 1,
         children: [
           Column({
             w: 'fill', align: 'center', alignX: 'center', alignY: 'center', gap: 8,
             children: [
-              Icon({ name: 'refresh', size: 30, color: '#c46a00' }),
-              Text({ text: '二维码已过期', size: 12, color: '#6e3400', align: 'center' }),
-              Text({ text: '轻点下方按钮刷新', size: 10, color: '#8a5a20', align: 'center' }),
+              Icon({ name: 'refresh', size: 30, color: '#b56c2f', shadow: false }),
+              Text({ text: '二维码已过期', size: 13, weight: 700, color: '#6d4726', align: 'center' }),
+              Text({ text: '轻点下方按钮刷新', size: 9, weight: 500, color: '#92714f', align: 'center' }),
             ],
           }),
         ],
@@ -2436,14 +2668,14 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     } else {
       const errMsg = st.status === 'error' ? (st.error || '生成二维码失败，请检查网络后重试') : '生成二维码失败，请检查网络后重试';
       area = Stack({
-        w: qrSize, h: qrSize, fill: '#ffe8ef', r: 6,
+        w: qrSize, h: qrSize, fill: '#f5e0d9', r: 10, stroke: '#d8ad9e', strokeWidth: 1,
         children: [
           Column({
             w: 'fill', padding: 10, align: 'center', alignX: 'center', alignY: 'center', gap: 6,
             children: [
-              Icon({ name: 'refresh', size: 28, color: '#c22b58' }),
-              Text({ text: '生成二维码失败', size: 12, color: '#7a1b38', align: 'center' }),
-              Text({ text: fitText(errMsg, 10, msgMax - 20), size: 10, color: '#7a4054', align: 'center' }),
+              Icon({ name: 'refresh', size: 28, color: '#b34a3a', shadow: false }),
+              Text({ text: '生成二维码失败', size: 13, weight: 700, color: '#70342a', align: 'center' }),
+              Text({ text: fitText(errMsg, 9, msgMax - 20), size: 9, weight: 500, color: '#8a5b50', align: 'center' }),
             ],
           }),
         ],
@@ -2457,27 +2689,29 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       children: [
         pageHeader(ui, 'B站登录'),
         Stack({
-          flex: 1, w: 'fill', fill: '#eef6ff', fill2: '#cfe3ff', r: 10,
+          flex: 1, w: 'fill', fill: PAPER_CARD, fill2: PAPER_CARD2,
+          stroke: PAPER_EDGE, strokeWidth: 1, r: 14, grain: 'paper',
+          shadowColor: 'rgba(55,32,12,0.25)', shadowBlur: 6, shadowY: 3,
           children: [
             Column({
-              w: 'fill', h: 'fill', padding: 12, align: 'center', justify: 'center', gap: 8,
+              w: 'fill', h: 'fill', padding: 12, align: 'center', justify: 'center', gap: 9,
               children: [
                 area,
-                Text({ text: statusText, size: 12, color: '#12327a', align: 'center', maxWidth: msgMax }),
-                Text({ text: subText, size: 10, color: '#45619c', align: 'center', maxWidth: msgMax }),
+                Text({ text: statusText, size: 12, weight: 600, color: INK, align: 'center', maxWidth: msgMax }),
+                Text({ text: subText, size: 9, weight: 500, color: TXT2, align: 'center', maxWidth: msgMax }),
               ],
             }),
           ],
         }),
         Pressable({
-          id: 'login-refresh', w: 'fill', h: 30, r: 6,
-          fill: '#2d6be8', fill2: '#1541a6', pressFill: WHITE,
+          id: 'login-refresh', w: 'fill', h: 38, r: 14,
+          ...ORANGE_KNOB, shadowBlur: 5, shadowY: 2.2,
           onTap: () => startLogin(),
           children: ({ pressed }) => Row({
             w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 6,
             children: [
-              Icon({ name: 'refresh', size: 14, color: pressed ? INV : WHITE }),
-              Text({ text: '刷新二维码', size: 12, color: pressed ? INV : WHITE }),
+              Icon({ name: 'refresh', size: 15, color: pressed ? '#f1dfc6' : '#fff4e2', shadow: false }),
+              Text({ text: '刷新二维码', size: 12, weight: 600, color: pressed ? '#f1dfc6' : '#fff4e2' }),
             ],
           }),
         }),
@@ -2485,48 +2719,48 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     });
   }
 
-  /* ---------- 账号页（沿用旧版 Mine 的登录信息与退出） ---------- */
+  /* ---------- 账号页 ---------- */
 
   function accountView(ui) {
     const loggedIn = !!S.account.isLogin;
     const w = (pixelUi && pixelUi.width) || vc.width || 256;
-    const nameMax = Math.max(96, w - PAGE_PAD * 2 - 32);
-    const nameShown = loggedIn ? fitText(S.account.uname || 'B站用户', 24, nameMax) : '未登录';
+    const nameMax = Math.max(96, w - PAGE_PAD * 2 - 36);
+    const nameShown = loggedIn ? fitText(S.account.uname || 'B站用户', 24, nameMax, 700) : '未登录';
 
     const actions = [];
     if (loggedIn) {
       actions.push(Pressable({
-        id: 'account-fav', w: 'fill', h: 36, r: 8,
-        fill: '#ffa3c0', fill2: '#ff5c88', pressFill: WHITE, onTap: openFavorites,
+        id: 'account-fav', w: 'fill', h: 38, r: 13,
+        fill: '#aa564a', fill2: '#7a2f28', stroke: 'rgba(255,234,204,0.42)',
+        grain: 'leather', shadowBlur: 4, shadowY: 2, onTap: openFavorites,
         children: ({ pressed }) => Row({
           w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 6,
           children: [
-            Icon({ name: 'star', size: 16, color: pressed ? '#ff5c88' : WHITE }),
-            Text({ text: 'B站收藏夹', size: 12, color: pressed ? '#ff5c88' : WHITE }),
+            Icon({ name: 'star', size: 15, color: pressed ? '#f4dfc1' : '#f2d499', shadow: false }),
+            Text({ text: 'B站收藏夹', size: 12, weight: 600, color: pressed ? '#f4dfc1' : CREAM }),
           ],
         }),
       }));
       actions.push(Pressable({
-        id: 'account-logout', w: 'fill', h: 36, r: 8,
-        fill: '#2d6be8', fill2: '#1541a6', stroke: '#9fd4ff', strokeWidth: 1,
-        pressFill: WHITE, pressStroke: '#ffffff', onTap: doLogout,
+        id: 'account-logout', w: 'fill', h: 38, r: 13,
+        ...PAPER_KNOB, shadowBlur: 3, shadowY: 1.5, onTap: doLogout,
         children: ({ pressed }) => Row({
           w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 6,
           children: [
-            Icon({ name: 'logout', size: 15, color: pressed ? INV : WHITE }),
-            Text({ text: '退出登录', size: 12, color: pressed ? INV : WHITE }),
+            Icon({ name: 'logout', size: 15, color: pressed ? INK : '#6a4f3c', shadow: false }),
+            Text({ text: '退出登录', size: 12, weight: 600, color: pressed ? INK : '#5a4434' }),
           ],
         }),
       }));
     } else {
       actions.push(Pressable({
-        id: 'account-login', w: 'fill', h: 36, r: 8,
-        fill: '#2d6be8', fill2: '#1541a6', pressFill: WHITE, onTap: () => goLogin('account'),
+        id: 'account-login', w: 'fill', h: 38, r: 13,
+        ...ORANGE_KNOB, shadowBlur: 5, shadowY: 2.2, onTap: () => goLogin('account'),
         children: ({ pressed }) => Row({
           w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 6,
           children: [
-            Icon({ name: 'user', size: 15, color: pressed ? INV : WHITE }),
-            Text({ text: '登录 B 站账号', size: 12, color: pressed ? INV : WHITE }),
+            Icon({ name: 'user', size: 15, color: pressed ? '#f1dfc6' : '#fff4e2', shadow: false }),
+            Text({ text: '登录 B 站账号', size: 12, weight: 600, color: pressed ? '#f1dfc6' : '#fff4e2' }),
           ],
         }),
       }));
@@ -2537,22 +2771,29 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       children: [
         pageHeader(ui, '我的账号'),
         Stack({
-          flex: 1, w: 'fill', fill: '#1b439f', fill2: '#0f2668', r: 10,
+          w: 'fill', h: 224, fill: '#536f63', fill2: '#2f473e',
+          stroke: 'rgba(255,240,214,0.34)', strokeWidth: 1.1, r: 15,
+          grain: 'leather', grainAlpha: 0.5, stitch: 'rgba(240,216,176,0.34)', stitchInset: 4.5,
+          shadowColor: 'rgba(24,14,7,0.42)', shadowBlur: 8, shadowY: 4,
           children: [
             Column({
-              w: 'fill', h: 'fill', padding: 12, align: 'center', justify: 'center', gap: 8,
+              w: 'fill', h: 'fill', padding: 14, align: 'center', justify: 'center', gap: 9,
               children: [
-                avatarNode(64, loggedIn ? S.account.faceData : ''),
-                Text({ text: nameShown, size: loggedIn ? 24 : 12, color: WHITE, align: 'center', maxWidth: nameMax }),
+                avatarNode(66, loggedIn ? S.account.faceData : ''),
+                Text({
+                  text: nameShown, size: loggedIn ? 24 : 14, weight: 700, color: CREAM,
+                  align: 'center', maxWidth: nameMax, shadow: '#1e2d26',
+                }),
                 Text({
                   text: loggedIn ? `UID ${S.account.mid}` : '登录后可同步头像与收藏夹',
-                  size: 10, color: TXT2, align: 'center', maxWidth: nameMax,
+                  size: 10, weight: 500, color: '#d5dfd6', align: 'center', maxWidth: nameMax,
                 }),
               ],
             }),
           ],
         }),
         ...actions,
+        Spacer({ flex: 1 }),
       ],
     });
   }
@@ -2562,7 +2803,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   function favoritesView(ui) {
     const st = S.fav;
     const w = (pixelUi && pixelUi.width) || vc.width || 256;
-    const msgMax = Math.max(120, w - PAGE_PAD * 2 - 24);
+    const msgMax = Math.max(120, w - PAGE_PAD * 2 - 28);
     const right = st.loading ? '加载中' : (st.error ? '加载失败' : `${st.folders.length}个`);
     const header = pageHeader(ui, 'B站收藏夹', S.account.isLogin ? right : '', 'home');
 
@@ -2575,16 +2816,16 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
             flex: 1, w: 'fill',
             children: [
               Column({
-                w: 'fill', align: 'center', alignX: 'center', alignY: 'center', gap: 10,
+                w: 'fill', align: 'center', alignX: 'center', alignY: 'center', gap: 11,
                 children: [
-                  Icon({ name: 'star', size: 32, color: PINK }),
-                  Text({ text: '需要登录 B站账号', size: 12, color: WHITE, align: 'center' }),
+                  Icon({ name: 'star', size: 34, color: PINK, shadow: false }),
+                  Text({ text: '需要登录 B站账号', size: 13, weight: 600, color: INK, align: 'center' }),
                   Pressable({
-                    id: 'fav-login', w: 96, h: 30, r: 6,
-                    fill: '#2d6be8', fill2: '#1541a6', pressFill: WHITE,
+                    id: 'fav-login', w: 104, h: 36, r: 14,
+                    ...ORANGE_KNOB, shadowBlur: 4, shadowY: 2,
                     onTap: () => goLogin('favorites'),
                     children: ({ pressed }) => Text({
-                      text: '去登录', size: 12, color: pressed ? INV : WHITE, align: 'center',
+                      text: '去登录', size: 12, weight: 600, color: pressed ? '#f1dfc6' : '#fff4e2', align: 'center',
                     }),
                   }),
                 ],
@@ -2606,8 +2847,8 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
               Column({
                 w: 'fill', align: 'center', alignX: 'center', alignY: 'center', gap: 8,
                 children: [
-                  Levels({ heights: [4, 9, 6], color: CYAN, w: 8, h: 10 }),
-                  Text({ text: '正在加载收藏夹…', size: 10, color: TXT2, align: 'center' }),
+                  Levels({ heights: [4, 9, 6], color: CYAN, w: 8, h: 12 }),
+                  Text({ text: '正在加载收藏夹…', size: 10, weight: 500, color: TXT2, align: 'center' }),
                 ],
               }),
             ],
@@ -2627,18 +2868,18 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
               Column({
                 w: 'fill', padding: 10, align: 'center', alignX: 'center', alignY: 'center', gap: 8,
                 children: [
-                  Icon({ name: 'star', size: 30, color: PINK }),
-                  Text({ text: '看不到收藏夹', size: 12, color: WHITE, align: 'center' }),
-                  Text({ text: fitText(st.error, 10, msgMax), size: 10, color: TXT2, align: 'center', maxWidth: msgMax }),
+                  Icon({ name: 'star', size: 30, color: PINK, shadow: false }),
+                  Text({ text: '看不到收藏夹', size: 13, weight: 600, color: INK, align: 'center' }),
+                  Text({ text: fitText(st.error, 10, msgMax), size: 10, weight: 500, color: TXT2, align: 'center', maxWidth: msgMax }),
                   Pressable({
-                    id: 'fav-retry', w: 96, h: 30, r: 6,
-                    fill: '#2d6be8', fill2: '#1541a6', pressFill: WHITE,
+                    id: 'fav-retry', w: 104, h: 36, r: 14,
+                    ...ORANGE_KNOB, shadowBlur: 4, shadowY: 2,
                     onTap: () => loadFavoriteFolders(),
                     children: ({ pressed }) => Row({
                       w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 5,
                       children: [
-                        Icon({ name: 'refresh', size: 13, color: pressed ? INV : WHITE }),
-                        Text({ text: '重试', size: 12, color: pressed ? INV : WHITE }),
+                        Icon({ name: 'refresh', size: 13, color: pressed ? '#f1dfc6' : '#fff4e2', shadow: false }),
+                        Text({ text: '重试', size: 12, weight: 600, color: pressed ? '#f1dfc6' : '#fff4e2' }),
                       ],
                     }),
                   }),
@@ -2661,9 +2902,9 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
               Column({
                 w: 'fill', padding: 10, align: 'center', alignX: 'center', alignY: 'center', gap: 8,
                 children: [
-                  Icon({ name: 'star', size: 30, color: '#ffd76a' }),
-                  Text({ text: '还没有收藏夹', size: 12, color: WHITE, align: 'center' }),
-                  Text({ text: '在 B站里收藏视频后，这里会出现对应的收藏夹', size: 10, color: TXT2, align: 'center', maxWidth: msgMax }),
+                  Icon({ name: 'star', size: 30, color: '#c79a5b', shadow: false }),
+                  Text({ text: '还没有收藏夹', size: 13, weight: 600, color: INK, align: 'center' }),
+                  Text({ text: '在 B站里收藏视频后，这里会出现对应的收藏夹', size: 10, weight: 500, color: TXT2, align: 'center', maxWidth: msgMax }),
                 ],
               }),
             ],
@@ -2673,20 +2914,21 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     }
 
     const sc = clampScroll('favFolders');
-    const colW = Math.max(50, w - PAGE_PAD * 2 - 8 - 12 - 18 - 14);
+    const colW = Math.max(50, w - PAGE_PAD * 2 - 6 - 16 - 18 - 8 - 14 - 4);
     const rows = st.folders.map((f) => Row({
-      w: 'fill', h: FOLDER_H, align: 'center', padding: { l: 6, r: 6 }, gap: 6, r: 6,
-      fill: '#1b439f', fill2: '#12307a',
+      w: 'fill', h: FOLDER_H, align: 'center', padding: { l: 8, r: 8 }, gap: 8, r: 11,
+      fill: '#f7f0e2', fill2: '#eddfc8', stroke: '#d9c6aa', strokeWidth: 0.9,
+      grain: 'paper', shadowColor: 'rgba(55,32,12,0.18)', shadowBlur: 2.4, shadowY: 1.2,
       children: [
-        Icon({ name: 'star', size: 18, color: '#ffd76a' }),
+        Icon({ name: 'star', size: 18, color: '#bd8c4d', shadow: false }),
         Column({
           flex: 1, gap: 1,
           children: [
-            Text({ text: f.title, size: 12, color: WHITE, maxWidth: colW }),
-            Text({ text: `${f.mediaCount} 个视频${f.private ? ' · 私密' : ''}`, size: 10, color: TXT2, maxWidth: colW }),
+            Text({ text: f.title, size: 12, weight: 600, color: INK, maxWidth: colW }),
+            Text({ text: `${f.mediaCount} 个视频${f.private ? ' · 私密' : ''}`, size: 9, weight: 500, color: TXT2, maxWidth: colW }),
           ],
         }),
-        Icon({ name: 'chevron', size: 14, color: TXT2 }),
+        Icon({ name: 'chevron', size: 12, color: '#a38d75', shadow: false }),
       ],
     }));
     const onTapRow = (y) => {
@@ -2701,7 +2943,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       children: [
         header,
         ScrollView({
-          flex: 1, w: 'fill', padding: { l: 4, r: 4 }, gap: ROW_GAP,
+          flex: 1, w: 'fill', padding: { l: 3, r: 3 }, gap: ROW_GAP,
           offset: Math.round(sc.offset), showScrollbar: true, scrollbarColor: SB_COLOR,
           ...scrollCallbacks('favFolders', onTapRow),
           children: rows,
@@ -2715,11 +2957,11 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   function favSongsView(ui, now) {
     const st = S.fav;
     const w = (pixelUi && pixelUi.width) || vc.width || 256;
-    const msgMax = Math.max(120, w - PAGE_PAD * 2 - 24);
+    const msgMax = Math.max(120, w - PAGE_PAD * 2 - 28);
     const folder = st.folder || { title: '收藏夹', id: 0 };
     const right = st.songsLoading && !st.songs.length ? '加载中'
       : (st.songsError && !st.songs.length ? '加载失败' : `共${st.total || st.songs.length}首`);
-    const titleShown = fitText(folder.title || '收藏夹', 24, Math.max(80, w - PAGE_PAD * 2 - 92));
+    const titleShown = fitText(folder.title || '收藏夹', 20, Math.max(80, w - PAGE_PAD * 2 - 96), 700);
     const header = pageHeader(ui, titleShown, right, 'favorites');
 
     if (st.songsLoading && !st.songs.length) {
@@ -2733,8 +2975,8 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
               Column({
                 w: 'fill', align: 'center', alignX: 'center', alignY: 'center', gap: 8,
                 children: [
-                  Levels({ heights: [4, 9, 6], color: CYAN, w: 8, h: 10 }),
-                  Text({ text: '正在加载收藏夹歌曲…', size: 10, color: TXT2, align: 'center' }),
+                  Levels({ heights: [4, 9, 6], color: CYAN, w: 8, h: 12 }),
+                  Text({ text: '正在加载收藏夹歌曲…', size: 10, weight: 500, color: TXT2, align: 'center' }),
                 ],
               }),
             ],
@@ -2754,17 +2996,17 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
               Column({
                 w: 'fill', padding: 10, align: 'center', alignX: 'center', alignY: 'center', gap: 8,
                 children: [
-                  Text({ text: '收藏夹加载失败', size: 12, color: WHITE, align: 'center' }),
-                  Text({ text: fitText(st.songsError, 10, msgMax), size: 10, color: TXT2, align: 'center', maxWidth: msgMax }),
+                  Text({ text: '收藏夹加载失败', size: 13, weight: 600, color: INK, align: 'center' }),
+                  Text({ text: fitText(st.songsError, 10, msgMax), size: 10, weight: 500, color: TXT2, align: 'center', maxWidth: msgMax }),
                   Pressable({
-                    id: 'fav-songs-retry', w: 96, h: 30, r: 6,
-                    fill: '#2d6be8', fill2: '#1541a6', pressFill: WHITE,
+                    id: 'fav-songs-retry', w: 104, h: 36, r: 14,
+                    ...ORANGE_KNOB, shadowBlur: 4, shadowY: 2,
                     onTap: () => loadFavSongs(1, false),
                     children: ({ pressed }) => Row({
                       w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 5,
                       children: [
-                        Icon({ name: 'refresh', size: 13, color: pressed ? INV : WHITE }),
-                        Text({ text: '重试', size: 12, color: pressed ? INV : WHITE }),
+                        Icon({ name: 'refresh', size: 13, color: pressed ? '#f1dfc6' : '#fff4e2', shadow: false }),
+                        Text({ text: '重试', size: 12, weight: 600, color: pressed ? '#f1dfc6' : '#fff4e2' }),
                       ],
                     }),
                   }),
@@ -2787,9 +3029,9 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
               Column({
                 w: 'fill', padding: 10, align: 'center', alignX: 'center', alignY: 'center', gap: 8,
                 children: [
-                  Icon({ name: 'note', size: 28, color: TXT3 }),
-                  Text({ text: '这个收藏夹还没有视频', size: 12, color: WHITE, align: 'center' }),
-                  Text({ text: '在 B站 App 里收藏视频后会出现在这里', size: 10, color: TXT2, align: 'center', maxWidth: msgMax }),
+                  Icon({ name: 'note', size: 28, color: TXT3, shadow: false }),
+                  Text({ text: '这个收藏夹还没有视频', size: 13, weight: 600, color: INK, align: 'center' }),
+                  Text({ text: '在 B站 App 里收藏视频后会出现在这里', size: 10, weight: 500, color: TXT2, align: 'center', maxWidth: msgMax }),
                 ],
               }),
             ],
@@ -2799,26 +3041,27 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     }
 
     const sc = clampScroll('favSongs');
-    const colW = Math.max(60, w - PAGE_PAD * 2 - 8 - 10 - 20 - 8 - 32);
+    const colW = Math.max(60, w - PAGE_PAD * 2 - 6 - 8 - 22 - 6 - 30 - 6 - 4);
     const cur = currentTrack();
     const rows = st.songs.map((tr, i) => listRowNode(tr, i, now, !!cur && cur.bvid === tr.bvid, colW));
     if (st.hasMore || st.songsLoading || st.songsError) {
       const label = st.songsLoading ? '加载中…' : (st.songsError ? '加载失败，轻点重试' : '加载更多');
       const footerColor = st.songsError ? PINK : CYAN;
       rows.push(Pressable({
-        id: 'fav-more', w: 'fill', h: FAV_FOOTER_H, r: 6,
-        stroke: footerColor, strokeWidth: 1, pressFill: WHITE,
+        id: 'fav-more', w: 'fill', h: FAV_FOOTER_H, r: 12,
+        fill: '#f4ead8', fill2: '#e6d4b9', stroke: '#cbb593', strokeWidth: 1,
+        shadowBlur: 2, shadowY: 1,
         onTap: () => {
           if (st.songsLoading) return;
           loadFavSongs(st.page + 1, true);
         },
-        children: ({ pressed }) => Row({
+        children: () => Row({
           w: 'fill', h: 'fill', align: 'center', justify: 'center', gap: 6,
           children: [
             st.songsLoading
-              ? Levels({ heights: [4, 9, 6], color: pressed ? INV : CYAN, w: 8, h: 10 })
-              : Icon({ name: 'refresh', size: 13, color: pressed ? INV : footerColor }),
-            Text({ text: label, size: 10, color: pressed ? INV : footerColor }),
+              ? Levels({ heights: [4, 9, 6], color: footerColor, w: 8, h: 12 })
+              : Icon({ name: 'refresh', size: 13, color: footerColor, shadow: false }),
+            Text({ text: label, size: 10, weight: 600, color: footerColor }),
           ],
         }),
       }));
@@ -2845,7 +3088,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
       children: [
         header,
         ScrollView({
-          flex: 1, w: 'fill', padding: { l: 4, r: 4 }, gap: ROW_GAP,
+          flex: 1, w: 'fill', padding: { l: 3, r: 3 }, gap: ROW_GAP,
           offset: Math.round(sc.offset), showScrollbar: true, scrollbarColor: SB_COLOR,
           ...scrollCallbacks('favSongs', onTapRow),
           children: rows,
@@ -2857,7 +3100,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
   /* ---------- 根画布 ---------- */
 
   function buildView(ui, now = 0) {
-    const palette = S.screen === 'home' ? PAL.home : PAL.blue;
+    const palette = S.screen === 'home' ? PAL.home : (S.screen === 'player' ? PAL.player : PAL.blue);
     let page;
     if (S.screen === 'home') page = withHookScope('page:home', () => homeView(ui, now));
     else if (S.screen === 'player') page = withHookScope('page:player', () => playerView(ui, now));
@@ -3067,8 +3310,7 @@ export function createMp3App({ vc, ui, audio, api = defaultApi, autoStart = true
     } else if (e.code === 'ArrowRight' && S.screen === 'home') {
       setScreen('player');
     } else if (e.code === 'KeyF') {
-      const idx = FRAME_RATES.indexOf(S.frameRate);
-      setFrameRate(FRAME_RATES[(idx + 1) % FRAME_RATES.length]);
+      cycleFrameRate();
     }
   };
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {

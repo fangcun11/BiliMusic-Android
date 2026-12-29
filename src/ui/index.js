@@ -1,4 +1,5 @@
 export { PixelUI } from './PixelUI.js';
+export { SmoothCanvas } from './SmoothCanvas.js';
 export { h } from './nodes.js';
 export {
   RootCanvas,
@@ -25,6 +26,8 @@ export {
   strokeRoundRect,
   getRoundRectSpans,
   drawBackdrop,
+  roundRectPath,
+  getTexturePattern,
 } from './draw.js';
 export {
   drawPixelText,
@@ -35,3 +38,4 @@ export {
   clearFontCache,
 } from './font.js';
 export { getIconRuns, ICON_NAMES } from './icons.js';
+export { drawSmartIcon, SMART_ICON_NAMES } from './smartIcons.js';

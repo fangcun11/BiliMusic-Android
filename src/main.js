@@ -1,8 +1,7 @@
 import './styles.css';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { VirtualCanvas, parseResolution } from 'led-physical-screen';
-import { initPixelFont } from './ui/index.js';
+import { SmoothCanvas, initPixelFont } from './ui/index.js';
 import { createMp3App } from './mp3/app.js';
 import { loadPrefs } from './state/persist.js';
 import { pickAppResolution } from './state/resolution.js';
@@ -23,7 +22,7 @@ function showBootError(err) {
   if (!statusEl) return;
   statusEl.hidden = false;
   const message = err && err.message ? err.message : String(err || '未知错误');
-  statusEl.textContent = '虚拟屏启动失败\n' + message;
+  statusEl.textContent = '界面启动失败\n' + message;
   console.error('[BiliMusic] boot error:', err);
 }
 
@@ -31,13 +30,23 @@ async function loadPixelFonts() {
   if (typeof document === 'undefined' || !document.fonts) return;
   try {
     await Promise.all([
-      document.fonts.load('12px ArkPixel', '国Aa0'),
-      document.fonts.load('10px ArkPixel10', '国Aa0'),
+      document.fonts.load('500 12px Inter', 'BiliMusic 0123'),
+      document.fonts.load('600 12px Inter', 'BiliMusic 0123'),
+      document.fonts.load('700 24px Inter', 'BiliMusic 0123'),
     ]);
     await document.fonts.ready;
   } catch (err) {
-    console.warn('[BiliMusic] 像素字体加载失败，继续使用回退字体', err);
+    console.warn('[BiliMusic] 字体加载失败，继续使用系统回退字体', err);
   }
+}
+
+function parseForcedResolution(raw) {
+  const m = /^(\d+)\s*[xX×]\s*(\d+)$/.exec(String(raw || '').trim());
+  if (!m) return null;
+  const width = Number(m[1]);
+  const height = Number(m[2]);
+  if (!Number.isFinite(width) || !Number.isFinite(height)) return null;
+  return { width, height };
 }
 
 function hideNativeSystemBars() {
@@ -116,23 +125,17 @@ async function boot() {
     setupNativeChrome();
 
     const params = new URLSearchParams(location.search);
-    const qualityParam = params.get('quality');
-    const quality = ['low', 'medium', 'high'].includes(qualityParam || '') ? qualityParam : 'medium';
 
-    // 声明式 UI 的根画布尺寸直接等于虚拟屏逻辑分辨率：默认按手机屏幕比例自动选择
-    // 256×512 / 256×544 / 256×576（均满足 32×32 模组约束），也支持 ?res=256x544 强制指定。
-    // 2D 盖板，无 3D。
+    // 锤子风格界面使用高 DPI 平滑画布；逻辑分辨率仍按手机屏幕比例自动选择
+    // 256×512 / 256×544 / 256×576，也支持 ?res=256x544 强制指定。
     const prefs = loadPrefs();
-    const forced = parseResolution(params.get('res') || '');
+    const forced = parseForcedResolution(params.get('res') || '');
     const resolution = forced && forced.width >= 240 && forced.height >= 480
       ? { key: `${forced.width}x${forced.height}`, width: forced.width, height: forced.height }
       : pickAppResolution(prefs.resolution);
-    const vc = new VirtualCanvas(canvas, {
+    const vc = new SmoothCanvas(canvas, {
       width: resolution.width,
       height: resolution.height,
-      coverMode: '2d',
-      quality,
-      autoLayout: false,
     });
 
     const fitStage = () => {
