@@ -48,11 +48,11 @@ function applyBevel(ctx, x, y, w, h, r, strength = 1) {
   roundRectPath(ctx, x, y, w, h, r);
   ctx.clip();
   const grad = ctx.createLinearGradient(0, y, 0, y + h);
-  grad.addColorStop(0, `rgba(255,248,232,${0.24 * strength})`);
-  grad.addColorStop(0.18, `rgba(255,248,232,${0.08 * strength})`);
-  grad.addColorStop(0.55, 'rgba(255,248,232,0)');
-  grad.addColorStop(0.86, 'rgba(20,10,4,0)');
-  grad.addColorStop(1, `rgba(20,10,4,${0.20 * strength})`);
+  grad.addColorStop(0, `rgba(255,255,255,${0.30 * strength})`);
+  grad.addColorStop(0.16, `rgba(255,255,255,${0.10 * strength})`);
+  grad.addColorStop(0.55, 'rgba(255,255,255,0)');
+  grad.addColorStop(0.88, 'rgba(24,36,58,0)');
+  grad.addColorStop(1, `rgba(24,36,58,${0.10 * strength})`);
   ctx.fillStyle = grad;
   ctx.fillRect(x, y, w, h);
   ctx.restore();
@@ -66,13 +66,13 @@ function paintDecoration(ctx, node, x, y, w, h, pressed) {
   const stroke = pressed && node.pressStroke ? node.pressStroke : node.stroke;
   const rounded = radius >= 2.5;
   const big = rounded && w >= 40 && h >= 28;
-  const isCard = rounded && w < 250 && h < 300 && h > 12;
+  const isCard = rounded && w < 250 && h < 440 && h > 12;
 
   if ((fill || fill2) && alpha > 0) {
     const wantShadow = node.shadow !== false && isCard && node.shadow !== null;
     if (wantShadow) {
       ctx.save();
-      ctx.shadowColor = node.shadowColor || 'rgba(48,25,8,0.32)';
+      ctx.shadowColor = node.shadowColor || 'rgba(40,56,86,0.18)';
       ctx.shadowBlur = node.shadowBlur ?? (big ? 5.5 : 3);
       ctx.shadowOffsetX = node.shadowX ?? 0;
       ctx.shadowOffsetY = node.shadowY ?? (big ? 2.4 : 1.4);

@@ -1,14 +1,14 @@
-# BiliMusic Android · 锤子拟物风 MP3
+# BiliMusic Android · 锤子 Smartisan OS 风 MP3
 
-BiliMusic 的 Android 版已切换为**锤子 Smartisan OS 拟物风**界面（暖纸 / 胡桃木 / 皮革 / 黄铜材质，高 DPI 平滑 Canvas 2D 渲染）。
+BiliMusic 的 Android 版已切换为**锤子 Smartisan OS 7/8 现代轻拟物风**界面（冷白浅灰底、白色毛玻璃圆角卡片、Smartisan 蓝与暖黄磁贴、黑胶唱片 + 银色唱臂，高 DPI 平滑 Canvas 2D 渲染）。
 旧 React 页面、Electron / HarmonyOS 包装层已移除，仓库只保留这套 Capacitor Android 应用与配套 Web 开发预览。
 
 ## 界面与能力
 
-- 视觉风格：暖纸与亚麻纹理底、深胡桃木播放页、皮革缝线磁贴卡片、黄铜/砖橘强调色、实体圆形按钮与矢量图标；高 DPI 平滑抗锯齿文字（Inter + 系统中文字体）。
+- 视觉风格：冷灰白“知微光照”渐变背景、白色毛玻璃圆角磁贴、亮蓝主磁贴 / 暖黄音乐与收藏夹磁贴、银白机身、黑胶唱片与金属唱臂、蓝色细进度条；高 DPI 平滑抗锯齿文字（Inter + 系统中文字体），不再使用木纹/皮革/纸张纹理。
 - 逻辑分辨率：沿用 256×512 / 256×544 / 256×576 三档（按手机屏幕比例自动选择，也可在设置里手动切换，或 `?res=` 强制指定）；渲染由 `SmoothCanvas` 按宿主尺寸和 DPR 等比放大绘制。
 - 声明式 UI：`RootCanvas` 直接铺满当前逻辑分辨率，`Column / Row / Stack / Center / Grid / ScrollView / Pressable / Text / Icon / Custom` 等纯函数组件返回普通对象树 → 整数像素布局引擎 → 平滑 Canvas 2D 绘制；响应式布局随分辨率伸缩，不做整体缩放。
-- 页面：播放页（木纹背景 + 锤子便签式歌词卡） / 首页（材质磁贴九宫格） / 播放列表 / 搜索 / 扫码登录 / 我的账号 / B站收藏夹（文件夹与歌曲） / 设置与声场均衡浮层；触摸、拖拽进度、列表惯性滚动、输入法搜索。
+- 页面：播放页（白底黑胶 + 毛玻璃歌词卡） / 首页（蓝 / 黄 / 白玻璃磁贴九宫格） / 播放列表 / 搜索 / 扫码登录 / 我的账号 / B站收藏夹（文件夹与歌曲） / 设置与声场均衡浮层；触摸、拖拽进度、列表惯性滚动、输入法搜索。
 - 音乐源：B 站音乐区榜单（30 首）、WBI 签名搜索、playurl 音质选择（64K / 132K / 192K，自动回退 MP4）、B 站 CC / AI 中文字幕歌词。
 - 账号与收藏夹：首页账号块显示 B 站头像与用户名（未登录点击进入扫码登录页）；收藏夹块未登录引导登录，已登录后按「收藏夹文件夹 → 收藏夹歌曲」逐级浏览并播放；账号页支持退出登录。
 - 本地持久化：收藏、播放模式、音质偏好、刷新帧率、屏幕比例、自动缓存上限、声场均衡参数、上次曲目与进度（`localStorage`，`bilimusic.prefs.v2`）；B 站登录 Cookie 在 Android 原生层持久化。
@@ -29,11 +29,11 @@ src/mp3/app.js             状态机、声明式页面视图、音频播放
 src/mp3/audioFx.js         声场均衡：10 段 EQ、自动响度均衡、音量增强、限幅器
 src/ui/components.js       声明式组件：RootCanvas / Column / Row / Stack / Grid / ScrollView / Pressable / Text / Icon ...
 src/ui/layout.js           整数像素布局引擎（flex、层叠、网格、滚动裁剪）
-src/ui/paint.js            布局树 → 平滑 Canvas 2D 绘制（卡片、缝线、文字、图标、命中区）
+src/ui/paint.js            布局树 → 平滑 Canvas 2D 绘制（卡片、高光、文字、图标、命中区）
 src/ui/PixelUI.js          根画布运行时：节流重绘、高 DPI 缩放、触摸/拖拽/滚轮、隐藏输入框
 src/ui/SmoothCanvas.js     高 DPI 平滑 2D 画布（兼容 VirtualCanvas 接口）
 src/ui/font.js             平滑字体测量与绘制（Inter + 系统中文字体）
-src/ui/draw.js             圆角、渐变、纸/木/皮革/亚麻程序化纹理
+src/ui/draw.js             圆角、渐变、冷白光照与程序化纹理工具
 src/ui/smartIcons.js       平滑矢量图标
 src/ui/hooks.js            轻量 hooks：useRef / useState / useMemo / useCallback / withHookScope
 src/bili/client.js         Web(Node 中间件) / Android 原生双通道 API 客户端
@@ -52,18 +52,17 @@ android/                   Capacitor Android 工程（com.hanversion.bilimusic�
 import { RootCanvas, Column, Row, Text, Pressable } from './ui/index.js';
 
 const view = (ui, now) => RootCanvas({
-  background: { top: '#f8f2e5', mid: '#eee3d0', bot: '#e1d2ba', texture: 'paper' },
+  background: { top: '#f7f8fb', mid: '#eef1f6', bot: '#e3e8f0' },
   children: [Column({
     w: 'fill', h: 'fill', padding: 10, gap: 8,
     children: [
-      Text({ text: '标题', size: 20, weight: 700, color: '#2b2118' }),
+      Text({ text: '标题', size: 20, weight: 700, color: '#20242b' }),
       Row({ flex: 1, w: 'fill', gap: 8, children: [
         Pressable({
-          id: 'account', flex: 2, r: 14, fill: '#536f63', fill2: '#30493f',
-          grain: 'leather', stitch: 'rgba(240,216,176,0.34)', onTap: () => {},
-          children: [Text({ text: '未登录', color: '#f8f1e3' })],
+          id: 'account', flex: 2, r: 16, fill: '#5d7cf6', fill2: '#3c5dde', onTap: () => {},
+          children: [Text({ text: '未登录', color: '#ffffff' })],
         }),
-        Pressable({ flex: 1, r: 14, fill: '#f9f2e3', fill2: '#e8d8bd', onTap: () => {}, children: [Text({ text: '搜索' })] }),
+        Pressable({ flex: 1, r: 16, fill: '#ffffff', fill2: '#f0f3f8', onTap: () => {}, children: [Text({ text: '搜索' })] }),
       ] }),
     ],
   })],
@@ -88,14 +87,14 @@ pixelUi.mount({ update, view });
 
 ## 功能细节
 
-- 首页材质磁贴：账号（苔绿皮革 + 黄铜头像框）、搜索（暖纸 + 铜色放大镜）、收藏夹（酒红皮革 + 金星）、播放列表（深石板蓝皮革）、播放模式（黄铜）、音质（亚麻灰）；底部为深棕皮革「正在播放」卡（黑胶、标题/歌手、喜欢按钮、上一首/播放/下一首）。
-- 播放页：深胡桃木纹背景，顶部深色圆钮返回、曲目计数与黄铜电池；中部锤子便签式暖纸歌词卡（砖橘装订线、淡色引号、当前句砖橘粗体）；标题行含喜欢按钮与 AB；自定义凹槽进度条与黄铜滑块；底部五枚实体圆钮。
+- 首页磁贴：账号（亮蓝渐变毛玻璃 + 银白头像环）、搜索（白玻璃 + 蓝色放大镜）、收藏夹（暖黄渐变 + 深棕星）、播放列表（浅蓝毛玻璃 + 蓝色列表图标）、播放模式与音质（白玻璃）；底部为暖黄「正在播放」音乐组件（黑胶、标题/歌手、白玻璃喜欢按钮、上一首/蓝色主播放/下一首）。
+- 播放页：冷白背景 + 顶部斜向“知微光照”光带；上半部黑胶唱片（炭黑盘面、冷白反光、银白标签）配银色唱臂，标题行白玻璃喜欢按钮、黑字标题/灰歌手/AB；中部白色半透明毛玻璃歌词卡（当前句 Smartisan 蓝粗体，上下句浅灰）；细进度条 + 纯白圆形滑块；底部白玻璃圆钮与蓝色主播放钮。
 - 歌词沿用 2.3.6 修复：取消 `is_lock` 过滤，综合 `ai-zh`、`aisubtitle.hdslb.com` 域名与 `lan_doc` 识别 B 站 AI 字幕并优先，补 `player/v2` 的 bvid/cid 归属校验；不再做内容不匹配后回退 QQ 歌词的降级。
-- 登录沿用旧版 B 站 App 扫码登录：二维码展示在暖白卡上，手机扫码确认后自动轮询成功并刷新账号/收藏夹。
+- 登录沿用旧版 B 站 App 扫码登录：二维码展示在白色圆角卡上，手机扫码确认后自动轮询成功并刷新账号/收藏夹。
 - 只用原系统已有玩法：账号信息、收藏夹文件夹与歌曲播放、退出登录；下载 / Webdav 插件仍未在界面暴露入口。
 - 自动缓存沿用原系统玩法：默认关闭，设置里可开启；上限三档 300 MB / 1 GB / 2 GB；播放时优先使用已缓存音频，开启后边听边存，超出上限按最近播放时间淘汰最久未播放的条目；设置里可查看已用缓存并清除。
 - 声场均衡为完整重写实现（`src/mp3/audioFx.js`）：默认关闭；设置页进入「声场均衡」子面板可开关、选择 7 个 10 段均衡预设、切换自动响度均衡、调节 0–10 dB 音量增强与恢复默认。自动响度均衡会在每首歌累计约 2 秒有效声音后给整首固定补偿（目标 -17 dBFS RMS，最大 ±8 dB），不追逐歌曲内部段落变化。
-- 设置浮层为暖纸缝线面板：保留界面刷新率（30/60 帧）、屏幕比例（自动与三档）、声场均衡、自动缓存（上限/已用/清除）与歌词诊断；已移除点阵 LED 的灯珠泛光、盖板玻璃、屏幕亮度与余辉设置项。
+- 设置浮层为白色毛玻璃圆角面板：保留界面刷新率（30/60 帧）、屏幕比例（自动与三档）、声场均衡、自动缓存（上限/已用/清除）与歌词诊断；已移除点阵 LED 的灯珠泛光、盖板玻璃、屏幕亮度与余辉设置项。
 
 | 首页 | 播放页 | 播放列表 |
 | --- | --- | --- |

@@ -1,7 +1,7 @@
 {
   "name": "bilimusic-android",
   "private": true,
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "BiliMusic Android · 锤子拟物风 MP3 播放器（Capacitor 内嵌 HTML）",
   "type": "module",
   "scripts": {

@@ -255,25 +255,42 @@ export function drawBackdrop(ctx, node, width, height) {
     ctx.restore();
   }
 
+  // Smartisan 8「知微光照」：斜向掠过界面的柔和光带。
+  if (node.beam) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const b = ctx.createLinearGradient(width * 0.05, 0, width * 0.95, height * 0.52);
+    b.addColorStop(0, 'rgba(255,255,255,0)');
+    b.addColorStop(0.34, 'rgba(255,255,255,0.02)');
+    b.addColorStop(0.48, `rgba(255,255,255,${node.beam})`);
+    b.addColorStop(0.6, 'rgba(255,255,255,0.02)');
+    b.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = b;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+
   if (node.vig > 0) {
     ctx.save();
     ctx.translate(width * 0.5, height * 0.46);
     ctx.scale(width, height);
-    const v = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.74);
+    const v = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.78);
     v.addColorStop(0, 'rgba(0,0,0,0)');
-    v.addColorStop(0.58, `rgba(15,8,3,${node.vig * 0.12})`);
-    v.addColorStop(1, `rgba(15,8,3,${Math.min(0.7, node.vig * 0.6)})`);
+    v.addColorStop(0.6, `rgba(28,38,58,${node.vig * 0.10})`);
+    v.addColorStop(1, `rgba(28,38,58,${Math.min(0.6, node.vig * 0.42)})`);
     ctx.fillStyle = v;
     ctx.fillRect(-0.5, -0.46, 1, 1);
     ctx.restore();
   }
 
-  // 内侧顶部柔光与底部压暗，模拟纸质/皮革在暖光下的物理层次。
-  const sheen = ctx.createLinearGradient(0, 0, 0, height * 0.25);
-  sheen.addColorStop(0, 'rgba(255,248,232,0.22)');
-  sheen.addColorStop(1, 'rgba(255,248,232,0)');
-  ctx.fillStyle = sheen;
-  ctx.fillRect(0, 0, width, height * 0.25);
+  // 顶部柔光，做出冷白玻璃面板的通透层次。
+  if (node.sheen !== false) {
+    const sheen = ctx.createLinearGradient(0, 0, 0, height * 0.22);
+    sheen.addColorStop(0, `rgba(255,255,255,${node.sheenAlpha ?? 0.5})`);
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, width, height * 0.22);
+  }
   ctx.restore();
 }
 

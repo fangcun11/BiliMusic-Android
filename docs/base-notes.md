@@ -4,8 +4,8 @@
 
 - 仓库：`/home/user/Doubao/chats/38455881115475970/BiliMusicX-React`
 - 分支：`feat/led-mp3-ui`（基于 `feat/apple-ui`，旧的 React / Electron / HarmonyOS 页面已移除）
-- Android 壳：Capacitor 8，包名 `com.hanversion.bilimusic`，版本 `2.4.0`（versionCode `20400`），minSdk 24 / target 36
-- Web 前端：原生 ES Module + Vite 8，声明式 UI 由本仓库 `src/ui/` 实现；2.4.0 起改用 `SmoothCanvas` 高 DPI 平滑 Canvas 2D 渲染锤子拟物风（逻辑分辨率仍为 256×512 / 544 / 576）
+- Android 壳：Capacitor 8，包名 `com.hanversion.bilimusic`，版本 `2.5.0`（versionCode `20500`），minSdk 24 / target 36
+- Web 前端：原生 ES Module + Vite 8，声明式 UI 由本仓库 `src/ui/` 实现；2.4.0 起改用 `SmoothCanvas` 高 DPI 平滑 Canvas 2D；2.5.0 起按 Smartisan OS 7/8 现代轻拟物风重做（逻辑分辨率仍为 256×512 / 544 / 576）
 - 上游：`https://github.com/Van-Echo/BiliMusic-Android`（fork：`origin https://github.com/fangcun11/BiliMusic-Android.git`）
 
 ## 数据流
@@ -26,7 +26,7 @@ Vite dev/preview 通过 `createBiliMiddleware()` 挂载接口，包含榜单、W
 
 ## 界面版本说明
 
-- 2.4.0 起整体改为锤子 Smartisan OS 拟物风：暖纸/亚麻纹理背景、深胡桃木、皮革卡片、黄铜与砖橘强调色、实体圆形按钮与矢量图标。
+- 2.5.0 按 Smartisan OS 7/8 现代轻拟物风重做：冷白浅灰“知微光照”背景、白色毛玻璃圆角卡片、Smartisan 蓝主磁贴与暖黄音乐/收藏夹磁贴、黑胶唱片 + 银色唱臂、蓝色细进度条；全部页面（首页、播放器、列表、搜索、登录、账号、收藏夹、设置与声场均衡）统一为同一套冷白蓝灰视觉，去除 2.4.0 被否决的皮革/胡桃木/纸张拟物纹理。
 - 渲染管线用高 DPI 平滑 Canvas 2D（`src/ui/SmoothCanvas.js`、`font.js`、`draw.js`、`paint.js`、`smartIcons.js`），保留声明式组件树、布局、触摸命中与滚动逻辑。
 - 设置页已移除点阵 LED 专属项（灯珠泛光、盖板玻璃、亮度、余辉），保留界面刷新率、屏幕比例、声场均衡、自动缓存与歌词诊断。
 
