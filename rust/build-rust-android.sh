@@ -42,4 +42,8 @@ cargo build --release --target aarch64-linux-android -p bilimusic-android "$@"
 OUT="$ROOT/android/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$OUT"
 cp "$ROOT/target/aarch64-linux-android/release/libmain.so" "$OUT/libmain.so"
+# 去掉 .symtab/.strtab 等调试符号（保留动态符号 android_main / JNI 入口），可省约 4.5 MB。
+if [[ -x "$TC/llvm-strip" ]]; then
+  "$TC/llvm-strip" --strip-unneeded "$OUT/libmain.so"
+fi
 ls -lh "$OUT/libmain.so"
