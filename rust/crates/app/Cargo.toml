@@ -9,3 +9,12 @@ description = "BiliMusic egui 工具风界面"
 bilimusic-core = { path = "../core" }
 eframe.workspace = true
 qrcode.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+eframe = { workspace = true, features = ["x11", "clipboard"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { workspace = true, features = ["android-native-activity"] }
+winit = { workspace = true, features = ["android-native-activity", "rwh_06"] }
+jni.workspace = true
+log.workspace = true

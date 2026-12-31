@@ -88,6 +88,7 @@ struct MockPlayback {
     started_at: Option<Instant>,
 }
 
+#[cfg_attr(target_os = "android", allow(dead_code))]
 impl MockPlayback {
     fn position(&self) -> f64 {
         let extra = self
@@ -96,6 +97,22 @@ impl MockPlayback {
             .unwrap_or(0.0);
         (self.base_pos + extra).min(self.duration.max(0.0))
     }
+
+    fn is_playing(&self) -> bool {
+        self.playing
+    }
+
+    fn duration(&self) -> f64 {
+        self.duration
+    }
+
+    fn set_duration(&mut self, duration: f64) {
+        self.duration = duration.max(0.0);
+        self.base_pos = self.base_pos.min(self.duration);
+    }
+
+    /// 桌面模拟播放没有真实音频引擎，准备阶段为空操作。
+    fn prepare(&mut self, _track: &Track, _url: &str, _cookie: &str) {}
 
     fn reset(&mut self, duration: f64) {
         self.playing = false;
@@ -146,6 +163,12 @@ impl MockPlayback {
     }
 }
 
+#[cfg(not(target_os = "android"))]
+type Playback = MockPlayback;
+
+#[cfg(target_os = "android")]
+use crate::android_audio::AndroidPlayback as Playback;
+
 pub struct BiliMusicApp {
     page: Page,
     client: Option<Arc<BiliClient>>,
@@ -179,7 +202,7 @@ pub struct BiliMusicApp {
     lyrics: Option<LyricResult>,
     lyrics_status: String,
     play_request: u64,
-    playback: MockPlayback,
+    playback: Playback,
 
     // 账号 / 二维码
     account: Option<Account>,
@@ -208,6 +231,8 @@ pub struct BiliMusicApp {
 impl BiliMusicApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         configure_fonts(&cc.egui_ctx);
+        #[cfg(target_os = "android")]
+        crate::android_bridge::set_ui_context(cc.egui_ctx.clone());
         let data_dir = app_data_dir();
         let prefs_path = data_dir.join("prefs.json");
         let prefs = AppPrefs::load(&prefs_path);
@@ -246,7 +271,7 @@ impl BiliMusicApp {
             lyrics: None,
             lyrics_status: String::new(),
             play_request: 0,
-            playback: MockPlayback::default(),
+            playback: Playback::default(),
             account: None,
             account_loading: false,
             account_error: String::new(),
@@ -653,7 +678,7 @@ impl BiliMusicApp {
                     match resolved {
                         Ok(res) => {
                             if res.duration > 0 {
-                                self.playback.duration = res.duration as f64;
+                                self.playback.set_duration(res.duration as f64);
                                 // 多 P 合集在搜索接口里给的是整片总时长，这里以实际解析到的分 P 时长为准。
                                 if let Some(cur) = self.current {
                                     if let Some(item) = self.tracks.get_mut(cur) {
@@ -663,24 +688,42 @@ impl BiliMusicApp {
                                     }
                                 }
                             }
-                            if let Some(stream) = res.best_stream(self.prefs.quality_kbps) {
+                            let chosen = res.best_stream(self.prefs.quality_kbps).map(|stream| {
                                 let kbps = if stream.kbps > 0 {
                                     stream.kbps.to_string()
                                 } else {
                                     "未知".into()
                                 };
+                                let mime = if stream.mime_type.is_empty() {
+                                    "audio/mp4".to_string()
+                                } else {
+                                    stream.mime_type.clone()
+                                };
+                                (
+                                    stream.primary_url().map(str::to_owned),
+                                    kbps,
+                                    mime,
+                                )
+                            });
+                            let mut prepared_url = None;
+                            if let Some((url, kbps, mime)) = chosen {
                                 self.audio_status = format!(
                                     "已解析 {} 条音频流；当前档位 {} kbps，{}",
                                     res.streams.len(),
                                     kbps,
-                                    if stream.mime_type.is_empty() {
-                                        "audio/mp4"
-                                    } else {
-                                        stream.mime_type.as_str()
-                                    }
+                                    mime
                                 );
+                                prepared_url = url;
                             } else {
                                 self.audio_status = format!("已解析 {} 条音频流", res.streams.len());
+                            }
+                            if let Some(url) = prepared_url {
+                                let cookie = self
+                                    .client
+                                    .as_deref()
+                                    .map(|c| c.cookie_header_value())
+                                    .unwrap_or_default();
+                                self.playback.prepare(&track, &url, &cookie);
                             }
                             self.resolved = Some(res);
                             self.playback.play();
@@ -867,21 +910,21 @@ impl BiliMusicApp {
                 ui.label(egui::RichText::new("未播放").weak());
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(egui::RichText::new("桌面预览：计时模拟").weak().small());
+                ui.label(egui::RichText::new(playback_note()).weak().small());
             });
         });
         ui.horizontal(|ui| {
             if ui.button("上一首").clicked() {
                 self.play_prev(ctx);
             }
-            let label = if self.playback.playing { "暂停" } else { "播放" };
+            let label = if self.playback.is_playing() { "暂停" } else { "播放" };
             if ui.button(label).clicked() {
                 self.toggle_play(ctx);
             }
             if ui.button("下一首").clicked() {
                 self.play_next(ctx);
             }
-            let dur = self.playback.duration.max(0.0);
+            let dur = self.playback.duration().max(0.0);
             let mut pos = self.playback.position().min(dur);
             if dur > 0.0 {
                 let resp = ui.add(
@@ -1060,7 +1103,7 @@ impl BiliMusicApp {
             if ui.button(if liked { "♥ 已喜欢" } else { "♡ 喜欢" }).clicked() {
                 self.toggle_like(&track.bvid);
             }
-            let label = if self.playback.playing { "暂停" } else { "播放" };
+            let label = if self.playback.is_playing() { "暂停" } else { "播放" };
             if ui.button(label).clicked() {
                 self.toggle_play(ctx);
             }
@@ -1069,7 +1112,7 @@ impl BiliMusicApp {
             }
         });
 
-        let dur = self.playback.duration.max(0.0);
+        let dur = self.playback.duration().max(0.0);
         let mut pos = self.playback.position().min(dur);
         ui.horizontal(|ui| {
             ui.label(format_secs(pos));
@@ -1107,7 +1150,7 @@ impl BiliMusicApp {
                 );
             }
             ui.label(
-                egui::RichText::new("桌面骨架使用计时模拟播放；真实音频由下一阶段 Android Media3 媒体桥提供。")
+                egui::RichText::new(playback_engine_note())
                     .weak()
                     .small(),
             );
@@ -1543,6 +1586,19 @@ impl eframe::App for BiliMusicApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         // eframe 0.38：App::ui 直接收到根 Ui；各个 Panel 也在根 Ui 内嵌套显示。
         let ctx = ui.ctx().clone();
+        #[cfg(target_os = "android")]
+        {
+            for cmd in crate::android_bridge::take_commands() {
+                if cmd == "next" {
+                    self.play_next(&ctx);
+                } else if cmd == "prev" {
+                    self.play_prev(&ctx);
+                } else if let Some(detail) = cmd.strip_prefix("error:") {
+                    self.audio_status = format!("音频播放失败：{detail}");
+                    self.playback.pause();
+                }
+            }
+        }
         self.poll_messages(&ctx);
         self.maybe_poll_qr(&ctx);
         self.playback.tick();
@@ -1556,7 +1612,7 @@ impl eframe::App for BiliMusicApp {
                 self.load_folders(&ctx);
             }
         }
-        if self.playback.playing {
+        if self.playback.is_playing() {
             ctx.request_repaint_after(Duration::from_millis(120));
         }
 
@@ -1606,6 +1662,26 @@ fn app_data_dir() -> PathBuf {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     std::env::temp_dir().join(format!("bilimusic-rs-{stamp}"))
+}
+
+#[cfg(target_os = "android")]
+fn playback_note() -> &'static str {
+    "Android · Media3 ExoPlayer"
+}
+
+#[cfg(not(target_os = "android"))]
+fn playback_note() -> &'static str {
+    "桌面预览：计时模拟"
+}
+
+#[cfg(target_os = "android")]
+fn playback_engine_note() -> &'static str {
+    "Android 端由 Media3 ExoPlayer 前台媒体服务播放；通知栏与锁屏可控制播放。"
+}
+
+#[cfg(not(target_os = "android"))]
+fn playback_engine_note() -> &'static str {
+    "桌面骨架使用计时模拟播放；真实音频由 Android Media3 媒体桥提供。"
 }
 
 fn lyric_status_text(result: &LyricResult) -> String {

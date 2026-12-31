@@ -4,6 +4,10 @@
 //! 真实音频后端将在 Android 媒体桥（Media3 / MediaSession）接入后替换桌面模拟时钟。
 
 pub mod app;
+#[cfg(target_os = "android")]
+pub mod android_audio;
+#[cfg(target_os = "android")]
+pub mod android_bridge;
 pub mod fonts;
 
 pub use app::BiliMusicApp;
@@ -16,6 +20,21 @@ pub fn run_desktop() -> eframe::Result {
             .with_inner_size([440.0, 780.0])
             .with_min_inner_size([360.0, 600.0])
             .with_title("BiliMusic · egui"),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "BiliMusic",
+        options,
+        Box::new(|cc| Ok(Box::new(BiliMusicApp::new(cc)))),
+    )
+}
+
+/// 启动 Android 原生界面（NativeActivity 加载 `libmain.so` 后进入同一套 `BiliMusicApp`）。
+#[cfg(target_os = "android")]
+pub fn run_android(android_app: winit::platform::android::activity::AndroidApp) -> eframe::Result {
+    android_bridge::init_from_android_app(&android_app);
+    let options = eframe::NativeOptions {
+        android_app: Some(android_app),
         ..Default::default()
     };
     eframe::run_native(

@@ -138,6 +138,11 @@ impl BiliClient {
         }
     }
 
+    /// 当前登录态 Cookie 组成的请求头值（给 Android 媒体桥直接发 CDN 请求时复用）。
+    pub fn cookie_header_value(&self) -> String {
+        self.cookie_header()
+    }
+
     fn cookie_header(&self) -> String {
         let Ok(guard) = self.cookies.lock() else {
             return String::new();

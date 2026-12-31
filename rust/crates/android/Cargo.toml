@@ -1,0 +1,17 @@
+[package]
+name = "bilimusic-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "BiliMusic Android 壳（NativeActivity + eframe + JNI 媒体桥）"
+
+[lib]
+name = "main"
+crate-type = ["cdylib"]
+
+[dependencies]
+bilimusic-app = { path = "../app" }
+eframe.workspace = true
+winit = { workspace = true, features = ["android-native-activity", "rwh_06"] }
+android_logger.workspace = true
+log.workspace = true

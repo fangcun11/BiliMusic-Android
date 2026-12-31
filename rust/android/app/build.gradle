@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = "com.hanversion.bilimusic.rust"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId "com.hanversion.bilimusic.rust"
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0-rust"
+        ndk {
+            abiFilters "arm64-v8a"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging = false
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.core:core:1.17.0"
+    implementation "androidx.media:media:1.7.0"
+    implementation "androidx.media3:media3-exoplayer:1.5.0"
+    implementation "androidx.media3:media3-datasource:1.5.0"
+    implementation "androidx.media3:media3-common:1.5.0"
+}
+
+def buildRustScript = rootProject.file("../build-rust-android.sh")
+if (buildRustScript.exists() && !project.hasProperty("skipRust")) {
+    tasks.register('buildRust', Exec) {
+        workingDir rootProject.projectDir
+        commandLine 'bash', buildRustScript.absolutePath
+    }
+    tasks.named('preBuild') {
+        dependsOn 'buildRust'
+    }
+}
