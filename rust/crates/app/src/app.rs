@@ -31,28 +31,23 @@ pub enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 8] = [
-        Page::Home,
-        Page::Search,
-        Page::Player,
-        Page::Playlist,
-        Page::Favorites,
-        Page::Login,
-        Page::Account,
-        Page::Settings,
-    ];
+    const TABS: [Page; 4] = [Page::Home, Page::Search, Page::Favorites, Page::Account];
 
     fn title(self) -> &'static str {
         match self {
             Page::Home => "首页",
             Page::Search => "搜索",
-            Page::Player => "播放",
-            Page::Playlist => "播放列表",
-            Page::Favorites => "收藏夹",
+            Page::Player => "正在播放",
+            Page::Playlist => "播放队列",
+            Page::Favorites => "收藏",
             Page::Login => "登录",
-            Page::Account => "账号",
+            Page::Account => "我的",
             Page::Settings => "设置",
         }
+    }
+
+    fn is_tab(self) -> bool {
+        matches!(self, Page::Home | Page::Search | Page::Favorites | Page::Account)
     }
 }
 
@@ -177,6 +172,9 @@ pub struct BiliMusicApp {
     prefs_path: PathBuf,
     prefs: AppPrefs,
     prefs_status: String,
+    last_tab: Page,
+    /// Android 原生输入框当前绑定的字段：1=首页搜索框，2=搜索页输入框。
+    active_input: Option<u64>,
     cache: Option<AutoCache>,
     cache_status: String,
     tx: Sender<UiMessage>,
@@ -232,7 +230,10 @@ impl BiliMusicApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         configure_fonts(&cc.egui_ctx);
         #[cfg(target_os = "android")]
-        crate::android_bridge::set_ui_context(cc.egui_ctx.clone());
+        {
+            crate::android_bridge::set_ui_context(cc.egui_ctx.clone());
+            crate::android_text::set_ui_context(cc.egui_ctx.clone());
+        }
         let data_dir = app_data_dir();
         let prefs_path = data_dir.join("prefs.json");
         let prefs = AppPrefs::load(&prefs_path);
@@ -250,6 +251,8 @@ impl BiliMusicApp {
             prefs_path,
             prefs,
             prefs_status: String::new(),
+            last_tab: Page::Home,
+            active_input: None,
             cache,
             cache_status: String::new(),
             tx,
@@ -386,6 +389,9 @@ impl BiliMusicApp {
     }
 
     fn play_track(&mut self, track: Track, ctx: &egui::Context) {
+        if self.page.is_tab() {
+            self.last_tab = self.page;
+        }
         if let Some(pos) = self.tracks.iter().position(|t| t.bvid == track.bvid) {
             self.current = Some(pos);
         } else {
@@ -396,6 +402,10 @@ impl BiliMusicApp {
     }
 
     fn start_play(&mut self, track: Track, ctx: &egui::Context) {
+        if self.page.is_tab() {
+            self.last_tab = self.page;
+        }
+        self.close_android_input();
         self.page = Page::Player;
         self.play_request = self.play_request.wrapping_add(1);
         let id = self.play_request;
@@ -717,6 +727,7 @@ impl BiliMusicApp {
                             } else {
                                 self.audio_status = format!("已解析 {} 条音频流", res.streams.len());
                             }
+                            let mut prepared = false;
                             if let Some(url) = prepared_url {
                                 let cookie = self
                                     .client
@@ -724,9 +735,12 @@ impl BiliMusicApp {
                                     .map(|c| c.cookie_header_value())
                                     .unwrap_or_default();
                                 self.playback.prepare(&track, &url, &cookie);
+                                prepared = true;
                             }
                             self.resolved = Some(res);
-                            self.playback.play();
+                            if prepared {
+                                self.playback.play();
+                            }
                         }
                         Err(err) => {
                             self.resolved = None;
@@ -874,202 +888,408 @@ impl BiliMusicApp {
         }
     }
 
-    /* ================= 主循环与面板 ================= */
+    /* ================= 移动端主循环与面板 ================= */
 
-    fn ui_top(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(3.0);
-        ui.horizontal(|ui| {
-            ui.heading("BiliMusic");
-            ui.label(egui::RichText::new("Rust + egui").weak().small());
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            ui.spacing_mut().button_padding = egui::vec2(6.0, 3.0);
-            for page in Page::ALL {
-                if ui.selectable_label(self.page == page, page.title()).clicked() {
-                    self.page = page;
-                }
+    fn close_android_input(&mut self) {
+        #[cfg(target_os = "android")]
+        {
+            if self.active_input.take().is_some() {
+                crate::android_text::hide();
             }
-        });
-        ui.add_space(2.0);
-        if let Some(err) = &self.init_error {
-            ui.colored_label(egui::Color32::from_rgb(240, 120, 100), err);
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            self.active_input = None;
         }
     }
 
-    fn ui_bottom(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let track = self.current_track().cloned();
-        ui.horizontal(|ui| {
-            if let Some(track) = &track {
-                ui.label(egui::RichText::new(&track.title).strong());
-                ui.label(egui::RichText::new(&track.artist).weak());
-                if self.is_liked(&track.bvid) {
-                    ui.label("♥");
+    fn switch_tab(&mut self, page: Page, ctx: &egui::Context) {
+        let _ = ctx;
+        self.close_android_input();
+        self.page = page;
+        self.last_tab = page;
+    }
+
+    fn go_subpage(&mut self, page: Page) {
+        if self.page.is_tab() {
+            self.last_tab = self.page;
+        }
+        self.close_android_input();
+        self.page = page;
+    }
+
+    fn go_back(&mut self) {
+        self.close_android_input();
+        self.page = if self.last_tab.is_tab() {
+            self.last_tab
+        } else {
+            Page::Home
+        };
+    }
+
+    fn submit_search_field(&mut self, field: u64, ctx: &egui::Context) {
+        if field == 1 {
+            self.query = self.home_query.trim().to_string();
+            if self.query.is_empty() {
+                self.search_status = "请输入歌名、UP 主或 BV 号".into();
+                return;
+            }
+            self.page = Page::Search;
+            self.last_tab = Page::Search;
+            self.start_search(ctx);
+        } else {
+            self.query = self.query.trim().to_string();
+            self.start_search(ctx);
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    fn poll_android_text(&mut self, ctx: &egui::Context) {
+        use crate::android_text::TextEvent;
+        while let Some(ev) = crate::android_text::take_event() {
+            match ev {
+                TextEvent::Changed(text) => match self.active_input {
+                    Some(1) => self.home_query = text,
+                    Some(2) => self.query = text,
+                    _ => {}
+                },
+                TextEvent::Submitted(text) => {
+                    let field = self.active_input.take();
+                    match field {
+                        Some(1) => {
+                            self.home_query = text;
+                            self.submit_search_field(1, ctx);
+                        }
+                        Some(2) => {
+                            self.query = text;
+                            self.submit_search_field(2, ctx);
+                        }
+                        _ => {}
+                    }
                 }
-            } else {
-                ui.label(egui::RichText::new("未播放").weak());
+                TextEvent::Closed => {
+                    self.active_input = None;
+                }
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(egui::RichText::new(playback_note()).weak().small());
-            });
-        });
-        ui.horizontal(|ui| {
-            if ui.button("上一首").clicked() {
-                self.play_prev(ctx);
-            }
-            let label = if self.playback.is_playing() { "暂停" } else { "播放" };
-            if ui.button(label).clicked() {
-                self.toggle_play(ctx);
-            }
-            if ui.button("下一首").clicked() {
-                self.play_next(ctx);
-            }
-            let dur = self.playback.duration().max(0.0);
-            let mut pos = self.playback.position().min(dur);
-            if dur > 0.0 {
-                let resp = ui.add(
-                    egui::Slider::new(&mut pos, 0.0..=dur)
-                        .show_value(false)
-                        .trailing_fill(true),
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    fn open_android_input(&mut self, field: u64) {
+        let (initial, hint, title) = match field {
+            1 => (
+                self.home_query.clone(),
+                "搜索歌曲、UP 主或 BV 号",
+                "搜索歌曲",
+            ),
+            _ => (self.query.clone(), "歌名 / UP 主 / BV 号", "搜索"),
+        };
+        crate::android_text::open(&initial, hint, title);
+        self.active_input = Some(field);
+    }
+
+    #[cfg(target_os = "android")]
+    fn android_search_box(&mut self, ui: &mut egui::Ui, field: u64, hint: &str) {
+        let text = match field {
+            1 => self.home_query.clone(),
+            _ => self.query.clone(),
+        };
+        let active = self.active_input == Some(field);
+        let visuals = ui.visuals().clone();
+        let width = ui.available_width();
+        let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, 48.0), egui::Sense::click());
+        let stroke = if active {
+            egui::Stroke::new(1.5, visuals.selection.stroke.color)
+        } else {
+            visuals.widgets.inactive.bg_stroke
+        };
+        ui.painter().rect(
+            rect,
+            10,
+            visuals.extreme_bg_color,
+            stroke,
+            egui::StrokeKind::Inside,
+        );
+        let clip = egui::Rect::from_min_max(
+            rect.min + egui::vec2(14.0, 0.0),
+            egui::pos2(rect.max.x - 46.0, rect.max.y),
+        );
+        let (shown, color) = if text.trim().is_empty() {
+            (hint.to_string(), visuals.weak_text_color())
+        } else {
+            (text, visuals.strong_text_color())
+        };
+        ui.painter().with_clip_rect(clip).text(
+            egui::pos2(clip.left(), rect.center().y),
+            egui::Align2::LEFT_CENTER,
+            shown,
+            egui::FontId::proportional(16.0),
+            color,
+        );
+        ui.painter().text(
+            egui::pos2(clip.right(), rect.center().y),
+            egui::Align2::RIGHT_CENTER,
+            "搜索",
+            egui::FontId::proportional(13.0),
+            visuals.weak_text_color(),
+        );
+        if resp.clicked() {
+            self.open_android_input(field);
+        }
+    }
+
+    fn ui_header(&mut self, ui: &mut egui::Ui, _ctx: &egui::Context) {
+        let width = ui.available_width();
+        ui.allocate_ui_with_layout(
+            egui::vec2(width, 50.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                if !self.page.is_tab() {
+                    let back = ui.add(
+                        egui::Button::new(egui::RichText::new("‹").size(28.0))
+                            .frame(false)
+                            .min_size(egui::vec2(34.0, 40.0)),
+                    );
+                    if back.clicked() {
+                        self.go_back();
+                    }
+                    ui.add_space(2.0);
+                }
+                let title = if self.page == Page::Home {
+                    "BiliMusic".to_string()
+                } else {
+                    self.page.title().to_string()
+                };
+                ui.add(
+                    egui::Label::new(egui::RichText::new(title).size(22.0).strong())
+                        .truncate(),
                 );
-                if resp.changed() {
-                    self.playback.seek(pos);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if self.page == Page::Player {
+                        if ui.add(egui::Button::new("队列").frame(false)).clicked() {
+                            self.go_subpage(Page::Playlist);
+                        }
+                    } else if self.page == Page::Settings {
+                        if ui.add(egui::Button::new("完成").frame(false)).clicked() {
+                            self.go_back();
+                        }
+                    }
+                });
+            },
+        );
+    }
+
+    fn ui_nav(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let cell = ui.available_width() / Page::TABS.len() as f32;
+        let mut clicked = None;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            for tab in Page::TABS {
+                let selected = self.page == tab;
+                let visuals = ui.visuals().clone();
+                let color = if selected {
+                    visuals.selection.stroke.color
+                } else {
+                    visuals.weak_text_color()
+                };
+                let (rect, resp) =
+                    ui.allocate_exact_size(egui::vec2(cell, 50.0), egui::Sense::click());
+                ui.painter().text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    tab.title(),
+                    egui::FontId::proportional(15.0),
+                    color,
+                );
+                if selected {
+                    let y = rect.top() + 4.0;
+                    ui.painter().line_segment(
+                        [
+                            egui::pos2(rect.center().x - 12.0, y),
+                            egui::pos2(rect.center().x + 12.0, y),
+                        ],
+                        egui::Stroke::new(2.0, visuals.selection.stroke.color),
+                    );
+                }
+                if resp.clicked() {
+                    clicked = Some(tab);
                 }
             }
-            ui.label(format!(
-                "{} / {}",
-                format_secs(pos),
-                format_secs(dur)
-            ));
         });
+        if let Some(tab) = clicked {
+            self.switch_tab(tab, ctx);
+        }
+    }
+
+    fn ui_mini_player(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let Some(track) = self.current_track().cloned() else {
+            return;
+        };
+        let playing = self.playback.is_playing();
+        let dur = self.playback.duration().max(0.0);
+        let pos = self.playback.position().min(dur);
+        let mut open_player = false;
+        let mut toggle = false;
+
+        ui.horizontal(|ui| {
+            let button_w = 62.0;
+            let w = (ui.available_width() - button_w - 8.0).max(80.0);
+            let visuals = ui.visuals().clone();
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 44.0), egui::Sense::click());
+            let clip = egui::Rect::from_min_max(rect.min, rect.max);
+            let painter = ui.painter().with_clip_rect(clip);
+            painter.text(
+                egui::pos2(rect.left(), rect.top() + 13.0),
+                egui::Align2::LEFT_CENTER,
+                &track.title,
+                egui::FontId::proportional(15.0),
+                visuals.strong_text_color(),
+            );
+            painter.text(
+                egui::pos2(rect.left(), rect.top() + 32.0),
+                egui::Align2::LEFT_CENTER,
+                format!("{} · {}", track.artist, track.duration_text()),
+                egui::FontId::proportional(12.0),
+                visuals.weak_text_color(),
+            );
+            if resp.clicked() {
+                open_player = true;
+            }
+            if ui
+                .add_sized(
+                    [button_w, 38.0],
+                    egui::Button::new(if playing { "暂停" } else { "播放" }),
+                )
+                .clicked()
+            {
+                toggle = true;
+            }
+        });
+
+        let (bar_rect, _) =
+            ui.allocate_exact_size(egui::vec2(ui.available_width(), 2.0), egui::Sense::hover());
+        let visuals = ui.visuals().clone();
+        ui.painter()
+            .rect_filled(bar_rect, 1, visuals.widgets.inactive.bg_fill);
+        if dur > 0.0 {
+            let frac = (pos / dur).clamp(0.0, 1.0) as f32;
+            let filled = egui::Rect::from_min_max(
+                bar_rect.min,
+                egui::pos2(bar_rect.left() + bar_rect.width() * frac, bar_rect.max.y),
+            );
+            ui.painter()
+                .rect_filled(filled, 1, visuals.selection.stroke.color);
+        }
+
+        if toggle {
+            self.toggle_play(ctx);
+        }
+        if open_player {
+            self.go_subpage(Page::Player);
+        }
     }
 
     fn ui_home(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        ui.heading("BiliMusic");
-        ui.label("Rust + egui 重写骨架 · 页面仅使用 egui 默认工具风组件");
-        ui.add_space(4.0);
-        ui.separator();
+        let hint = "搜索歌曲、UP 主或 BV 号";
+        #[cfg(target_os = "android")]
+        self.android_search_box(ui, 1, hint);
+        #[cfg(not(target_os = "android"))]
+        if desktop_search_row(ui, &mut self.home_query, hint) {
+            self.submit_search_field(1, ctx);
+        }
 
-        ui.group(|ui| {
-            ui.strong("搜索歌曲");
-            ui.horizontal(|ui| {
-                let resp = ui.add(
-                    egui::TextEdit::singleline(&mut self.home_query)
-                        .hint_text("歌名 / UP 主")
-                        .desired_width(240.0),
-                );
-                let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if ui.button("搜索").clicked() || enter {
-                    self.query = self.home_query.trim().to_string();
-                    self.page = Page::Search;
-                    self.start_search(ctx);
+        ui.add_space(16.0);
+        let mut load = false;
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("音乐区榜单").size(18.0).strong());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let label = if self.ranking_loading {
+                    "加载中…"
+                } else if self.ranking_results.is_empty() {
+                    "加载榜单"
+                } else {
+                    "刷新"
+                };
+                if ui
+                    .add_enabled(!self.ranking_loading, egui::Button::new(label))
+                    .clicked()
+                {
+                    load = true;
                 }
             });
-            ui.label(egui::RichText::new("初始不预载播放队列；榜单只在点击按钮时加载。").weak().small());
         });
-        ui.add_space(6.0);
-
-        ui.group(|ui| {
+        if load {
+            self.load_ranking(ctx);
+        }
+        if self.ranking_loading {
             ui.horizontal(|ui| {
-                ui.strong("音乐区榜单");
-                if ui.button("加载音乐区榜单").clicked() {
-                    self.load_ranking(ctx);
-                }
-                if self.ranking_loading {
-                    ui.spinner();
-                }
+                ui.spinner();
+                ui.label(egui::RichText::new("正在加载音乐区榜单…").weak());
             });
-            if !self.ranking_status.is_empty() {
-                ui.label(egui::RichText::new(&self.ranking_status).weak());
+        } else if !self.ranking_status.is_empty() {
+            ui.label(egui::RichText::new(&self.ranking_status).weak().small());
+        }
+        let tracks = self.ranking_results.clone();
+        if tracks.is_empty() && !self.ranking_loading && self.ranking_status.is_empty() {
+            ui.add_space(12.0);
+            ui.label(
+                egui::RichText::new("初始不预载播放队列，点击「加载榜单」查看 B 站音乐区排行。")
+                    .weak(),
+            );
+        }
+        let mut play_idx = None;
+        for (i, track) in tracks.iter().enumerate() {
+            let action = track_row(ui, track, false, false, false, false);
+            if action.play {
+                play_idx = Some(i);
             }
-            let tracks = self.ranking_results.clone();
-            let mut play_idx = None;
-            for (i, track) in tracks.iter().enumerate() {
-                ui.separator();
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(egui::RichText::new(format!("{:02}", i + 1)).monospace().weak());
-                    ui.label(egui::RichText::new(&track.title).strong());
-                    ui.label(egui::RichText::new(&track.artist).weak());
-                    ui.label(format!("[{}]", track.duration_text()));
-                    if ui.button("播放").clicked() {
-                        play_idx = Some(i);
-                    }
-                });
+        }
+        if let Some(i) = play_idx {
+            if let Some(track) = tracks.get(i).cloned() {
+                self.play_track(track, ctx);
             }
-            if let Some(i) = play_idx {
-                if let Some(track) = tracks.get(i).cloned() {
-                    self.play_track(track, ctx);
-                }
-            }
-        });
-        ui.add_space(6.0);
-
-        ui.group(|ui| {
-            ui.strong("当前状态");
-            ui.label(format!("播放列表：{} 首", self.tracks.len()));
-            match self.current_track() {
-                Some(t) => ui.label(format!("当前曲目：{} - {}", t.title, t.artist)),
-                None => ui.label("当前曲目：无"),
-            };
-            match &self.account {
-                Some(acc) if acc.is_login => ui.label(format!("B 站账号：{}（UID {}）", acc.uname, acc.mid)),
-                _ if self.account_loading => ui.label("B 站账号：检查中…"),
-                _ => ui.label("B 站账号：未登录"),
-            };
-            if let Some(cache) = &self.cache {
-                ui.label(format!(
-                    "自动缓存：{} · 已用 {}（{} 个文件）",
-                    if self.prefs.auto_cache { "开" } else { "关" },
-                    format_bytes(cache.total_bytes()),
-                    cache.count()
-                ));
-            }
-            if !self.account_error.is_empty() {
-                ui.colored_label(egui::Color32::from_rgb(240, 160, 100), &self.account_error);
-            }
-        });
+        }
     }
 
     fn ui_search(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        ui.heading("搜索");
-        ui.horizontal(|ui| {
-            let resp = ui.add(
-                egui::TextEdit::singleline(&mut self.query)
-                    .hint_text("歌名 / UP 主 / BV 号")
-                    .desired_width(260.0),
-            );
-            let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.button("搜索").clicked() || enter {
-                self.start_search(ctx);
-            }
-            if self.search_loading {
-                ui.spinner();
-            }
-        });
-        if !self.search_status.is_empty() {
-            ui.label(egui::RichText::new(&self.search_status).weak());
+        let hint = "歌名 / UP 主 / BV 号";
+        #[cfg(target_os = "android")]
+        self.android_search_box(ui, 2, hint);
+        #[cfg(not(target_os = "android"))]
+        if desktop_search_row(ui, &mut self.query, hint) {
+            self.submit_search_field(2, ctx);
         }
-        ui.separator();
+
+        if self.search_loading {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(egui::RichText::new("正在搜索…").weak());
+            });
+        } else if !self.search_status.is_empty() {
+            ui.label(egui::RichText::new(&self.search_status).weak().small());
+        }
+        ui.add_space(4.0);
+
         let tracks = self.search_results.clone();
+        if tracks.is_empty() && !self.search_loading && self.search_status.is_empty() {
+            ui.add_space(24.0);
+            ui.vertical_centered(|ui| {
+                ui.label(egui::RichText::new("输入歌名、UP 主或 BV 号开始搜索").weak());
+            });
+            return;
+        }
         let mut play_idx = None;
         let mut like_idx = None;
         for (i, track) in tracks.iter().enumerate() {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(egui::RichText::new(format!("{:02}", i + 1)).monospace().weak());
-                ui.label(egui::RichText::new(&track.title).strong());
-            });
-            ui.horizontal_wrapped(|ui| {
-                ui.label(egui::RichText::new(&track.artist).weak());
-                ui.label(egui::RichText::new(format!("[{}]", track.duration_text())).weak());
-                if ui.button("播放").clicked() {
-                    play_idx = Some(i);
-                }
-                let liked = self.is_liked(&track.bvid);
-                if ui.button(if liked { "已喜欢" } else { "喜欢" }).clicked() {
-                    like_idx = Some(i);
-                }
-            });
-            ui.separator();
+            let liked = self.is_liked(&track.bvid);
+            let current = self.current_track().map(|t| t.bvid == track.bvid).unwrap_or(false);
+            let action = track_row(ui, track, current, true, liked, false);
+            if action.play {
+                play_idx = Some(i);
+            }
+            if action.like {
+                like_idx = Some(i);
+            }
         }
         if let Some(i) = play_idx {
             if let Some(track) = tracks.get(i).cloned() {
@@ -1085,173 +1305,259 @@ impl BiliMusicApp {
 
     fn ui_player(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let Some(track) = self.current_track().cloned() else {
-            ui.heading("播放");
-            ui.label("播放列表为空。请先在「搜索」或首页「音乐区榜单」选择一首歌曲。");
+            ui.add_space(32.0);
+            ui.vertical_centered(|ui| {
+                ui.label(egui::RichText::new("还没有播放的歌曲").size(17.0).strong());
+                ui.add_space(6.0);
+                ui.label(egui::RichText::new("到首页或搜索页选一首歌吧").weak());
+            });
             return;
         };
-
-        ui.heading(&track.title);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new(&track.artist).weak());
-            ui.separator();
-            ui.label(format!("BV {}", track.bvid));
-            ui.separator();
-            ui.label(format!("时长 {}", track.duration_text()));
-        });
-        ui.horizontal(|ui| {
-            let liked = self.is_liked(&track.bvid);
-            if ui.button(if liked { "♥ 已喜欢" } else { "♡ 喜欢" }).clicked() {
-                self.toggle_like(&track.bvid);
-            }
-            let label = if self.playback.is_playing() { "暂停" } else { "播放" };
-            if ui.button(label).clicked() {
-                self.toggle_play(ctx);
-            }
-            if ui.button("打开播放列表").clicked() {
-                self.page = Page::Playlist;
-            }
-        });
-
+        let visuals = ui.visuals().clone();
+        let liked = self.is_liked(&track.bvid);
+        let playing = self.playback.is_playing();
         let dur = self.playback.duration().max(0.0);
         let mut pos = self.playback.position().min(dur);
+        let mut seek_to = None;
+
+        ui.add_space(10.0);
+        ui.vertical_centered(|ui| {
+            ui.add(
+                egui::Label::new(egui::RichText::new(&track.title).size(22.0).strong()).wrap(),
+            );
+            ui.add_space(2.0);
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(&track.artist)
+                        .size(14.0)
+                        .color(visuals.weak_text_color()),
+                )
+                .wrap(),
+            );
+        });
+        ui.add_space(18.0);
+
         ui.horizontal(|ui| {
-            ui.label(format_secs(pos));
+            ui.label(
+                egui::RichText::new(format_secs(pos))
+                    .size(12.0)
+                    .color(visuals.weak_text_color()),
+            );
             if dur > 0.0 {
-                let width = (ui.available_width() - 54.0).max(120.0);
-                let resp = ui.add_sized(
-                    [width, 24.0],
+                ui.spacing_mut().slider_width = (ui.available_width() - 52.0).max(100.0);
+                let resp = ui.add(
                     egui::Slider::new(&mut pos, 0.0..=dur)
                         .show_value(false)
                         .trailing_fill(true),
                 );
                 if resp.changed() {
-                    self.playback.seek(pos);
+                    seek_to = Some(pos);
                 }
-            }
-            ui.label(format_secs(dur));
-        });
-
-        ui.add_space(4.0);
-        ui.group(|ui| {
-            ui.strong("音频");
-            if !self.audio_status.is_empty() {
-                ui.label(&self.audio_status);
-            }
-            if let Some(res) = &self.resolved {
-                ui.label(
-                    egui::RichText::new(format!(
-                        "cid {} · {} 条音频流 · 当前偏好 {} kbps",
-                        res.cid,
-                        res.streams.len(),
-                        self.prefs.quality_kbps
-                    ))
-                    .weak()
-                    .small(),
-                );
+            } else {
+                ui.add_space((ui.available_width() - 48.0).max(80.0));
             }
             ui.label(
-                egui::RichText::new(playback_engine_note())
-                    .weak()
-                    .small(),
+                egui::RichText::new(format_secs(dur))
+                    .size(12.0)
+                    .color(visuals.weak_text_color()),
             );
+        });
+        if let Some(p) = seek_to {
+            self.playback.seek(p);
+        }
+
+        ui.add_space(10.0);
+        let mut action_prev = false;
+        let mut action_toggle = false;
+        let mut action_next = false;
+        let bw = 88.0;
+        let gap = 12.0;
+        let pad = ((ui.available_width() - (bw * 3.0 + gap * 2.0)) / 2.0).max(0.0);
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.horizontal(|ui| {
+            ui.add_space(pad);
+            if ui
+                .add_sized([bw, 46.0], egui::Button::new("上一首"))
+                .clicked()
+            {
+                action_prev = true;
+            }
+            ui.add_space(gap);
+            if ui
+                .add_sized(
+                    [bw, 46.0],
+                    egui::Button::new(if playing { "暂停" } else { "播放" }),
+                )
+                .clicked()
+            {
+                action_toggle = true;
+            }
+            ui.add_space(gap);
+            if ui
+                .add_sized([bw, 46.0], egui::Button::new("下一首"))
+                .clicked()
+            {
+                action_next = true;
+            }
+            });
         });
 
         ui.add_space(4.0);
-        ui.group(|ui| {
+        let bw2 = 116.0;
+        let gap2 = 12.0;
+        let pad2 = ((ui.available_width() - (bw2 * 2.0 + gap2)) / 2.0).max(0.0);
+        let mut action_like = false;
+        let mut action_queue = false;
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
             ui.horizontal(|ui| {
-                ui.strong("歌词");
-                if let Some(lyrics) = &self.lyrics {
-                    ui.label(egui::RichText::new(lyric_status_text(lyrics)).weak().small());
-                }
-            });
-            if let Some(lyrics) = &self.lyrics {
-                let meta = &lyrics.meta;
-                let detail = match lyrics.source {
-                    LyricSource::Bili => format!(
-                        "来源：B站字幕 · 轨道 {} · 字幕 {} 条{} · 末句 {} · 已校验 bvid/cid 归属（同视频字幕）",
-                        if meta.lang.is_empty() { "无" } else { meta.lang.as_str() },
-                        lyrics.line_count(),
-                        if meta.is_ai() { "（平台 AI 字幕）" } else { "" },
-                        format_secs(meta.sub_last_ms as f64 / 1000.0),
-                    ),
-                    LyricSource::Qq => format!(
-                        "来源：QQ歌词库 · 字幕 {} 条 · 末句 {}",
-                        lyrics.line_count(),
-                        format_secs(meta.sub_last_ms as f64 / 1000.0),
-                    ),
-                    LyricSource::None => format!(
-                        "来源：无 · 未获取到同视频 B 站字幕（{}）",
-                        if meta.reason.is_empty() { "无可用字幕" } else { meta.reason.as_str() }
-                    ),
-                };
-                ui.label(egui::RichText::new(detail).weak().small());
-            } else if !self.lyrics_status.is_empty() {
-                ui.label(&self.lyrics_status);
+            ui.add_space(pad2);
+            if ui
+                .add_sized(
+                    [bw2, 40.0],
+                    egui::Button::new(if liked { "已喜欢" } else { "喜欢" }),
+                )
+                .clicked()
+            {
+                action_like = true;
             }
-            ui.separator();
-            let position_ms = (self.playback.position() * 1000.0) as u64;
-            let lyrics = self.lyrics.clone();
-            let current_idx = lyrics.as_ref().and_then(|l| l.current_index(position_ms));
-            let accent = ui.visuals().hyperlink_color;
-            let weak = ui.visuals().weak_text_color();
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .max_height(300.0)
-                .show(ui, |ui| {
-                    match lyrics.as_ref().and_then(|l| l.lines.as_ref()) {
-                        Some(lines) if !lines.is_empty() => {
-                            for (i, line) in lines.iter().enumerate() {
-                                let stamp = format_secs(line.t as f64 / 1000.0);
-                                let text = format!("{stamp}  {}", line.s);
-                                let rich = if Some(i) == current_idx {
-                                    egui::RichText::new(text).strong().color(accent)
-                                } else {
-                                    egui::RichText::new(text).color(weak)
-                                };
-                                ui.label(rich);
-                            }
-                        }
-                        _ => {
-                            ui.label("暂无歌词（同视频无可用字幕，或尚未解析完成）");
-                        }
-                    }
-                });
+            ui.add_space(gap2);
+            if ui
+                .add_sized([bw2, 40.0], egui::Button::new("播放队列"))
+                .clicked()
+            {
+                action_queue = true;
+            }
+            });
         });
+
+        if !self.audio_status.is_empty() {
+            ui.add_space(4.0);
+            ui.vertical_centered(|ui| {
+                let failed = self.audio_status.contains("失败")
+                    || self.audio_status.contains("错误")
+                    || self.audio_status.contains("error");
+                let color = if failed {
+                    egui::Color32::from_rgb(240, 140, 110)
+                } else {
+                    visuals.weak_text_color()
+                };
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(&self.audio_status)
+                            .size(12.0)
+                            .color(color),
+                    )
+                    .wrap(),
+                );
+            });
+        }
+
+        ui.add_space(10.0);
+        let lyrics = self.lyrics.clone();
+        let position_ms = (self.playback.position() * 1000.0) as u64;
+        let current_idx = lyrics.as_ref().and_then(|l| l.current_index(position_ms));
+        let mut lyric_seek = None;
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("歌词").size(14.0).strong());
+            if let Some(l) = &lyrics {
+                ui.label(
+                    egui::RichText::new(lyric_status_text(l))
+                        .size(11.0)
+                        .color(visuals.weak_text_color()),
+                );
+            }
+        });
+
+        let avail_h = (ui.available_height() - 4.0).max(140.0);
+        egui::ScrollArea::vertical()
+            .id_salt("lyrics_scroll")
+            .auto_shrink([false, false])
+            .max_height(avail_h)
+            .show(ui, |ui| {
+                if let Some(lines) = lyrics.as_ref().and_then(|l| l.lines.as_ref()) {
+                    if !lines.is_empty() {
+                        ui.vertical_centered(|ui| {
+                            for (i, line) in lines.iter().enumerate() {
+                                let is_cur = Some(i) == current_idx;
+                                let mut rich = egui::RichText::new(&line.s).size(if is_cur {
+                                    18.0
+                                } else {
+                                    15.0
+                                });
+                                rich = if is_cur {
+                                    rich.strong().color(visuals.selection.stroke.color)
+                                } else {
+                                    rich.color(visuals.weak_text_color().gamma_multiply(0.9))
+                                };
+                                let resp = ui.add(
+                                    egui::Label::new(rich).wrap().sense(egui::Sense::click()),
+                                );
+                                if resp.clicked() {
+                                    lyric_seek = Some(line.t as f64 / 1000.0);
+                                }
+                                ui.add_space(if is_cur { 10.0 } else { 6.0 });
+                            }
+                        });
+                        return;
+                    }
+                }
+                let msg = if !self.lyrics_status.is_empty() {
+                    self.lyrics_status.clone()
+                } else {
+                    "暂无歌词（同视频无可用字幕，或尚未解析完成）".to_string()
+                };
+                ui.add_space(16.0);
+                ui.vertical_centered(|ui| {
+                    ui.label(egui::RichText::new(msg).weak());
+                });
+            });
+
+        if let Some(p) = lyric_seek {
+            self.playback.seek(p);
+        }
+        if action_prev {
+            self.play_prev(ctx);
+        }
+        if action_next {
+            self.play_next(ctx);
+        }
+        if action_toggle {
+            self.toggle_play(ctx);
+        }
+        if action_like {
+            self.toggle_like(&track.bvid);
+        }
+        if action_queue {
+            self.go_subpage(Page::Playlist);
+        }
     }
 
     fn ui_playlist(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        ui.heading("播放列表");
         ui.label(
-            egui::RichText::new(format!(
-                "共 {} 首 · 初始不预载队列，选择歌曲后才加入",
-                self.tracks.len()
-            ))
-            .weak(),
+            egui::RichText::new(format!("共 {} 首", self.tracks.len()))
+                .weak()
+                .small(),
         );
-        ui.separator();
         if self.tracks.is_empty() {
-            ui.label("播放列表为空。");
+            ui.add_space(24.0);
+            ui.vertical_centered(|ui| {
+                ui.label(egui::RichText::new("播放队列还是空的").weak());
+            });
             return;
         }
         let tracks = self.tracks.clone();
         let mut play_idx = None;
         let mut remove_idx = None;
         for (i, track) in tracks.iter().enumerate() {
-            let playing = self.current == Some(i);
-            ui.horizontal_wrapped(|ui| {
-                let marker = if playing { "▶" } else { "  " };
-                ui.label(egui::RichText::new(format!("{marker} {:02}", i + 1)).monospace());
-                ui.label(egui::RichText::new(&track.title).strong());
-                ui.label(egui::RichText::new(&track.artist).weak());
-                ui.label(format!("[{}]", track.duration_text()));
-                if ui.button("播放").clicked() {
-                    play_idx = Some(i);
-                }
-                if ui.button("移除").clicked() {
-                    remove_idx = Some(i);
-                }
-            });
-            ui.separator();
+            let action = track_row(ui, track, self.current == Some(i), false, false, true);
+            if action.play {
+                play_idx = Some(i);
+            }
+            if action.remove {
+                remove_idx = Some(i);
+            }
         }
         if let Some(i) = play_idx {
             self.select_playlist(i, ctx);
@@ -1262,47 +1568,63 @@ impl BiliMusicApp {
     }
 
     fn ui_favorites(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        ui.heading("B站收藏夹");
         let logged_in = self
             .account
             .as_ref()
             .map(|a| a.is_login && a.mid != 0)
             .unwrap_or(false);
         if !logged_in {
-            ui.label(if self.account_loading {
-                "正在检查登录状态…"
-            } else {
-                "登录 B 站账号后可浏览收藏夹。"
+            ui.add_space(28.0);
+            ui.vertical_centered(|ui| {
+                ui.label(
+                    egui::RichText::new(if self.account_loading {
+                        "正在检查登录状态…"
+                    } else {
+                        "登录 B 站账号后可浏览收藏夹"
+                    })
+                    .weak(),
+                );
+                if !self.account_loading {
+                    ui.add_space(8.0);
+                    if ui.button("去登录").clicked() {
+                        self.go_subpage(Page::Login);
+                    }
+                }
             });
-            if ui.button("去登录").clicked() {
-                self.page = Page::Login;
-            }
             return;
         }
         if self.folders.is_none() && !self.folders_loading {
             self.load_folders(ctx);
         }
+
+        let mut picked: Option<FavoriteFolder> = None;
         if let Some(folders) = &self.folders {
             if folders.is_empty() {
-                ui.label("没有找到收藏夹（或加载失败）。");
+                ui.label(egui::RichText::new("没有找到收藏夹（或加载失败）").weak());
             } else {
-                ui.label(egui::RichText::new("选择收藏夹：").weak());
                 let folders = folders.clone();
-                let mut picked = None;
-                for folder in &folders {
-                    let selected = self.fav_folder.as_ref().map(|f| f.id) == Some(folder.id);
-                    let label = format!("{}（{} 个视频{}）", folder.title, folder.media_count, if folder.private { " · 私密" } else { "" });
-                    if ui.selectable_label(selected, label).clicked() {
-                        picked = Some(folder.clone());
-                    }
-                }
-                if let Some(folder) = picked {
-                    self.fav_folder = Some(folder.clone());
-                    self.fav_songs.clear();
-                    self.fav_has_more = false;
-                    self.fav_page = 1;
-                    self.load_fav_songs(folder.id, 1, false, ctx);
-                }
+                egui::ComboBox::from_id_salt("fav_folder_combo")
+                    .width(ui.available_width())
+                    .selected_text(
+                        self.fav_folder
+                            .as_ref()
+                            .map(|f| f.title.clone())
+                            .unwrap_or_else(|| "选择收藏夹".into()),
+                    )
+                    .show_ui(ui, |ui| {
+                        for folder in &folders {
+                            let selected = self.fav_folder.as_ref().map(|f| f.id) == Some(folder.id);
+                            let label = format!(
+                                "{}（{}{}）",
+                                folder.title,
+                                folder.media_count,
+                                if folder.private { " · 私密" } else { "" }
+                            );
+                            if ui.selectable_label(selected, label).clicked() {
+                                picked = Some(folder.clone());
+                            }
+                        }
+                    });
             }
         } else if self.folders_loading {
             ui.horizontal(|ui| {
@@ -1310,24 +1632,31 @@ impl BiliMusicApp {
                 ui.label("正在加载收藏夹…");
             });
         }
-        if !self.fav_status.is_empty() {
-            ui.label(egui::RichText::new(&self.fav_status).weak());
+        if let Some(folder) = picked {
+            self.fav_folder = Some(folder.clone());
+            self.fav_songs.clear();
+            self.fav_has_more = false;
+            self.fav_page = 1;
+            self.load_fav_songs(folder.id, 1, false, ctx);
         }
-        ui.separator();
+        if self.fav_loading {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(egui::RichText::new("正在加载收藏视频…").weak());
+            });
+        } else if !self.fav_status.is_empty() {
+            ui.label(egui::RichText::new(&self.fav_status).weak().small());
+        }
+        ui.add_space(4.0);
 
         let songs = self.fav_songs.clone();
         let mut play_idx = None;
         for (i, track) in songs.iter().enumerate() {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(egui::RichText::new(format!("{:02}", i + 1)).monospace().weak());
-                ui.label(egui::RichText::new(&track.title).strong());
-                ui.label(egui::RichText::new(&track.artist).weak());
-                ui.label(format!("[{}]", track.duration_text()));
-                if ui.button("播放").clicked() {
-                    play_idx = Some(i);
-                }
-            });
-            ui.separator();
+            let current = self.current_track().map(|t| t.bvid == track.bvid).unwrap_or(false);
+            let action = track_row(ui, track, current, false, false, false);
+            if action.play {
+                play_idx = Some(i);
+            }
         }
         if let Some(i) = play_idx {
             if let Some(track) = songs.get(i).cloned() {
@@ -1336,246 +1665,302 @@ impl BiliMusicApp {
         }
         if self.fav_has_more {
             let folder_id = self.fav_folder.as_ref().map(|f| f.id).unwrap_or(0);
-            if ui.button("加载更多").clicked() && folder_id != 0 {
+            if folder_id != 0
+                && ui
+                    .add_sized(
+                        [ui.available_width(), 42.0],
+                        egui::Button::new("加载更多"),
+                    )
+                    .clicked()
+            {
                 self.load_fav_songs(folder_id, self.fav_page + 1, true, ctx);
             }
         }
         if let Some(folder) = &self.fav_folder {
+            ui.add_space(8.0);
             ui.label(
-                egui::RichText::new(format!(
-                    "当前收藏夹：{}（共 {} 首）",
-                    folder.title, self.fav_total
-                ))
-                .weak()
-                .small(),
+                egui::RichText::new(format!("当前收藏夹：{}（共 {} 首）", folder.title, self.fav_total))
+                    .weak()
+                    .small(),
             );
         }
     }
 
     fn ui_login(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        ui.heading("B站扫码登录");
         let account = self.account.clone().unwrap_or_default();
         if account.is_login {
-            ui.group(|ui| {
-                ui.label(format!("已登录：{}", account.uname));
-                ui.label(format!("UID：{}", account.mid));
+            ui.add_space(16.0);
+            ui.vertical_centered(|ui| {
+                ui.label(egui::RichText::new(&account.uname).size(20.0).strong());
+                ui.label(
+                    egui::RichText::new(format!("UID {}", account.mid))
+                        .weak()
+                        .small(),
+                );
+                ui.add_space(12.0);
+                if ui.button("退出登录").clicked() {
+                    self.logout(ctx);
+                }
             });
-            if ui.button("退出登录").clicked() {
-                self.logout(ctx);
-            }
             return;
         }
-        ui.label("使用 B站 App 扫码，在手机上确认后自动完成登录。");
-        ui.add_space(4.0);
-        if self.qr_loading {
-            ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        ui.vertical_centered(|ui| {
+            ui.label(egui::RichText::new("使用 B 站 App 扫码登录").weak());
+            ui.add_space(8.0);
+            if self.qr_loading {
                 ui.spinner();
                 ui.label("正在生成二维码…");
-            });
-        }
-        if let Some(tex) = &self.qr_texture {
-            ui.vertical_centered(|ui| {
+            }
+            if let Some(tex) = &self.qr_texture {
                 ui.add(egui::Image::new(egui::load::SizedTexture::new(
                     tex.id(),
                     egui::vec2(220.0, 220.0),
                 )));
-            });
-        }
-        if !self.qr_status.is_empty() {
-            ui.label(&self.qr_status);
-        }
-        ui.horizontal(|ui| {
-            let label = if self.qr.is_some() { "刷新二维码" } else { "生成登录二维码" };
+            }
+            if !self.qr_status.is_empty() {
+                ui.add_space(4.0);
+                ui.label(&self.qr_status);
+            }
+            if self.qr_polling {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("等待扫码确认…");
+                });
+            }
+            ui.add_space(8.0);
+            let label = if self.qr.is_some() {
+                "刷新二维码"
+            } else {
+                "生成登录二维码"
+            };
             if ui.button(label).clicked() {
                 self.start_qr_login(ctx);
             }
-            if self.qr_polling {
-                ui.spinner();
-                ui.label("等待扫码确认…");
+            if !self.account_error.is_empty() {
+                ui.add_space(4.0);
+                ui.colored_label(
+                    egui::Color32::from_rgb(240, 160, 100),
+                    &self.account_error,
+                );
             }
         });
-        if !self.account_error.is_empty() {
-            ui.colored_label(egui::Color32::from_rgb(240, 160, 100), &self.account_error);
-        }
     }
 
     fn ui_account(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        ui.heading("我的账号");
         let account = self.account.clone().unwrap_or_default();
-        ui.group(|ui| {
-            if account.is_login {
-                ui.label(egui::RichText::new(&account.uname).heading());
-                ui.label(format!("UID {}", account.mid));
-                if !account.face.is_empty() {
-                    ui.label(egui::RichText::new(&account.face).weak().small());
-                }
-            } else if self.account_loading {
-                ui.label("正在检查登录状态…");
-            } else {
-                ui.label("未登录");
+        ui.add_space(4.0);
+        if account.is_login {
+            ui.label(egui::RichText::new(&account.uname).size(22.0).strong());
+            ui.label(
+                egui::RichText::new(format!("UID {}", account.mid))
+                    .weak()
+                    .small(),
+            );
+        } else if self.account_loading {
+            ui.label(egui::RichText::new("正在检查登录状态…").weak());
+        } else {
+            ui.label(egui::RichText::new("未登录").size(18.0).strong());
+            ui.add_space(4.0);
+            if ui
+                .add_sized([ui.available_width(), 44.0], egui::Button::new("登录 B 站账号"))
+                .clicked()
+            {
+                self.go_subpage(Page::Login);
             }
-        });
-        if !self.account_error.is_empty() {
-            ui.colored_label(egui::Color32::from_rgb(240, 160, 100), &self.account_error);
         }
-        ui.horizontal(|ui| {
-            if account.is_login {
-                if ui.button("B站收藏夹").clicked() {
-                    self.page = Page::Favorites;
-                }
-                if ui.button("退出登录").clicked() {
-                    self.logout(ctx);
-                }
-            } else if ui.button("登录 B 站账号").clicked() {
-                self.page = Page::Login;
+        if !self.account_error.is_empty() {
+            ui.label(
+                egui::RichText::new(&self.account_error)
+                    .color(egui::Color32::from_rgb(240, 160, 100))
+                    .small(),
+            );
+        }
+        ui.add_space(16.0);
+
+        if ui
+            .add_sized([ui.available_width(), 46.0], egui::Button::new("我的收藏"))
+            .clicked()
+        {
+            self.switch_tab(Page::Favorites, ctx);
+        }
+        if ui
+            .add_sized([ui.available_width(), 46.0], egui::Button::new("播放队列"))
+            .clicked()
+        {
+            self.go_subpage(Page::Playlist);
+        }
+        if ui
+            .add_sized([ui.available_width(), 46.0], egui::Button::new("设置"))
+            .clicked()
+        {
+            self.go_subpage(Page::Settings);
+        }
+
+        if account.is_login {
+            ui.add_space(12.0);
+            if ui
+                .add_sized([ui.available_width(), 46.0], egui::Button::new("退出登录"))
+                .clicked()
+            {
+                self.logout(ctx);
             }
-        });
+        }
+        ui.add_space(18.0);
+        ui.label(
+            egui::RichText::new(format!("BiliMusic · v{}", env!("CARGO_PKG_VERSION")))
+                .weak()
+                .small(),
+        );
     }
 
     fn ui_settings(&mut self, ui: &mut egui::Ui) {
-        ui.heading("设置");
-        ui.label(egui::RichText::new("仅迁移原系统已有玩法；界面为 egui 默认工具风。").weak());
-        ui.separator();
         let mut changed = false;
+        ui.spacing_mut().slider_width = (ui.available_width() - 18.0).max(120.0);
 
-        ui.group(|ui| {
-            ui.strong("声场均衡");
-            changed |= ui
-                .checkbox(&mut self.prefs.fx.fx_enabled, "开启音效链路")
-                .changed();
-            changed |= ui
-                .checkbox(&mut self.prefs.fx.loudness_leveling, "自动响度均衡")
-                .changed();
-
-            let old_preset = self.prefs.fx.eq_preset.clone();
-            let selected_label = EQ_PRESETS
-                .iter()
-                .find(|p| p.key == normalize_eq_preset(&old_preset))
-                .map_or("默认", |p| p.label);
-            egui::ComboBox::from_label("均衡预设")
-                .selected_text(selected_label)
-                .show_ui(ui, |ui| {
-                    for preset in EQ_PRESETS {
-                        if ui
-                            .selectable_value(
-                                &mut self.prefs.fx.eq_preset,
-                                preset.key.to_string(),
-                                preset.label,
-                            )
-                            .changed()
-                        {
-                            changed = true;
-                        }
+        section_title(ui, "声场均衡");
+        changed |= ui
+            .checkbox(&mut self.prefs.fx.fx_enabled, "开启音效链路")
+            .changed();
+        changed |= ui
+            .checkbox(&mut self.prefs.fx.loudness_leveling, "自动响度均衡")
+            .changed();
+        let old_preset = self.prefs.fx.eq_preset.clone();
+        let selected_label = EQ_PRESETS
+            .iter()
+            .find(|p| p.key == normalize_eq_preset(&old_preset))
+            .map_or("默认", |p| p.label);
+        ui.label("均衡预设");
+        egui::ComboBox::from_id_salt("eq_preset_combo")
+            .width(ui.available_width())
+            .selected_text(selected_label)
+            .show_ui(ui, |ui| {
+                for preset in EQ_PRESETS {
+                    if ui
+                        .selectable_value(
+                            &mut self.prefs.fx.eq_preset,
+                            preset.key.to_string(),
+                            preset.label,
+                        )
+                        .changed()
+                    {
+                        changed = true;
                     }
-                });
-            if self.prefs.fx.eq_preset != old_preset {
-                let key = self.prefs.fx.eq_preset.clone();
-                self.prefs.fx.apply_preset(&key);
-            }
-
-            if ui
-                .add(egui::Slider::new(&mut self.prefs.fx.boost_db, 0..=10).text("音量增强 (dB)"))
-                .changed()
-            {
-                changed = true;
-            }
-            let gains = if self.prefs.fx.eq_bands == [0; 10] {
-                preset_gain_list(&self.prefs.fx.eq_preset)
-            } else {
-                self.prefs.fx.eq_bands
-            };
-            ui.label(
-                egui::RichText::new(format!(
-                    "10 段均衡：{} · 前置余量 {:.1} dB · 响度目标 {:.0} dBFS RMS · 限幅阈值 {:.1} dB",
-                    gains.iter().map(i32::to_string).collect::<Vec<_>>().join(" / "),
-                    preamp_db(&gains, self.prefs.fx.fx_enabled),
-                    LOUDNESS_TARGET_DB,
-                    limiter_threshold_db(
-                        self.prefs.fx.fx_enabled,
-                        self.prefs.fx.boost_db,
-                        &gains,
-                        self.prefs.fx.loudness_leveling,
-                    )
-                ))
-                .weak()
-                .small(),
-            );
-            ui.label(
-                egui::RichText::new(
-                    "自动响度均衡会在约 2 秒有效声音后锁定整首固定补偿；桌面骨架暂未接入音频分析帧。",
-                )
-                .weak()
-                .small(),
-            );
-            if ui.button("恢复默认").clicked() {
-                self.prefs.fx.reset_all();
-                changed = true;
-            }
-        });
-        ui.add_space(6.0);
-
-        ui.group(|ui| {
-            ui.strong("自动缓存");
-            changed |= ui.checkbox(&mut self.prefs.auto_cache, "开启自动缓存").changed();
-            let old_limit = self.prefs.cache_limit_mb;
-            let mut limit = old_limit;
-            let label = cache_limit_label(limit);
-            egui::ComboBox::from_label("缓存上限")
-                .selected_text(label)
-                .show_ui(ui, |ui| {
-                    for mb in CACHE_LIMIT_CHOICES_MB {
-                        ui.selectable_value(&mut limit, mb, cache_limit_label(mb));
-                    }
-                });
-            if limit != old_limit {
-                self.prefs.cache_limit_mb = limit;
-                if let Some(cache) = &mut self.cache {
-                    cache.set_limit_mb(limit);
-                }
-                changed = true;
-            }
-            if let Some(cache) = &self.cache {
-                ui.label(format!(
-                    "已用 {} / 上限 {}（{} 个缓存文件）",
-                    format_bytes(cache.total_bytes()),
-                    format_bytes(cache.limit_bytes()),
-                    cache.count()
-                ));
-                ui.label(egui::RichText::new(cache.dir().display().to_string()).weak().small());
-            }
-            ui.horizontal(|ui| {
-                if ui.button("清空缓存").clicked() {
-                    if let Some(cache) = &mut self.cache {
-                        cache.clear();
-                        self.cache_status = "缓存已清空".into();
-                    }
-                }
-                if ui.button("刷新").clicked() {
-                    self.cache = AutoCache::open(
-                        self.data_dir.join("cache"),
-                        self.prefs.cache_limit_mb,
-                    )
-                    .ok();
-                    self.cache_status = "已重新读取缓存目录".into();
                 }
             });
-            if !self.cache_status.is_empty() {
-                ui.label(egui::RichText::new(&self.cache_status).weak().small());
+        if self.prefs.fx.eq_preset != old_preset {
+            let key = self.prefs.fx.eq_preset.clone();
+            self.prefs.fx.apply_preset(&key);
+        }
+        ui.add_space(4.0);
+        ui.label(format!("音量增强：{} dB", self.prefs.fx.boost_db));
+        ui.spacing_mut().slider_width = (ui.available_width() - 18.0).max(120.0);
+        if ui
+            .add(
+                egui::Slider::new(&mut self.prefs.fx.boost_db, 0..=10)
+                    .show_value(false),
+            )
+            .changed()
+        {
+            changed = true;
+        }
+        let gains = if self.prefs.fx.eq_bands == [0; 10] {
+            preset_gain_list(&self.prefs.fx.eq_preset)
+        } else {
+            self.prefs.fx.eq_bands
+        };
+        wrap_note(
+            ui,
+            &format!(
+                "10 段均衡：{} · 前置余量 {:.1} dB · 响度目标 {:.0} dBFS RMS · 限幅阈值 {:.1} dB",
+                gains
+                    .iter()
+                    .map(i32::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" / "),
+                preamp_db(&gains, self.prefs.fx.fx_enabled),
+                LOUDNESS_TARGET_DB,
+                limiter_threshold_db(
+                    self.prefs.fx.fx_enabled,
+                    self.prefs.fx.boost_db,
+                    &gains,
+                    self.prefs.fx.loudness_leveling,
+                )
+            ),
+        );
+        wrap_note(
+            ui,
+            "自动响度均衡会在约 2 秒有效声音后锁定整首固定补偿；桌面骨架暂未接入音频分析帧。",
+        );
+        if ui.button("恢复默认").clicked() {
+            self.prefs.fx.reset_all();
+            changed = true;
+        }
+
+        section_title(ui, "自动缓存");
+        changed |= ui
+            .checkbox(&mut self.prefs.auto_cache, "开启自动缓存")
+            .changed();
+        let old_limit = self.prefs.cache_limit_mb;
+        let mut limit = old_limit;
+        let label = cache_limit_label(limit);
+        ui.label("缓存上限");
+        egui::ComboBox::from_id_salt("cache_limit_combo")
+            .width(ui.available_width())
+            .selected_text(label)
+            .show_ui(ui, |ui| {
+                for mb in CACHE_LIMIT_CHOICES_MB {
+                    ui.selectable_value(&mut limit, mb, cache_limit_label(mb));
+                }
+            });
+        if limit != old_limit {
+            self.prefs.cache_limit_mb = limit;
+            if let Some(cache) = &mut self.cache {
+                cache.set_limit_mb(limit);
+            }
+            changed = true;
+        }
+        if let Some(cache) = &self.cache {
+            ui.label(format!(
+                "已用 {} / 上限 {}（{} 个缓存文件）",
+                format_bytes(cache.total_bytes()),
+                format_bytes(cache.limit_bytes()),
+                cache.count()
+            ));
+            wrap_note(ui, &cache.dir().display().to_string());
+        }
+        ui.horizontal(|ui| {
+            if ui.button("清空缓存").clicked() {
+                if let Some(cache) = &mut self.cache {
+                    cache.clear();
+                    self.cache_status = "缓存已清空".into();
+                }
+            }
+            if ui.button("刷新").clicked() {
+                self.cache = AutoCache::open(
+                    self.data_dir.join("cache"),
+                    self.prefs.cache_limit_mb,
+                )
+                .ok();
+                self.cache_status = "已重新读取缓存目录".into();
             }
         });
-        ui.add_space(6.0);
+        if !self.cache_status.is_empty() {
+            wrap_note(ui, &self.cache_status);
+        }
 
-        ui.group(|ui| {
-            ui.strong("界面与数据");
-            ui.label(format!("版本：v{}", env!("CARGO_PKG_VERSION")));
-            ui.label(format!("数据目录：{}", self.data_dir.display()));
-            ui.label(format!("偏好文件：{}", self.prefs_path.display()));
-            ui.label("歌词规则：同视频 B 站字幕优先，平台 AI 中文字幕优先；不做内容不匹配回退。");
-            if !self.prefs_status.is_empty() {
-                ui.label(egui::RichText::new(&self.prefs_status).weak().small());
-            }
-        });
-
+        section_title(ui, "界面与数据");
+        ui.label(format!("版本：v{}", env!("CARGO_PKG_VERSION")));
+        wrap_note(ui, &format!("数据目录：{}", self.data_dir.display()));
+        wrap_note(ui, &format!("偏好文件：{}", self.prefs_path.display()));
+        wrap_note(
+            ui,
+            "歌词规则：同视频 B 站字幕优先，平台 AI 中文字幕优先；不做内容不匹配回退。",
+        );
+        if !self.prefs_status.is_empty() {
+            wrap_note(ui, &self.prefs_status);
+        }
         if changed {
             self.save_prefs();
         }
@@ -1586,6 +1971,8 @@ impl eframe::App for BiliMusicApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         // eframe 0.38：App::ui 直接收到根 Ui；各个 Panel 也在根 Ui 内嵌套显示。
         let ctx = ui.ctx().clone();
+        #[cfg(target_os = "android")]
+        self.poll_android_text(&ctx);
         #[cfg(target_os = "android")]
         {
             for cmd in crate::android_bridge::take_commands() {
@@ -1616,30 +2003,237 @@ impl eframe::App for BiliMusicApp {
             ctx.request_repaint_after(Duration::from_millis(120));
         }
 
-        egui::Panel::top("top_panel").show(ui, |ui| {
-            self.ui_top(ui);
-        });
-        egui::Panel::bottom("player_bar").show(ui, |ui| {
-            self.ui_bottom(ui, &ctx);
-        });
-        egui::CentralPanel::default().show(ui, |ui| {
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| match self.page {
-                    Page::Home => self.ui_home(ui, &ctx),
-                    Page::Search => self.ui_search(ui, &ctx),
-                    Page::Player => self.ui_player(ui, &ctx),
-                    Page::Playlist => self.ui_playlist(ui, &ctx),
-                    Page::Favorites => self.ui_favorites(ui, &ctx),
-                    Page::Login => self.ui_login(ui, &ctx),
-                    Page::Account => self.ui_account(ui, &ctx),
-                    Page::Settings => self.ui_settings(ui),
+        let panel_fill = ui.visuals().panel_fill;
+        let faint_fill = ui.visuals().faint_bg_color;
+
+        egui::Panel::top("top_panel")
+            .resizable(false)
+            .frame(
+                egui::Frame::NONE
+                    .fill(panel_fill)
+                    .inner_margin(egui::Margin::symmetric(16, 2)),
+            )
+            .show(ui, |ui| {
+                self.ui_header(ui, &ctx);
+            });
+
+        egui::Panel::bottom("nav_panel")
+            .resizable(false)
+            .frame(
+                egui::Frame::NONE
+                    .fill(panel_fill)
+                    .inner_margin(egui::Margin::symmetric(4, 2)),
+            )
+            .show(ui, |ui| {
+                self.ui_nav(ui, &ctx);
+            });
+
+        if self.current_track().is_some() && self.page != Page::Player {
+            egui::Panel::bottom("mini_player_panel")
+                .resizable(false)
+                .frame(
+                    egui::Frame::NONE
+                        .fill(faint_fill)
+                        .inner_margin(egui::Margin::symmetric(12, 4)),
+                )
+                .show(ui, |ui| {
+                    self.ui_mini_player(ui, &ctx);
                 });
-        });
+        }
+
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::NONE
+                    .fill(panel_fill)
+                    .inner_margin(egui::Margin::symmetric(16, 6)),
+            )
+            .show(ui, |ui| {
+                let page = self.page;
+                match page {
+                    Page::Player => self.ui_player(ui, &ctx),
+                    _ => {
+                        egui::ScrollArea::vertical()
+                            .id_salt("page_scroll")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| match page {
+                                Page::Home => self.ui_home(ui, &ctx),
+                                Page::Search => self.ui_search(ui, &ctx),
+                                Page::Playlist => self.ui_playlist(ui, &ctx),
+                                Page::Favorites => self.ui_favorites(ui, &ctx),
+                                Page::Login => self.ui_login(ui, &ctx),
+                                Page::Account => self.ui_account(ui, &ctx),
+                                Page::Settings => self.ui_settings(ui),
+                                Page::Player => {}
+                            });
+                    }
+                }
+            });
     }
 }
 
 /* ================= 辅助函数 ================= */
+
+#[derive(Default)]
+struct RowAction {
+    play: bool,
+    like: bool,
+    remove: bool,
+}
+
+/// 移动端列表行：整行可点播放，右侧可带喜欢/移除按钮。
+fn track_row(
+    ui: &mut egui::Ui,
+    track: &Track,
+    current: bool,
+    show_like: bool,
+    liked: bool,
+    show_remove: bool,
+) -> RowAction {
+    let mut action = RowAction::default();
+    let width = ui.available_width();
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, 60.0), egui::Sense::click());
+    let visuals = ui.visuals().clone();
+    if current {
+        ui.painter()
+            .rect_filled(rect, 8.0, visuals.selection.bg_fill.gamma_multiply(0.32));
+    } else if resp.hovered() {
+        ui.painter()
+            .rect_filled(rect, 8.0, visuals.widgets.hovered.weak_bg_fill);
+    }
+    let right_w = if show_like || show_remove { 62.0 } else { 8.0 };
+    let text_clip = egui::Rect::from_min_max(
+        egui::pos2(rect.left() + 12.0, rect.top()),
+        egui::pos2(rect.right() - right_w, rect.bottom()),
+    );
+    let title_color = if current {
+        visuals.selection.stroke.color
+    } else {
+        visuals.strong_text_color()
+    };
+    let title_text = track.title.clone();
+    let painter = ui.painter().with_clip_rect(text_clip);
+    painter.text(
+        egui::pos2(text_clip.left(), rect.top() + 21.0),
+        egui::Align2::LEFT_CENTER,
+        title_text,
+        egui::FontId::proportional(16.0),
+        title_color,
+    );
+    painter.text(
+        egui::pos2(text_clip.left(), rect.top() + 42.0),
+        egui::Align2::LEFT_CENTER,
+        format!("{} · {}", track.artist, track.duration_text()),
+        egui::FontId::proportional(12.0),
+        visuals.weak_text_color(),
+    );
+
+    if show_like {
+        let heart_rect = egui::Rect::from_center_size(
+            egui::pos2(rect.right() - 30.0, rect.center().y),
+            egui::vec2(52.0, 48.0),
+        );
+        let heart_resp = ui.interact(
+            heart_rect,
+            ui.scope_id().with(("like_row", &track.bvid)),
+            egui::Sense::click(),
+        );
+        ui.painter().text(
+            heart_rect.center(),
+            egui::Align2::CENTER_CENTER,
+            if liked { "已喜欢" } else { "喜欢" },
+            egui::FontId::proportional(13.0),
+            if liked {
+                visuals.selection.stroke.color
+            } else {
+                visuals.weak_text_color()
+            },
+        );
+        if heart_resp.clicked() {
+            action.like = true;
+        } else if resp.clicked() {
+            action.play = true;
+        }
+    } else if show_remove {
+        let rm_rect = egui::Rect::from_center_size(
+            egui::pos2(rect.right() - 34.0, rect.center().y),
+            egui::vec2(58.0, 44.0),
+        );
+        let rm_resp = ui.interact(
+            rm_rect,
+            ui.scope_id().with(("remove_row", &track.bvid)),
+            egui::Sense::click(),
+        );
+        ui.painter().text(
+            rm_rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "移除",
+            egui::FontId::proportional(13.0),
+            visuals.weak_text_color(),
+        );
+        if rm_resp.clicked() {
+            action.remove = true;
+        } else if resp.clicked() {
+            action.play = true;
+        }
+    } else if resp.clicked() {
+        action.play = true;
+    }
+
+    let line_y = rect.bottom() - 0.5;
+    ui.painter().line_segment(
+        [
+            egui::pos2(rect.left(), line_y),
+            egui::pos2(rect.right(), line_y),
+        ],
+        egui::Stroke::new(
+            1.0,
+            visuals.widgets.noninteractive.bg_stroke.color.gamma_multiply(0.5),
+        ),
+    );
+    action
+}
+
+fn wrap_note(ui: &mut egui::Ui, text: &str) {
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(text)
+                .size(12.0)
+                .color(ui.visuals().weak_text_color()),
+        )
+        .wrap(),
+    );
+}
+
+fn section_title(ui: &mut egui::Ui, title: &str) {
+    ui.add_space(12.0);
+    ui.label(
+        egui::RichText::new(title)
+            .size(13.0)
+            .strong()
+            .color(ui.visuals().weak_text_color()),
+    );
+    ui.separator();
+    ui.add_space(2.0);
+}
+
+#[cfg(not(target_os = "android"))]
+fn desktop_search_row(ui: &mut egui::Ui, text: &mut String, hint: &str) -> bool {
+    let w = (ui.available_width() - 76.0).max(120.0);
+    let mut submit = false;
+    ui.horizontal(|ui| {
+        let resp = ui.add_sized([w, 44.0], egui::TextEdit::singleline(text).hint_text(hint));
+        if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            submit = true;
+        }
+        if ui
+            .add_sized([68.0, 44.0], egui::Button::new("搜索"))
+            .clicked()
+        {
+            submit = true;
+        }
+    });
+    submit
+}
 
 fn app_data_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("BILIMUSIC_DATA_DIR") {

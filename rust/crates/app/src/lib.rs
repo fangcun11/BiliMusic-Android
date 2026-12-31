@@ -8,6 +8,8 @@ pub mod app;
 pub mod android_audio;
 #[cfg(target_os = "android")]
 pub mod android_bridge;
+#[cfg(target_os = "android")]
+pub mod android_text;
 pub mod fonts;
 
 pub use app::BiliMusicApp;
@@ -33,6 +35,7 @@ pub fn run_desktop() -> eframe::Result {
 #[cfg(target_os = "android")]
 pub fn run_android(android_app: winit::platform::android::activity::AndroidApp) -> eframe::Result {
     android_bridge::init_from_android_app(&android_app);
+    android_text::init_from_android_app(&android_app);
     let options = eframe::NativeOptions {
         android_app: Some(android_app),
         ..Default::default()

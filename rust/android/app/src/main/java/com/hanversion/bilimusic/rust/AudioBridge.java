@@ -75,11 +75,13 @@ public final class AudioBridge {
 
     public static void stop() {
         Context ctx = appContext;
+        boolean hadService = prepared || playing;
         playing = false;
         positionMs = 0L;
         durationMs = 0L;
         prepared = false;
-        if (ctx == null) return;
+        // 尚未 prepare 过时不要无谓启动服务再 stopSelf，避免与紧接着的 prepare 竞态。
+        if (ctx == null || !hadService) return;
         Intent intent = new Intent(ctx, PlaybackService.class);
         intent.setAction(PlaybackService.ACTION_STOP);
         try {

@@ -49,7 +49,7 @@ public class PlaybackService extends Service implements Player.Listener {
     private static final String TAG = "BiliMusicPlayback";
     private static final String CHANNEL_ID = "bilimusic_rust_playback";
     private static final int NOTIFICATION_ID = 2001;
-    private static final String UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 BiliMusicRust/0.1";
+    private static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
     public static final String ACTION_PREPARE = "com.hanversion.bilimusic.rust.PREPARE";
     public static final String ACTION_PLAY = "com.hanversion.bilimusic.rust.PLAY";

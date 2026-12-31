@@ -26,6 +26,7 @@ public class MainActivity extends NativeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         AudioBridge.init(getApplicationContext());
         super.onCreate(savedInstanceState);
+        TextInputBridge.init(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemBars();
         if (Build.VERSION.SDK_INT >= 33
