@@ -1,0 +1,9 @@
+[package]
+name = "bilimusic-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "BiliMusic Rust + egui 桌面预览壳"
+
+[dependencies]
+bilimusic-app = { path = "../app" }

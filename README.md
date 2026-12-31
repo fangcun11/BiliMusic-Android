@@ -3,6 +3,8 @@
 BiliMusic 的 Android 版已切换为**锤子 Smartisan OS 7/8 现代轻拟物风**界面（冷白浅灰底、白色毛玻璃圆角卡片、Smartisan 蓝与暖黄磁贴、黑胶唱片 + 银色唱臂，高 DPI 平滑 Canvas 2D 渲染）。
 旧 React 页面、Electron / HarmonyOS 包装层已移除，仓库只保留这套 Capacitor Android 应用与配套 Web 开发预览。
 
+> **Rust + egui 重写工作区**：已新增 [`rust/`](rust/README.md)，采用默认 egui 工具风，当前包含可编译的 `bilimusic-core` 与桌面预览骨架（搜索结果、同视频字幕歌词、扫码登录、收藏夹、自动缓存、声场均衡纯逻辑）；Web/Capacitor 2.5.0 暂作为功能对照基线保留。
+
 ## 界面与能力
 
 - 视觉风格：冷灰白“知微光照”渐变背景、白色毛玻璃圆角磁贴、亮蓝主磁贴 / 暖黄音乐与收藏夹磁贴、银白机身、黑胶唱片与金属唱臂、蓝色细进度条；高 DPI 平滑抗锯齿文字（Inter + 系统中文字体），不再使用木纹/皮革/纸张纹理。

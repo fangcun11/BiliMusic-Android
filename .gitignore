@@ -50,3 +50,7 @@ platform/HarmonyOS/oh_modules
 /android/.cxx
 /android/keystore.properties
 /android/*.keystore
+
+# Rust + egui 重写工作区
+/rust/target
+/rust/**/*.rs.bk
